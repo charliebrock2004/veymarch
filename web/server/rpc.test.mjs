@@ -1154,3 +1154,110 @@ test("modifiers: the enchanter sets one for its price; uniques and the wrong kin
   await assert.rejects(enchant(c.items.find((x) => x.def === "wpn_cookie_blade").uid, "keen"), /will not take/, "uniques keep their own rule");
   await assert.rejects(enchant(sword.uid, "nonsense"), /Unknown modifier/);
 });
+
+// ------------------------------------------------------------------ MP-T3: every party size, against today's SQL
+/** A fresh world with `n` characters standing in Boe's arena, saved a moment ago. */
+async function party(n) {
+  const boe = BOSSES.boe;
+  const lead = await setup("Lead" + n);
+  const all = [lead];
+  for (let i = 1; i < n; i++) all.push(await joiner(lead.w, "Mate" + n + i));
+  const spots = [[3, 0], [5, 5], [-2, 0], [0, 8]];
+  for (let i = 0; i < n; i++) await place(all[i].c.id, lead.w.id, "kennel", boe.x + spots[i][0], boe.z + spots[i][1]);
+  return { lead, all };
+}
+
+for (const n of [1, 2, 3, 4]) {
+  test(`MP-T3 vm_boss_reset sizes the pool for ${n} fighter${n > 1 ? "s" : ""}`, async () => {
+    const boe = BOSSES.boe;
+    const { lead } = await party(n);
+    const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+    // each fighter past the first adds `scale` of the base (not times n)
+    const want = Math.round(boe.hp * (1 + boe.scale * (n - 1)));
+    assert.equal(want, [520, 832, 1144, 1456][n - 1], "the multiplier itself: 1, 1.6, 2.2, 2.8");
+    assert.equal(bossHp(boe, n), want, "the client's bossHp agrees with the table");
+    assert.deepEqual(boss.boe, { hp: want, max: want, dead: false, fight: 2 });
+    if (n === 1) assert.equal(boss.boe.max, boe.hp, "the solo pool is the base health exactly");
+    // the other bosses are untouched by Boe's reset
+    assert.deepEqual(boss.cookie, { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 });
+  });
+
+  test(`MP-T3 vm_boss_hit prices each blow the same with ${n} fighter${n > 1 ? "s" : ""}`, async () => {
+    const boe = BOSSES.boe;
+    const { lead, all } = await party(n);
+    const max = (await call("vm_boss_reset", { ...lead.args, p_boss: "boe" })).boe.max;
+    const hit = (who, o = {}) =>
+      call("vm_boss_hit", { ...who.args, p_heavy: false, p_fire: false, p_behind: false, p_perched: false, p_dizzy: false, p_boss: "boe", ...o });
+    const fists = ITEMS.wpn_fists.damage;
+    const within = (dealt, base, what) => assert.ok(dealt >= Math.floor(base * 0.92) && dealt <= Math.ceil(base * 1.08), `${what} dealt ${dealt}, base ${base}`);
+    let pool = max;
+    for (const [i, who] of all.entries()) {
+      // a light blow, a heavy one (x1.6), a heavy one from behind (x1.6 x1.3), and Ember (21, no spread): none of them depends on n
+      let r = await hit(who);
+      within(r.dealt, fists, `fighter ${i + 1} of ${n} light`);
+      assert.equal(r.max, max, "a blow does not change the pool's size");
+      pool -= r.dealt;
+      assert.equal(r.hp, pool);
+      r = await hit(who);
+      assert.deepEqual([r.throttled, r.dealt, r.hp], [true, 0, pool], "a second blow inside 250 ms is not priced");
+      await cool(who.c.id);
+      r = await hit(who, { p_heavy: true });
+      within(r.dealt, fists * 1.6, `fighter ${i + 1} of ${n} heavy`);
+      pool -= r.dealt;
+      await cool(who.c.id);
+      r = await hit(who, { p_heavy: true, p_behind: true });
+      within(r.dealt, fists * 1.6 * 1.3, `fighter ${i + 1} of ${n} heavy from behind`);
+      pool -= r.dealt;
+      await db.exec(`update vm_characters set mana_max = 30 where id = '${who.c.id}'`);
+      await cool(who.c.id);
+      r = await hit(who, { p_fire: true });
+      assert.equal(r.dealt, 21, `Ember is 21 at level 1 with ${n} fighters`);
+      pool -= r.dealt;
+      assert.equal(r.hp, pool);
+    }
+    // the pool is the sum of the priced blows, and every fighter's blows are on the fight's record
+    const rec = await one("select coalesce(sum(dmg), 0)::int as dmg, count(distinct character_id)::int as who from vm_boss_hits where world_id = $1 and boss = 'boe' and fight = 2", [lead.w.id]);
+    assert.equal(rec.dmg, max - pool);
+    assert.equal(rec.who, n);
+    assert.equal((await one("select (boss->'boe'->>'hp')::int as hp from vm_worlds where id = $1", [lead.w.id])).hp, pool);
+  });
+}
+
+test("MP-T3 a fifth body in the arena does not grow the pool past four, and one who stopped reporting does not count", async () => {
+  const boe = BOSSES.boe;
+  const { lead, all } = await party(4);
+  // a seat frees up, a fifth character takes it, and the one who left is still standing there in the table
+  await call("vm_leave_world", { ...all[3].p, p_world: lead.w.id });
+  const fifth = await joiner(lead.w, "Fifth");
+  await place(fifth.c.id, lead.w.id, "kennel", boe.x - 4, boe.z + 4);
+  let boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  assert.equal(boss.boe.max, bossHp(boe, 4));
+  // 21 s without a heartbeat: no longer a fighter
+  await db.exec(`update vm_members set last_seen = now() - interval '21 seconds' where character_id = '${all[1].c.id}'`);
+  boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
+  assert.deepEqual(boss.boe, { hp: bossHp(boe, 3), max: bossHp(boe, 3), dead: false, fight: 3 });
+});
+
+test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could make is not", async () => {
+  const s = await setup("Roller");
+  const beat = (x, z) => call("vm_heartbeat", { ...s.args, p_x: x, p_z: z, p_yaw: 0, p_zone: "over", p_hp: 100, p_play: 1 });
+  const where = () => one("select x, z from vm_members where character_id = $1", [s.c.id]);
+  await place(s.c.id, s.w.id, "over", 1.5, -22, { ago: 0.46 });
+  // 9 m/s for 0.46 s is 4.14 m
+  const roll = 9 * 0.46;
+  let r = await beat(1.5 + roll, -22);
+  assert.equal(r.ok, true, "the roll is saved");
+  assert.ok(Math.abs((await where()).x - (1.5 + roll)) < 0.01);
+  // back-to-back rolls with a heartbeat after each (the worst honest case) are saved too
+  for (let i = 2; i <= 4; i++) {
+    await db.exec(`update vm_members set pos_at = now() - interval '0.46 seconds' where character_id = '${s.c.id}'`);
+    r = await beat(1.5 + roll * i, -22);
+    assert.equal(r.ok, true, "roll " + i);
+  }
+  // today's bound is 9.5 m/s x elapsed + 8 m: 0.46 s allows 12.37 m, so 60 m is refused and the old position stays
+  const at = await where();
+  await db.exec(`update vm_members set pos_at = now() - interval '0.46 seconds' where character_id = '${s.c.id}'`);
+  r = await beat(at.x, at.z + 60);
+  assert.equal(r.ok, false);
+  assert.deepEqual(await where(), at);
+});
