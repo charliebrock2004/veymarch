@@ -63,7 +63,7 @@ const report = {
   when: new Date().toISOString(), commit, dirty, long, seconds: Math.round((Date.now() - t0) / 1000), contexts: 4,
   environment: "L3: local realm (PGlite + relay), one headless Chromium (SwiftShader), render-light mode 1 frame in " + session.renderEvery + `, on a machine with ${cpus().length} CPU cores`,
   passed: results.filter((r) => r.pass).map((r) => r.id), failed: results.filter((r) => !r.pass).map((r) => r.id),
-  sec: S.sec ? Object.fromEntries(Object.entries(S.sec).map(([k, [ok, d]]) => [k, { rejected: ok, detail: d }])) : null,
+  sec: S.sec ? Object.fromEntries(Object.entries(S.sec).map(([k, [ok, d, valid = true]]) => [k, { rejected: ok, valid, detail: d }])) : null,
   scenarios: results, clients: session.players.map((p) => p.summary()).concat(S.extra),
 };
 writeFileSync(join(out, "mp-report.json"), JSON.stringify(report, null, 2));

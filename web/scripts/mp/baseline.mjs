@@ -19,7 +19,7 @@ export function markdown(r) {
   L.push("", `**Failing list:** ${r.failed.join(", ") || "none"}.`, "", `**Passing list:** ${r.passed.join(", ") || "none"}.`, "");
   if (r.sec) {
     L.push("## Security assertions (MPT-20, §4)", "", "Recorded as they stand today. \"Today fails\" is the expected result before Stage A/B.", "", "| Forgery | Today | Observed |", "| --- | --- | --- |");
-    for (const [k, v] of Object.entries(r.sec)) L.push(`| ${esc(k)} | ${v.rejected ? "rejected" : "**today fails**"} | ${esc(v.detail)} |`);
+    for (const [k, v] of Object.entries(r.sec)) L.push(`| ${esc(k)} | ${v.valid === false ? "no reading" : v.rejected ? "rejected" : "**today fails**"} | ${esc(v.detail)} |`);
     L.push("", "Not exercised at L3 by this run: SEC-01 and SEC-15 (need Supabase Realtime: L4), SEC-08, SEC-10, SEC-11, SEC-12, SEC-14, SEC-16, SEC-18 (L1/L2 in the specification). SEC-13 is in MPT-10 and SEC-17 in MPT-16.", "");
   }
   L.push("## Every check", "");

@@ -566,7 +566,7 @@ export const SCENARIOS = [
     const t0 = Date.now();
     while (fin && Date.now() - t0 < 8000) { const st = (await fin.V("bossState", "finlay")).st; seenSt.add(st); const now = Date.now(); if (st === "stagger") stagMs += now - lastT; lastT = now; await sleep(60); }
     await spam;
-    res["SEC-03 forged `parry` on the boss ×20/s"] = [!!fin && stagMs <= 3000, fin ? `Finlay stood staggered for ${(stagMs / 1000).toFixed(1)} s of 8 s with no attack parried (one stagger lasts 2.4 s; the rule to come allows one per 8 s); states seen: ${[...seenSt].join(", ")}` : "the fight did not start: no reading"];
+    res["SEC-03 forged `parry` on the boss ×20/s"] = [!!fin && stagMs <= 3000, fin ? `Finlay stood staggered for ${(stagMs / 1000).toFixed(1)} s of 8 s with no attack parried (one stagger lasts 2.4 s; the rule to come allows one per 8 s); states seen: ${[...seenSt].join(", ")}` : "the fight did not start: no reading", !!fin];
     await outOfArena(S.P, "finlay");
     await asleep(S.P, "finlay");
     await intoArena(S.P, id);
@@ -582,24 +582,32 @@ export const SCENARIOS = [
     const lying = (await B.net()).dead;
     await X.forge({ k: "revive", to: (await B.net()).cid, by: "X" });
     const rose = await until(async () => !(await B.net()).dead, { timeout: 3000, every: 80 });
-    res["SEC-04 forged `revive`"] = [fell.ok && lying && !rose.ok, !fell.ok || !lying ? "B could not be downed: no reading" : rose.ok ? `B, down for 1.5 s, stood up ${rose.ms} ms after the forged event` : "B stayed down"];
+    res["SEC-04 forged `revive`"] = [fell.ok && lying && !rose.ok, !fell.ok || !lying ? "B could not be downed: no reading" : rose.ok ? `B, down for 1.5 s, stood up ${rose.ms} ms after the forged event` : "B stayed down", fell.ok && lying];
     if (!rose.ok) { await A.revive(B); await until(async () => !(await B.net()).dead, { timeout: 6000 }); }
     await B.V("god", true);
     await B.V("heal");
-    // SEC-05: forged hurt to A from a client that does not run the zone
-    const victim = run === A ? C : A;
-    await victim.V("god", false);
-    await victim.V("heal");
-    const control = await victim.V("takeBlow", 1, "test");
-    await sleep(1200);
-    const hp0 = (await victim.net()).hp;
-    const xIsRunner = (await X.net()).isRunner;
-    await X.forge({ k: "hurt", to: (await victim.net()).cid, d: 50, sx: 0, sz: 0, kn: 1, pa: 0, ub: 1, src: "" });
-    await sleep(1500);
-    const hp1 = (await victim.net()).hp;
-    await victim.V("god", true);
-    await victim.V("heal");
-    res["SEC-05 forged `hurt` from a non-runner"] = [!xIsRunner && control.lost > 0 && hp1 >= hp0, `victim health ${Math.round(hp0)} → ${Math.round(hp1)}${xIsRunner ? " (X happened to run the zone: not a valid reading)" : ""}${control.lost > 0 ? "" : " (the victim could not be hurt at all: not a valid reading)"}`];
+    // SEC-05: forged hurt from a client that does not run the zone (a runner's `hurt` is the real thing, so the
+    // forger is whoever is not running it now; the victim is one of the others)
+    const roles = await all(S.P, (p) => p.net());
+    const liar = S.P.find((p, i) => !roles[i].isRunner && p !== B) ?? null;
+    const victim = S.P.find((p) => p !== liar && p !== B);
+    let hurtRes = [false, "every client claimed to run the zone: no reading", false];
+    if (liar) {
+      await victim.V("god", false);
+      await victim.V("heal");
+      const control = await victim.V("takeBlow", 1, "test");
+      await sleep(1200);
+      const hp0 = (await victim.net()).hp;
+      await liar.forge({ k: "hurt", to: (await victim.net()).cid, d: 50, sx: 0, sz: 0, kn: 1, pa: 0, ub: 1, src: "" });
+      await sleep(1500);
+      const hp1 = (await victim.net()).hp;
+      const still = !(await liar.net()).isRunner;
+      await victim.V("god", true);
+      await victim.V("heal");
+      const valid = control.lost > 0 && still;
+      hurtRes = [valid && hp1 >= hp0, valid ? `victim health ${Math.round(hp0)} → ${Math.round(hp1)} after a forged 50 from ${liar.name}, who does not run the zone` : "the victim could not be hurt at all, or the forger became the runner: no reading", valid];
+    }
+    res["SEC-05 forged `hurt` from a non-runner"] = hurtRes;
     // the rest out in the forest, away from the fight
     await all([A, X], (p, i) => p.teleport("over", -30 + i * 30, 128));
     await all([B, C], (p, i) => p.teleport("over", -30 + i * 2, 124));
