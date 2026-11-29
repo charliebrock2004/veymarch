@@ -47,6 +47,8 @@ export class Director {
   private unlocked = false;
   private cur: { track: string; cue: string } | null = null;
   private parked: { track: string; pos: number; at: number } | null = null;
+  /** where earlier interrupted tracks stopped; the deck has let them go, so they are reloaded and sought */
+  private places = new Map<string, { pos: number; at: number }>();
   /** the cue the music belongs to now (kept through the pause between tracks) */
   private active: string | null = null;
   private want: string | null = null;
@@ -55,6 +57,8 @@ export class Director {
   private next: Record<string, number> = {};
   private failed = new Set<string>();
   private now = 0;
+  /** when the active cue last matched outright */
+  private metAt = 0;
   /** how many times each track has been started from its beginning or resumed (for tests and the debug hook) */
   readonly starts: Record<string, number> = {};
 
@@ -95,6 +99,7 @@ export class Director {
   fail(id: string) {
     this.failed.add(id);
     if (this.parked?.track === id) this.parked = null;
+    this.places.delete(id);
     if (this.cur?.track === id) {
       this.cur = null;
       this.gapUntil = this.now;
@@ -103,7 +108,11 @@ export class Director {
 
   private pick(scene: Scene): CueDef | null {
     for (const c of this.cues) {
-      if (!cueMatches(c.when, scene)) continue;
+      if (!cueMatches(c.when, scene)) {
+        // a lull in the fighting does not end the fight's music
+        const held = c.holdSec && c.id === this.active && this.now - this.metAt < c.holdSec && cueMatches({ ...c.when, combatMin: undefined }, scene);
+        if (!held) continue;
+      } else if (c.id === this.active) this.metAt = this.now;
       // a cue whose every track has failed gives the scene back to the synthesised theme
       return c.playlist.some((t) => !this.failed.has(t)) ? c : null;
     }
@@ -113,6 +122,8 @@ export class Director {
   private park(fadeSec: number) {
     if (!this.cur) return;
     const t = this.cur.track;
+    if (this.parked && this.parked.track !== t) this.places.set(this.parked.track, { pos: Math.max(this.parked.pos, this.deck.position(this.parked.track)), at: this.parked.at });
+    this.places.delete(t);
     this.parked = { track: t, pos: this.deck.position(t), at: this.now };
     this.deck.park(t, fadeSec);
     this.cur = null;
@@ -120,13 +131,18 @@ export class Director {
 
   private start(cue: CueDef, crossfade: boolean) {
     const list = cue.playlist;
+    const ok = (t: string, q: { pos: number; at: number }) => list.includes(t) && this.now - q.at <= this.resumeWithinSec && q.pos < this.tracks[t].durationSec - 10;
     const p = this.parked;
     let track: string | null = null;
     let from = 0;
-    if (p && list.includes(p.track) && this.now - p.at <= this.resumeWithinSec && p.pos < this.tracks[p.track].durationSec - 10) {
+    if (p && ok(p.track, p)) {
       track = p.track;
       // the deck plays on through its fade-out, so it may be further along than when it was parked
       from = Math.max(p.pos, this.deck.position(p.track));
+    } else if ([...this.places].some(([t, q]) => ok(t, q))) {
+      const [t, q] = [...this.places].filter(([t, q]) => ok(t, q)).sort((a, b) => b[1].at - a[1].at)[0];
+      track = t;
+      from = q.pos;
     } else {
       const i0 = this.next[cue.id] ?? 0;
       for (let k = 0; k < list.length && track === null; k++) {
@@ -136,9 +152,11 @@ export class Director {
     }
     if (track === null) return;
     if (this.parked?.track === track) this.parked = null;
+    this.places.delete(track);
     this.next[cue.id] = (list.indexOf(track) + 1) % list.length;
     this.cur = { track, cue: cue.id };
     this.active = cue.id;
+    this.metAt = this.now;
     this.gapUntil = null;
     this.starts[track] = (this.starts[track] ?? 0) + 1;
     // a track taken up from its beginning plays its own opening unless it is covering another's exit
@@ -159,8 +177,9 @@ export class Director {
       this.want = id;
       this.wantSince = now;
     }
-    // a boss fight takes the music at once; anything else has to hold for a moment first
-    const settle = this.cur && !scene.boss ? this.settleSec : 0;
+    // a boss fight takes the music at once; anything else has to hold for a moment first. Battle music
+    // waits even where no recording is playing (a dungeon's synthesised theme), so a brush with a foe does not start it
+    const settle = !scene.boss && (this.cur || cue?.when.combatMin !== undefined) ? this.settleSec : 0;
     if (id !== this.active && now - this.wantSince < settle) return this.state();
     if (!cue) {
       this.park(scene.boss ? 0.6 : this.crossfadeSec);
@@ -173,6 +192,7 @@ export class Director {
         if (this.cur.cue !== cue.id) {
           this.cur.cue = cue.id;
           this.active = cue.id;
+          this.metAt = now;
           this.next[cue.id] = (cue.playlist.indexOf(this.cur.track) + 1) % cue.playlist.length;
         }
       } else {
