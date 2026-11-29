@@ -99,7 +99,7 @@ LABEL = {"id": "ID", "title": "Title", "phase": "Phase", "priority": "Priority",
 def cell(v):
     if isinstance(v, list):
         return ", ".join(f"`{x}`" if "/" in x or "." in x else x for x in v) or "—"
-    return str(v).replace("|", "\\|")
+    return " ".join(str(v).split()).replace("|", "\\|")
 
 
 out = []
