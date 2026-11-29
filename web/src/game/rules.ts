@@ -14,8 +14,29 @@ export function countOf(items: readonly Stack[], def: string): number {
   return n;
 }
 
+/** The most healing items (bandages, draughts, tonics, food: anything used for health) carried at once, all kinds together. */
+export const HEAL_CAP = 4;
+export const HEAL_FULL = `You can carry only ${HEAL_CAP} healing items`;
+
+export function isHeal(def: string): boolean {
+  const d = item(def);
+  return d.kind === "consumable" && d.heal > 0;
+}
+
+export function healCount(items: readonly Stack[]): number {
+  return items.reduce((n, s) => n + (isHeal(s.def) ? s.count : 0), 0);
+}
+
+/** How many more of this item fit. Only healing items are limited; a bag already over the limit keeps what it has. */
+export function roomFor(items: readonly Stack[], def: string): number {
+  return isHeal(def) ? Math.max(0, HEAL_CAP - healCount(items)) : Infinity;
+}
+
+/** Adds up to n: healing items stop at HEAL_CAP in all (server/schema.sql vm_add_item agrees). */
 export function addItem(items: Stack[], def: string, n: number, uid: () => string): Stack[] {
   const d = item(def);
+  n = Math.min(n, roomFor(items, def));
+  if (n <= 0) return items.map((s) => ({ ...s }));
   const next = items.map((s) => ({ ...s }));
   if (d.stack > 1) {
     const stack = next.find((s) => s.def === def && s.count < d.stack);
@@ -64,6 +85,8 @@ export function tryCraft(
     if (!consumed) return { items, ok: false, reason: "materials" };
     next = consumed;
   }
+  // counted once the inputs are gone: a draught brewed from a draught takes no new room
+  if (roomFor(next, recipe.out) < 1) return { items, ok: false, reason: "full" };
   const had = countOf(next, recipe.out);
   next = addItem(next, recipe.out, 1, uid);
   if (countOf(next, recipe.out) === had && item(recipe.out).soulbound) {
