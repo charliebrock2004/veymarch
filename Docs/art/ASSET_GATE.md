@@ -28,7 +28,7 @@ Do not add the file to `ASSET_GATE_EXCEPTIONS.json`. If the gate fails, fix the 
 | `register` | A file without a row, a row without a file, a duplicate row, an empty source or licence, an unknown class, a format the class does not allow, an unreadable `.glb` or image. Cannot be excepted |
 | `rights` | `web_delivery_ok` is not `yes` or `confirmed`. `yes` is accepted only with licence `CC0-1.0` (and a source URL), `project` (written for this project) or `owned-commission` (commissioned with full rights). Every other licence, including Fab/Megascans, MetaHuman, Mixamo and marketplace packs, needs `confirmed` and a `rights_evidence` file that exists |
 | `budget` | LOD0 triangles over the class limit; any texture edge over 2048 px, embedded or standalone |
-| `lod` | A `far` model without `_lod1`, `_lod2` and `_impostor` files beside it; a LOD that is not lighter than the one before; a model with no `placement`; a tree that is not `far` |
+| `lod` | A `far` model without `_lod1`, `_lod2` and `_impostor` files beside it; a `_lod1`, `_lod2` or `_impostor` file with no LOD0 `.glb` beside it; a LOD that is not lighter than the one before; a model with no `placement`; a tree that is not `far` |
 | `ktx2` | A texture embedded in a `.glb` that is not `image/ktx2`; a `texture` file that is not a KTX2 file |
 | `naming` | A model, impostor or texture whose name is not `region_family_name_variant` in lower case. Region is a zone id (`over`, `castle`, `kingdom`, `hunt`, `kennel`, `mire`, `keep`, `waste`, `citadel`) or `shared`. LOD files add `_lod0`, `_lod1`, `_lod2` or `_impostor` |
 | `pivot` | Unskinned models only: lowest point more than 0.05 m from y = 0, or largest extent outside 0.05–100 m (not exported in metres) |
@@ -55,6 +55,9 @@ A new class or format is added in `CLASSES` in the script, in the pull request t
 - Skinned models are not checked for pivot or scale (their bounds depend on the bind pose).
 - "Applied transforms" is not checked: Meshopt quantisation legitimately leaves a transform on mesh nodes.
 - LODs are recognised only as separate files, not as LOD nodes inside one `.glb`.
+- Pivot and scale are checked from the vertices when they are stored as plain floats. For compressed or quantised geometry the gate uses the accessor's bounding box, and skips the check when a node rotates that box off the axes (its corners are then not geometry).
+- Triangles are counted once per node that draws a mesh; `EXT_mesh_gpu_instancing` instances are not counted.
+- A `.glb` is checked for its declared length and for buffer views that run past its data. It is not decoded, so corrupt geometry inside a complete file passes.
 - The texture rule is the largest edge. GPU memory per tier is measured by GX-B02, not here.
 - The gate reads what the register says. It cannot tell whether a stated licence is true; that is the reviewer's job.
 

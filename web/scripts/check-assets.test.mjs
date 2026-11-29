@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkAssets } from "./check-assets.mjs";
+import { checkAssets, imageSize, readGlb } from "./check-assets.mjs";
 import { bad, glb, good, ktx2, png, write } from "./fixtures/asset-gate/make.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -75,6 +75,11 @@ test("one bad asset is enough to fail, whichever rule it breaks", () => {
     "impostor missing": [(f) => { delete f.files["models/shared_tree_oak_a_impostor.ktx2"]; f.rows.splice(3, 1); }, ["lod models/shared_tree_oak_a_lod0.glb"]],
     "a tree placed near": [(f) => { f.rows[0] = f.rows[0].replace(/far$/, "near"); }, ["lod models/shared_tree_oak_a_lod0.glb"]],
     "exported in centimetres": [add("models/shared_prop_new_a.glb", glb({ height: 180 }), `${CC0},hero_prop,yes,,near`), ["pivot models/shared_prop_new_a.glb"]],
+    "LOD0 missing": [(f) => { delete f.files["models/shared_tree_oak_a_lod0.glb"]; f.rows.splice(0, 1); }, ["lod models/shared_tree_oak_a_lod1.glb", "lod models/shared_tree_oak_a_lod2.glb", "lod models/shared_tree_oak_a_impostor.ktx2"]],
+    "a texture where LOD1 should be": [(f) => { delete f.files["models/shared_tree_oak_a_lod1.glb"]; f.files["models/shared_tree_oak_a_lod1.ktx2"] = ktx2(64, 64); f.rows[1] = `models/shared_tree_oak_a_lod1.ktx2,${CC0},texture,yes,,`; }, ["lod models/shared_tree_oak_a_lod0.glb"]],
+    "one mesh drawn by many nodes": [add("models/shared_prop_new_a.glb", glb({ tris: 1000, instances: 4 }), `${CC0},hero_prop,yes,,near`), ["budget models/shared_prop_new_a.glb"]],
+    "a .glb cut short": [add("models/shared_prop_new_a.glb", glb({ image: { type: "ktx2", w: 64, h: 64 } }).subarray(0, -40), `${CC0},hero_prop,yes,,near`), ["register models/shared_prop_new_a.glb"]],
+    "a .glb whose data chunk is missing": [add("models/shared_prop_new_a.glb", (() => { const b = Buffer.from(glb({ image: { type: "ktx2", w: 64, h: 64 } }).subarray(0, -40)); b.writeUInt32LE(b.length, 8); return b; })(), `${CC0},hero_prop,yes,,near`), ["register models/shared_prop_new_a.glb"]],
     "a model that is not a .glb": [add("models/shared_prop_new_a.gltf", Buffer.from("{}"), `${CC0},hero_prop,yes,,near`), ["register models/shared_prop_new_a.gltf"]],
   };
   for (const [name, [change, expected]] of Object.entries(cases)) assert.deepEqual(withChange(change).sort(), expected.sort(), name);
@@ -105,4 +110,34 @@ test("the repository passes, and only the files that predate the gate are except
   const other = r.excepted.filter((e) => e.rule !== "rights");
   for (const e of other) assert.match(e.path, /^models\/(adv|animal|skeleton)_[a-z_]+\.glb$/, `${e.path} is excepted from ${e.rule}`);
   assert.ok(!other.some((e) => e.rule === "budget" || e.rule === "pivot"));
+});
+
+test("image sizes are read from every format a class allows", () => {
+  const ico = Buffer.alloc(38); ico.writeUInt16LE(1, 2); ico.writeUInt16LE(2, 4); ico[6] = 32; ico[7] = 32; ico[22] = 0; ico[23] = 0;
+  assert.deepEqual(imageSize(ico), [256, 256]);
+  const avif = Buffer.concat([Buffer.from([0, 0, 0, 16]), Buffer.from("ftypavif"), Buffer.alloc(4), Buffer.from([0, 0, 0, 20]), Buffer.from("ispe"), Buffer.from([0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 8, 0])]);
+  assert.deepEqual(imageSize(avif), [4096, 2048]);
+  assert.deepEqual(imageSize(png(640, 480)), [640, 480]);
+  assert.deepEqual(imageSize(ktx2(512, 256)), [512, 256]);
+});
+
+test("bounds are reported only when they are exact", () => {
+  assert.deepEqual(readGlb(glb({})).bounds, { lo: [-0.5, 0, -0.5], hi: [0.5, 2, 0.5] });
+  assert.deepEqual(readGlb(glb({ rotation: [0, 0, 1, 0] })).bounds, { lo: [-0.5, -2, -0.5], hi: [0.5, 0, 0.5] }, "a half turn keeps the box axis-aligned");
+  assert.equal(readGlb(glb({ rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2] })).bounds !== null, true, "a quarter turn too");
+  const s = Math.sin(Math.PI / 8), c = Math.cos(Math.PI / 8);
+  assert.equal(readGlb(glb({ rotation: [0, 0, s, c] })).bounds, null, "an eighth turn: the box corners are not geometry");
+  // the same eighth turn with the vertices in the file: a triangle standing on y = 0 once turned
+  const pos = Buffer.from(new Float32Array([0, 0, 0, 1, 1, 0, -1, 1, 0]).buffer);
+  let json = Buffer.from(JSON.stringify({
+    asset: { version: "2.0" }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, rotation: [0, 0, s, c] }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [-1, 0, 0], max: [1, 1, 0] }], bufferViews: [{ buffer: 0, byteLength: 36 }], buffers: [{ byteLength: 36 }],
+  }));
+  json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(20), bh = Buffer.alloc(8);
+  head.write("glTF", 0, "latin1"); head.writeUInt32LE(2, 4); head.writeUInt32LE(64 + json.length, 8); head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
+  bh.writeUInt32LE(36, 0); bh.writeUInt32LE(0x004e4942, 4);
+  const g = readGlb(Buffer.concat([head, json, bh, pos]));
+  assert.equal(g.tris, 1);
+  assert.ok(Math.abs(g.bounds.lo[1]) < 1e-6 && Math.abs(g.bounds.hi[1] - Math.SQRT2) < 1e-6, JSON.stringify(g.bounds));
 });

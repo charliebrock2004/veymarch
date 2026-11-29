@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-export function glb({ tris = 12, minY = 0, height = 2, image = null }) {
+export function glb({ tris = 12, minY = 0, height = 2, image = null, instances = 1, rotation = null }) {
   const img = image ? (image.type === "ktx2" ? ktx2(image.w, image.h) : png(image.w, image.h)) : null;
   const json = {
-    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: Array.from({ length: instances }, (_, i) => i) }], nodes: Array.from({ length: instances }, () => ({ mesh: 0, ...(rotation ? { rotation } : {}) })),
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
     accessors: [{ componentType: 5126, count: tris * 3, type: "VEC3", min: [-0.5, minY, -0.5], max: [0.5, minY + height, 0.5] }, { componentType: 5125, count: tris * 3, type: "SCALAR" }],
     ...(img ? { images: [{ bufferView: 0, mimeType: image.type === "ktx2" ? "image/ktx2" : "image/png" }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: img.length }], buffers: [{ byteLength: img.length }] } : {}),

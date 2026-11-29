@@ -47,7 +47,7 @@ export function parseCsv(text) {
   return rows.filter((r) => r.some((c) => c.trim())).map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
 }
 
-// width and height of a PNG, WebP, JPEG or KTX2 image; null when the format is not one of them
+// width and height of a PNG, WebP, JPEG, KTX2, AVIF or ICO image (the largest image in the file); null for anything else
 export function imageSize(b) {
   if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)];
   if (b.length > 28 && b.toString("latin1", 1, 7) === "KTX 20") return [b.readUInt32LE(20), b.readUInt32LE(24)];
@@ -65,6 +65,16 @@ export function imageSize(b) {
       i += 2 + b.readUInt16BE(i + 2);
     }
   }
+  if (b.length > 6 && b.readUInt32LE(0) === 0x00010000) {
+    let w = 0, h = 0;
+    for (let i = 0, n = b.readUInt16LE(4); i < n && 22 + i * 16 <= b.length; i++) { w = Math.max(w, b[6 + i * 16] || 256); h = Math.max(h, b[7 + i * 16] || 256); }
+    return w ? [w, h] : null;
+  }
+  if (b.length > 12 && b.toString("latin1", 4, 8) === "ftyp" && /avif|avis/.test(b.toString("latin1", 8, Math.min(b.length, b.readUInt32BE(0))))) {
+    let w = 0, h = 0;
+    for (let i = b.indexOf("ispe", 0, "latin1"); i >= 0 && i + 16 <= b.length; i = b.indexOf("ispe", i + 4, "latin1")) { w = Math.max(w, b.readUInt32BE(i + 8)); h = Math.max(h, b.readUInt32BE(i + 12)); }
+    return w ? [w, h] : null;
+  }
   return null;
 }
 
@@ -77,17 +87,25 @@ const local = (n) => {
     2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0, tx, ty, tz, 1];
 };
 
-// triangles, embedded images and (for unskinned files) the world-space bounds of a .glb
+// Triangles as drawn (a mesh used by several nodes counts once per node), embedded images and, for unskinned files,
+// the world-space bounds of a .glb. Bounds are null when they cannot be known exactly (see `walk`).
 export function readGlb(b) {
   if (b.length < 20 || b.toString("latin1", 0, 4) !== "glTF" || b.readUInt32LE(4) !== 2) throw new Error("not a glTF 2 binary");
+  if (b.readUInt32LE(8) !== b.length) throw new Error(`header says ${b.readUInt32LE(8)} bytes, file has ${b.length}: truncated or padded`);
   const jsonLen = b.readUInt32LE(12);
   const j = JSON.parse(b.toString("utf8", 20, 20 + jsonLen));
   const bin = b.length > 28 + jsonLen ? b.subarray(28 + jsonLen) : Buffer.alloc(0);
+  const embedded = (v) => v && (v.buffer ?? 0) === 0 && !j.buffers?.[0]?.uri;
+  for (const v of j.bufferViews ?? []) if (embedded(v) && (v.byteOffset ?? 0) + v.byteLength > bin.length) throw new Error("a buffer view runs past the end of the binary chunk: data is missing");
+  const uses = new Map();
+  for (const n of j.nodes ?? []) if (n.mesh !== undefined) uses.set(n.mesh, (uses.get(n.mesh) ?? 0) + 1);
   let tris = 0;
-  for (const m of j.meshes ?? []) for (const p of m.primitives ?? []) {
-    const n = j.accessors?.[p.indices ?? p.attributes?.POSITION]?.count ?? 0, mode = p.mode ?? 4;
-    tris += mode === 4 ? n / 3 : mode === 5 || mode === 6 ? Math.max(0, n - 2) : 0;
-  }
+  (j.meshes ?? []).forEach((m, i) => {
+    for (const p of m.primitives ?? []) {
+      const n = j.accessors?.[p.indices ?? p.attributes?.POSITION]?.count ?? 0, mode = p.mode ?? 4;
+      tris += (mode === 4 ? n / 3 : mode === 5 || mode === 6 ? Math.max(0, n - 2) : 0) * Math.max(1, uses.get(i) ?? 0);
+    }
+  });
   const images = (j.images ?? []).map((im) => {
     const v = j.bufferViews?.[im.bufferView];
     const bytes = v ? bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength) : null;
@@ -96,21 +114,28 @@ export function readGlb(b) {
   let bounds = null;
   if (!(j.skins ?? []).length) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    let exact = true;
+    const add = (w, v) => { for (let r = 0; r < 3; r++) { const x = w[r] * v[0] + w[4 + r] * v[1] + w[8 + r] * v[2] + w[12 + r]; lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); } };
+    // The vertices themselves when they are stored as plain floats. Otherwise the corners of the accessor's box, which
+    // are exact only under an axis-aligned transform: a rotated box has corners where there is no geometry.
     const walk = (i, parent) => {
       const n = j.nodes[i], w = mul(parent, local(n));
       for (const p of j.meshes?.[n.mesh]?.primitives ?? []) {
         const a = j.accessors?.[p.attributes?.POSITION];
-        if (!a?.min || !a?.max) continue;
-        for (let c = 0; c < 8; c++) {
-          const v = [c & 1 ? a.max[0] : a.min[0], c & 2 ? a.max[1] : a.min[1], c & 4 ? a.max[2] : a.min[2]];
-          for (let r = 0; r < 3; r++) { const x = w[r] * v[0] + w[4 + r] * v[1] + w[8 + r] * v[2] + w[12 + r]; lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); }
+        if (!a) continue;
+        const v = j.bufferViews?.[a.bufferView], stride = v?.byteStride ?? 12, at = (v?.byteOffset ?? 0) + (a.byteOffset ?? 0);
+        if (embedded(v) && !v.extensions && !a.sparse && a.componentType === 5126 && a.count && at + (a.count - 1) * stride + 12 <= bin.length) {
+          for (let k = 0; k < a.count; k++) add(w, [0, 4, 8].map((o) => bin.readFloatLE(at + k * stride + o)));
+        } else if (a.min && a.max) {
+          if ([0, 1, 2].some((c) => [0, 1, 2].filter((r) => Math.abs(w[c * 4 + r]) > 1e-6).length > 1)) exact = false;
+          for (let c = 0; c < 8; c++) add(w, [c & 1 ? a.max[0] : a.min[0], c & 2 ? a.max[1] : a.min[1], c & 4 ? a.max[2] : a.min[2]]);
         }
       }
       for (const c of n.children ?? []) walk(c, w);
     };
     const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     for (const r of j.scenes?.[j.scene ?? 0]?.nodes ?? []) walk(r, I);
-    if (Number.isFinite(lo[0])) bounds = { lo, hi };
+    if (exact && Number.isFinite(lo[0])) bounds = { lo, hi };
   }
   return { tris, images, bounds };
 }
@@ -187,8 +212,14 @@ export function checkAssets({ publicDir, registerPath, exceptionsPath, decisions
 
   // LOD chains: a far-placed model needs _lod0 (or no suffix), _lod1, _lod2 and _impostor beside it, each lighter than the last
   for (const [p, r] of byPath) {
-    if (CLASSES[r.class]?.kind !== "model" || r.placement !== "far" || lodOf(p) !== "lod0" || !files.has(p)) continue;
-    const sib = (s) => [...files].find((f) => f !== p && family(f) === family(p) && lodOf(f) === s && stem(f).endsWith(`_${s}`));
+    const kind = CLASSES[r.class]?.kind;
+    if (!files.has(p) || (kind !== "model" && kind !== "impostor")) continue;
+    if (lodOf(p) !== "lod0" || kind === "impostor") {
+      if (![...files].some((f) => f !== p && family(f) === family(p) && lodOf(f) === "lod0" && extname(f) === ".glb")) fail("lod", p, `no LOD0 model (${family(p).split("/").pop()}.glb or _lod0.glb) beside it`);
+      continue;
+    }
+    if (r.placement !== "far") continue;
+    const sib = (s) => [...files].find((f) => f !== p && family(f) === family(p) && lodOf(f) === s && stem(f).endsWith(`_${s}`) && (s === "impostor" ? CLASSES.impostor.ext.includes(extname(f)) : extname(f) === ".glb"));
     const chain = [p, sib("lod1"), sib("lod2")];
     const missing = ["lod1", "lod2", "impostor"].filter((s) => !sib(s));
     if (missing.length) fail("lod", p, `placed far but missing ${missing.map((s) => `${family(p).split("/").pop()}_${s}`).join(", ")}`);
