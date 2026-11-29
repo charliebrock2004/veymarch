@@ -267,6 +267,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 | CP-08 | done | PR #2 | Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
+| P0-03a | partial | PR #1 comment | Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
 
 # Part B — Task cards
 
@@ -791,6 +792,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-03a / QA / 0 |
+| Status | **partial** (PR #1 comment): Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
 | Priority | P0 |
 | Player-visible outcome | None (evidence before the branch decision) |
 | Existing problem | PR #1 (`devin/veyrmarch-overhaul` → `main`, head `eb6ca56`, open) has no recorded CI result on its head |
