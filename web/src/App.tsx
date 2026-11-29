@@ -450,7 +450,8 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;
-  return <canvas ref={ref} className="vm-minimap" role="button" tabIndex={-1} aria-label="Minimap. Open the map" onClick={onOpen} />;
+  // while something can be interacted with, a tap near the prompt must never open the map instead
+  return <canvas ref={ref} className="vm-minimap" role="button" tabIndex={-1} aria-label="Minimap. Open the map" style={hud.prompt ? { pointerEvents: "none" } : undefined} onClick={onOpen} />;
 }
 
 function Bar({ v, max, kind }: { v: number; max: number; kind: string }) {
