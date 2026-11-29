@@ -129,7 +129,6 @@ begin
   if v_d.soulbound and exists (select 1 from vm_items where character_id = p_char and def = v_r.out_item) then
     raise exception 'You already have one';
   end if;
-  perform vm_need_room(p_char, v_r.out_item, greatest(1, coalesce(v_r.n, 1)));
   for v_in in select item, n from vm_recipe_inputs where recipe = p_recipe loop
     if vm_count(p_char, v_in.item) < v_in.n then raise exception 'materials'; end if;
   end loop;
@@ -137,6 +136,8 @@ begin
     if not vm_take_item(p_char, v_in.item, v_in.n) then raise exception 'materials'; end if;
   end loop;
   v_n := greatest(1, coalesce(v_r.n, 1));
+  -- counted once the inputs are gone: a draught brewed from a draught takes no new room. A refusal undoes the take.
+  perform vm_need_room(p_char, v_r.out_item, v_n);
   perform vm_add_item(p_char, v_r.out_item, v_n);
   select * into v_d from vm_item_defs where id = v_r.out_item;
   -- a smith's or armourer's piece sometimes comes out better than the recipe promised
@@ -160,13 +161,14 @@ begin
   perform vm_lock_char(p_char);
   select * into v_t from vm_trades where id = p_trade;
   if not found then raise exception 'Unknown trade'; end if;
-  perform vm_need_room(p_char, v_t.get_item, v_t.get_n);
   for v_in in select item, n from vm_trade_inputs where trade = p_trade loop
     if vm_count(p_char, v_in.item) < v_in.n then raise exception 'You do not have enough'; end if;
   end loop;
   for v_in in select item, n from vm_trade_inputs where trade = p_trade loop
     if not vm_take_item(p_char, v_in.item, v_in.n) then raise exception 'You do not have enough'; end if;
   end loop;
+  -- counted once what is given is gone; a refusal undoes the take
+  perform vm_need_room(p_char, v_t.get_item, v_t.get_n);
   perform vm_add_item(p_char, v_t.get_item, v_t.get_n);
   return jsonb_build_object('items', vm_items_json(p_char));
 end $$;
@@ -230,6 +232,10 @@ begin
     if v_m.zone <> v_zone or v_m.x is null or vm_dist(v_m.x, v_m.z, v_x, v_z) > 6 + 8 then raise exception 'Too far away'; end if;
   end if;
   if not (v_m.flags ? p_flag) then
+    -- a cache is opened once, so it stays shut until all of its healing items fit: nothing in it is lost
+    if (select coalesce(sum(n), 0) from vm_caches where cache = p_flag and vm_is_heal(item)) > vm_room_for(p_char, 'cons_bandage') then
+      raise exception 'You can carry only % healing items', vm_heal_cap();
+    end if;
     for v_r in select item, n from vm_caches where cache = p_flag loop
       v_got := vm_add_item(p_char, v_r.item, v_r.n);
       v_full := v_full + v_r.n - v_got;

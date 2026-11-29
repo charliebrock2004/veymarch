@@ -2,7 +2,7 @@ import { createPerfHud } from "./engine/perfhud";
 import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
-import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
+import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
@@ -1685,6 +1685,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({
         x: w.x, z: w.z, r: 2.0, zone: c.zone, label: () => (cacheFlags.has(c.id) ? null : "Search"),
         act: () => {
+          if (cacheFull(c.items)) return;
           cacheFlags.add(c.id);
           foundPlace(c.id);
           audio.pickup();
@@ -1729,6 +1730,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.chest.x, z: a.chest.z, r: 1.8, zone: "over", label: () => (flags.chest ? null : "Open your chest"),
       act: () => {
+        if (cacheFull(CACHES.chest)) return;
         flags.chest = true;
         if (online) memberFlag("chest");
         else loot([["cons_bandage", 2], ["mat_fibre", 2], ["mat_wood", 1]]);
@@ -1761,6 +1763,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.hollow.x, z: a.hollow.z, r: 2.0, zone: "over", label: () => (flags.hollow ? null : "Search the hollow"),
       act: () => {
+        if (cacheFull(CACHES.hollow)) return;
         foundPlace("hollow");
         flags.hollow = true;
         if (online) memberFlag("hollow");
@@ -2831,7 +2834,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
     if (online) {
-      if (healFull(r.out, r.n ?? 1)) return;
+      if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
         audio.block();
@@ -2886,7 +2889,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function doTrade(id: string) {
     const t = TRADES.find((x) => x.id === id);
-    if (!t || healFull(t.get.id, t.get.n)) return;
+    if (!t || healFull(t.get.id, t.get.n, t.give)) return;
     if (online) {
       if (!t.give.every((g) => countOf(items, g.id) >= g.n)) {
         say("You don't have enough.");
@@ -4106,9 +4109,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function healLeft(n: number | undefined) {
     if (n && n > 0) say(`${HEAL_FULL}. ${n} left behind.`);
   }
+  /** A cache is opened once, so it stays shut (and says why) until all of its healing items fit. */
+  function cacheFull(list: readonly [string, number][] | undefined) {
+    const n = (list ?? []).filter(([id]) => isHeal(id)).reduce((a, [, k]) => a + k, 0);
+    return n > 0 && healFull("cons_bandage", n);
+  }
   /** Before paying for something: true (and says so) when it is a healing item that will not fit. */
-  function healFull(def: string, n: number) {
-    if (roomFor(items, def) >= n) return false;
+  function healFull(def: string, n: number, spend: readonly { id: string; n: number }[] = []) {
+    // what is handed over first makes room: a draught brewed from a draught fits
+    let after: Stack[] = items;
+    for (const g of spend) after = consume(after, g.id, g.n) ?? after;
+    if (roomFor(after, def) >= n) return false;
     say(HEAL_FULL + ".");
     audio.block();
     return true;

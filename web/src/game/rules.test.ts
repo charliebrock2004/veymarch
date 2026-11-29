@@ -125,6 +125,11 @@ test("GP-heal: crafting a healing item with a full pouch is refused and keeps th
   assert.equal(r.ok, false);
   assert.equal(r.reason, "full");
   assert.equal(r.items.find((s) => s.def === "mat_fibre")?.count, 2);
+  // an upgrade uses up the draught it is made from, so it fits
+  const brew = addItem(addItem([], "cons_draught", 4, uid), "herb_widowsveil", 2, uid);
+  const up = tryCraft(brew, "recipe_greater_draught", "alchemist" as never, uid);
+  assert.equal(up.ok, true);
+  assert.equal(healCount(up.items), HEAL_CAP);
   const one = tryCraft(consume(items, "cons_draught", 1)!, "recipe_bandage", "hand", uid);
   assert.equal(one.ok, true);
   assert.equal(healCount(one.items), HEAL_CAP);

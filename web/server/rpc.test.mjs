@@ -947,6 +947,10 @@ test("B10 caches open once, where they stand; legacy member flags still work", a
   await place(s.c.id, s.w.id, "over", -96, -58);
   await assert.rejects(flag("mill_loft"), /Too far/, "same spot, wrong zone");
   await place(s.c.id, s.w.id, "kingdom", -96, -58);
+  // GP-heal: two bandages from the chest and three loaves here are five; the loft waits, with its crowns, until they fit
+  await assert.rejects(flag("mill_loft"), /only 4 healing items/);
+  assert.equal((await me(s)).crowns, 0);
+  await db.exec(`update vm_items set count = 1 where character_id = '${s.c.id}' and def = 'cons_bandage'`);
   r = await flag("mill_loft");
   assert.equal(count(r.items, "coin_crown"), 40);
   assert.equal((await me(s)).crowns, 40);
@@ -1313,14 +1317,25 @@ test("GP-heal: buying, trading and crafting are refused with a full pouch and co
   assert.equal(count(c.items, "mat_fibre"), 6, "materials kept");
   assert.equal(count(c.items, "coin_crown"), 500 - ITEMS.cons_bandage.value);
   for (const t of (await db.pg.query("select id from vm_trades where vm_is_heal(get_item)")).rows) {
+    const gives = (await db.pg.query("select item, n from vm_trade_inputs where trade = $1", [t.id])).rows;
+    for (const g of gives) if (!HEALS.includes(g.item)) await give(s.c.id, g.item, g.n);
     await assert.rejects(call("vm_trade", { ...s.args, p_trade: t.id }), /only 4 healing items/, t.id);
+    c = await me(s);
+    for (const g of gives) if (!HEALS.includes(g.item)) assert.ok(count(c.items, g.item) >= g.n, t.id + ": what was offered is kept");
   }
+  // a draught brewed from a draught takes no new room, so it is allowed with a full pouch
+  await give(s.c.id, "herb_widowsveil", 2);
+  await db.exec(`update vm_members set zone = st.zone, x = st.x, z = st.z, pos_at = now() from (select zone, x, z from vm_stations where kind = 'alchemist' limit 1) st where character_id = '${s.c.id}'`);
+  r = await call("vm_craft", { ...s.args, p_recipe: "recipe_greater_draught", p_station: "alchemist" });
+  assert.equal(count(r.items, "cons_greater_draught"), 1);
+  assert.equal(heals(r.items), 4);
+  await place(s.c.id, s.w.id, "over", 4.6, -4.2);
   // other goods still sell
   r = await buy("mat_fibre", 2);
   assert.equal(count(r.items, "mat_fibre"), 8);
 });
 
-test("GP-heal: loot and caches give what fits and say how much was left", async () => {
+test("GP-heal: loot gives what fits and says how much was left; a cache waits until its healing items fit", async () => {
   const s = await setup("Picker");
   await give(s.c.id, "cons_draught", 3);
   // the rocking horse always drops two bandages
@@ -1334,10 +1349,16 @@ test("GP-heal: loot and caches give what fits and say how much was left", async 
   const withHeal = (await db.pg.query("select c.cache, c.n, p.zone, p.x, p.z from vm_caches c join vm_cache_spots p on p.cache = c.cache where vm_is_heal(c.item) limit 1")).rows[0];
   assert.ok(withHeal, "a cache holds a healing item");
   await db.exec(`update vm_members set zone = '${withHeal.zone}', x = ${withHeal.x}, z = ${withHeal.z}, pos_at = now() where character_id = '${s.c.id}'`);
+  // it stays shut while its healing items do not fit, so nothing in it is lost
+  await assert.rejects(flag(withHeal.cache), /only 4 healing items/);
+  let c = await me(s);
+  assert.equal(heals(c.items), 4);
+  await db.exec(`delete from vm_items where character_id = '${s.c.id}' and def = 'cons_draught'`);
   r = await flag(withHeal.cache);
-  assert.equal(r.full, withHeal.n);
-  assert.equal(heals(r.items), 4);
-  assert.ok(r.drops.length > 0 && !r.drops.some((d) => HEALS.includes(d.item)));
+  assert.equal(r.full, 0);
+  assert.equal(r.drops.length, (await db.pg.query("select count(*)::int as n from vm_caches where cache = $1", [withHeal.cache])).rows[0].n, "everything in it, once it fits");
+  r = await flag(withHeal.cache);
+  assert.equal(r.drops.length, 0, "and only once");
 });
 
 test("GP-heal: a character already over the limit keeps everything, through leaving and entering again", async () => {

@@ -79,13 +79,14 @@ export function tryCraft(
   const recipe = RECIPES.find((r) => r.id === recipeId);
   if (!recipe) return { items, ok: false, reason: "recipe" };
   if (recipe.station !== "hand" && station !== recipe.station) return { items, ok: false, reason: "station" };
-  if (roomFor(items, recipe.out) < 1) return { items, ok: false, reason: "full" };
   let next = items.map((s) => ({ ...s }));
   for (const input of recipe.inputs) {
     const consumed = consume(next, input.id, input.n);
     if (!consumed) return { items, ok: false, reason: "materials" };
     next = consumed;
   }
+  // counted once the inputs are gone: a draught brewed from a draught takes no new room
+  if (roomFor(next, recipe.out) < 1) return { items, ok: false, reason: "full" };
   const had = countOf(next, recipe.out);
   next = addItem(next, recipe.out, 1, uid);
   if (countOf(next, recipe.out) === had && item(recipe.out).soulbound) {
