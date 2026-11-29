@@ -1,6 +1,6 @@
 # End-to-end playthrough test specification
 
-Written 29 November 2026. Tests the whole game as a player experiences it, from the title screen to the epilogue and the endgame, solo and in co-op. System-level multiplayer tests stay in `MULTIPLAYER_TEST_SPECIFICATION.md`; this document reuses its harness (MP-T0) and environments (L3 local realm, L4 Supabase test project).
+Written 29 November 2026; **V4 (same day)** adds §6–§12 (systems, combat, bosses, regions, controls, visual, performance, accessibility) with IDs referenced by the backlog. Tests the whole game as a player experiences it, from the title screen to the epilogue and the endgame, solo and in co-op. System-level multiplayer tests stay in `MULTIPLAYER_TEST_SPECIFICATION.md`; this document reuses its harness (MP-T0) and environments (L3 local realm, L4 Supabase test project).
 
 **Two kinds of evidence, never mixed.**
 
@@ -134,7 +134,87 @@ Each human playthrough uses this form. Each bot run fills the measurable fields.
 | Milestone | Who | Sessions |
 | --- | --- | --- |
 | After the new opening (A1–A4) | 3 new players + Charlie | 1 each |
-| After the combat rebuild (K-01..K-04) | 3 players | Act I + Cookie twice |
+| After the combat rebuild (CB-01..CB-08, formerly K-01..K-05) | 3 players | Act I + Cookie twice |
 | After each boss rebuild or co-op mechanic | 2 solo + 1 party of 3–4 | 1 each |
 | After the ending and epilogue | 2 players who finished the campaign | 1 |
 | Before calling the game complete | 2 solo full runs + 1 two-player + 1 four-player full run | Full |
+
+## 6. Combat tests (V4)
+
+| ID | Test | Bot (pass criteria) | Human |
+| --- | --- | --- | --- |
+| CT-01 | Swept hit accuracy | Scripted swings at foes placed at reach −0.2, reach, reach +0.3 m and outside the arc: hits only where the blade capsule intersects; 0 false hits in 200 swings per family | — |
+| CT-02 | Marker agreement | For every attack clip, damage frame ∈ `active` window; trail ∈ `trail` window; logged per frame | — |
+| CT-03 | Family identity | Per family: chain length, stamina per attack, reach, recovery match the data; special works (riposte ×2, quickstep i-frames, cleave vs shield, slam stagger ring, brace counter, hyper-armour) | Three testers name the family from play alone (blindfolded weapon choice) |
+| CT-04 | Parry and riposte | Parry inside 0.22 s → no damage, stagger 1.3 s, riposte window 0.8 s; outside → normal block | "Parry feels learnable" ≥ 4/5 |
+| CT-05 | Poise and guard break | Poise values; stagger at 0; refill after 3 s; guard break at 0 stamina | — |
+| CT-06 | Finishers | Only on staggered humanoids < 30%; invulnerable during; never on bosses | — |
+| CT-07 | Weapon swap | 0.3 s; cancellable into roll after 0.15 s; state saved | — |
+| CT-08 | Hit-stop/shake by family | Values per family; settings respected | Feel ≥ 4/5 for each family |
+| CT-09 | Solo regression | Every boss and the Act I packs: solo time to kill and damage taken within ±10% of the pre-change baseline unless the task intends a change | — |
+
+## 7. Boss tests (V4)
+
+For each boss: **BT-<boss>-01..06**, where `<boss>` is one of `COOKIE`, `BOE`, `FINLAY` or `GRAVEKING`. For example, BT-GRAVEKING-04 is the Grave King solo kill.
+
+| Step | Pass criteria |
+| --- | --- |
+| 01 Tells | Every attack in the boss table (gameplay design §13.4) shows its pose and plays its sound; tell duration ≥ table minimum (frame log) |
+| 02 Phases | Phase changes at the specified health; arena changes happen (Finlay floor, Cookie perch, Grave King ward) |
+| 03 Counters | The scripted counter for each attack works (dodge, parry, mechanic); weak points apply their multiplier |
+| 04 Solo kill | Bot kills the boss solo at the expected level in ≤ 3 attempts with the scripted routine |
+| 05 Co-op | n = 2 and n = 4 bots: mechanics appear, scaling applied, rewards once each |
+| 06 Defeat and world change | Defeat sequence plays; reward card; world changes visible on return to the hub (screenshots) |
+
+**Human checks per boss:** distinct from the others (≥ 4/5 for the Grave King vs Finlay, asked directly); attempts within the E2E bands; "I understood why I died" ≥ 4/5.
+
+## 8. Region and progression tests (V4)
+
+| ID | Test | Pass criteria |
+| --- | --- | --- |
+| RT-01..09 | One per region | Signature mechanic works and teaches itself (human); its three exceptional places are reachable and hinted; rewards granted once |
+| PM-01 | Progression milestones | Levels at act ends inside the reconciled bands (quest map §5.1), from the E2E bot logs; `sim/campaign` output in CI agrees with bot logs within 10% |
+| PM-02 | No main-quest lock | A main-path-only bot never sees "Reach level N" and is never refused a main quest |
+| PM-03 | Uniques stay relevant | Reforging each unique through each tier works; reforged damage equals the tier's best |
+| PM-04 | Crafting and equipment | Every recipe craftable with materials obtainable in or before its act; every material has a consumer (static check over data) |
+| PM-05 | Economy | Unspent crowns ≤ 3,000 at the epilogue in the all-content bot run; no act ends with < 30% of the act's shop wish-list affordable |
+
+## 9. Controls tests (V4)
+
+| ID | Test | Pass criteria |
+| --- | --- | --- |
+| CL-01 | First movement | Time from page load to the first movement input accepted; ≤ 3 taps; measured headless (taps) and on devices (time) |
+| CL-02 | Touch multi-touch | Playwright touch: move + camera + attack + roll simultaneously (4 touches) all register; no stuck stick |
+| CL-03 | Touch layout | Every control reachable and ≥ 44 px at 390×844 and 844×390; no overlap with HUD (bounding-box check) |
+| CL-04 | Gamepad | Standard mapping: every action and every menu reachable; focus visible; tested with a real pad on desktop and on Android Chrome |
+| CL-05 | Keyboard/mouse | Every action; rebinding persists |
+| CL-06 | Lock switching | Flick/swipe/Q-E selects the nearest foe in that direction |
+
+## 10. Visual regression and screenshots (V4)
+
+| ID | Test | Pass criteria |
+| --- | --- | --- |
+| VR-01 | Benchmark scenes (graphics spec §8) | For every graphics PR: before/after screenshots at Low and High, 844×390 and 1280×720, attached; owner or reviewer approves |
+| VR-02 | UI screens | Every screen at 390×844, 844×390, 1280×720, 1920×1080; pixel diff against the approved set with 2% tolerance; intentional changes re-approved |
+| VR-03 | Readability | Player silhouette check at 844×390 Low (owner review); boss tells visible at Low (frame captures) |
+
+## 11. Performance tests (V4)
+
+| ID | Test | Pass criteria |
+| --- | --- | --- |
+| PF-01 | Headless counts | Benchmark scenes within the tier budgets (graphics spec §4.3) — counts only |
+| PF-02 | Device frame times | Reference phones, each scene, 60 s: p95 ≤ 33.3 ms at the phone tiers; desktop p95 ≤ 16.7 ms at High |
+| PF-03 | Memory and zone lifecycle | Visit all zones twice; texture and geometry counts return to within 10% of the first visit (zone unloading, PERF-03); JS heap growth < 10% over 30 min |
+| PF-04 | Thermal | 20 min unplugged on each phone without the auto-downgrade dropping a tier |
+| PF-05 | Load | Download before title ≤ 600 kB gzip; first playable ≤ 20 s on 4G (device) |
+| PF-06 | Shader compile | Programs per zone ≤ 12 world + effects; no frame > 100 ms on first entry to a zone (device) |
+
+## 12. Accessibility tests (V4)
+
+| ID | Test | Pass criteria |
+| --- | --- | --- |
+| AX-01 | Contrast and text | axe-core on menus clean; text ≥ 4.5:1; text-size option scales HUD |
+| AX-02 | Colour independence | Every tell and status has a shape and a sound (checklist per foe and boss) |
+| AX-03 | Motion | Reduced-motion and camera-shake 0% honoured everywhere |
+| AX-04 | Subtitles | Every boss and story line subtitled |
+| AX-05 | Story difficulty | Story setting reduces damage taken by 35% and lengthens tells by 20% (unit + bot) |

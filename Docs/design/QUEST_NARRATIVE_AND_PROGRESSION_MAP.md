@@ -1,6 +1,6 @@
 # Quest, narrative and progression map
 
-Written 29 November 2026 from `eb6ca56`. Source data: `web/src/game/data/quests.ts` (mirrored in `vm_quests`), `items.ts`, `shops.ts`, `explore.ts`, `mining.ts`, `naming.ts`, `progression.ts`, `server/seed.sql` (loot, spawns, nodes, flag rules, shrines, stations), and the NPC files. Design intent is in `GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`. Items marked **[Proposal]** need owner approval (campaign design §9).
+Written 29 November 2026 from `eb6ca56`. **V4 (same day):** §5.1 adds a campaign simulation from the real data and reconciles the level and economy targets; §7.1 is replaced by the simulated figures; §10 sets the quest data and migration contract. Source data: `web/src/game/data/quests.ts` (mirrored in `vm_quests`), `items.ts`, `shops.ts`, `explore.ts`, `mining.ts`, `naming.ts`, `progression.ts`, `server/seed.sql` (loot, spawns, nodes, flag rules, shrines, stations), and the NPC files. Design intent is in `GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`. Items marked **[Proposal]** need owner approval (campaign design §9).
 
 ## 1. World flags and unlock graph (as shipped)
 
@@ -162,7 +162,58 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 
 ## 5. Character progression
 
-**Levels.** Keep the cap (25) and the curve (`LEVEL_XP`). Change the **level gates** on `q_keep` (11) and `q_wasteland` (15) from hard requirements to **recommendations**: the quest is offered with a warning. This removes the grind bottleneck (audit §4) without touching any saved level. Target: main path only ends around level 17–19; with side stories and places, 20–21; levels 21–25 come from endgame content.
+### 5.1 Campaign simulation (V4, from the shipped data)
+
+**Method.** `web/scripts/sim/campaign.py` (to be committed as task EC-00; the run below was made today from a one-off copy) reads:
+
+- `quests.ts` (XP, crowns);
+- `bosses.ts`;
+- `progression.ts` (`LEVEL_XP`, `MOB_XP`);
+- `seed.sql` (`vm_mob_spawns`, `vm_loot` expected coin = n × chance);
+- `explore.ts`/`mining.ts` coin in caches and walls.
+
+It assumes every spawn in an act's zones is killed `k` times. Respawns are ignored beyond `k`.
+
+| Scenario | End of Act I | End of Act II | End of Act III | End of Act IV |
+| --- | --- | --- | --- | --- |
+| Main quests only, each zone cleared once (k = 1) | 1,033 XP · L5 · 174 cr | 4,031 · L10 · 744 | 10,237 · L14 · 2,352 | 22,129 · L20 · 5,226 |
+| Main only, half of foes (k = 0.5) | 882 · L5 · 152 | 3,230 · L9 · 642 | 8,534 · L13 · 2,046 | 18,080 · L18 · 4,383 |
+| Main + all sides + finds, k = 1 | 1,323 · L6 · 340 | 5,741 · L11 · 1,804 | 12,447 · L16 · 3,902 | 25,539 · L21 · 7,706 |
+| Main + sides + finds, k = 2 | 1,626 · L6 · 384 | 7,342 · L12 · 2,009 | 15,854 · L17 · 4,514 | 33,638 · L23 · 9,391 |
+
+XP per full clear by zone:
+
+| Zone | XP | Zone | XP |
+| --- | --- | --- | --- |
+| over | 216 | mire | 776 |
+| castle | 87 | keep | 1,030 |
+| kingdom | 482 | waste | 3,414 |
+| hunt | 380 | citadel | 1,278 |
+| kennel | 436 | | |
+
+Crowns are cumulative.
+
+**What this shows.**
+
+1. **The hard gate on `q_wasteland` (level 15, i.e. 10,500 XP) blocks the main path.** With main quests and one clear of every zone, the player has 10,237 XP after Finlay: 263 short. With half the foes, about 2,000 short. That is forced grinding, exactly what the owner forbids. `q_keep` (level 11, 4,900 XP) is reached only because the Mire clear and `q_causeway` land just before it (about 5,500).
+2. **Act IV is a cliff.** The Wasteland alone gives 3,414 XP per clear, more than all of Acts I–II together. Players arrive at level 14–16 and leave at 20–21.
+3. **Crowns pile up late.** 3,800 crowns arrive in Act IV with nothing to buy there.
+4. **The V3 level bands** (I 5–6 · II 10–12 · III 14–16 · IV 19–21) match the "all content, k = 1" row. The V3 claim that the main path alone ends at "17–19" was too low: it ends at **18–20**.
+
+**Reconciled targets** (replace §5 "Levels" where they differ):
+
+| Target | Value | How it is achieved |
+| --- | --- | --- |
+| No main-quest level lock | Level fields become **recommendations** (CP-08) | Server `vm_quest` start check: main quests warn, never refuse |
+| Act end levels, main path, k = 0.5–1 | I 5 · II 9–10 · III 13–14 · IV 18–20 | Unchanged data (simulation) |
+| Act end levels, all content | I 6 · II 11–12 · III 16–17 · IV 21–23 | Unchanged data |
+| Smoother Act IV | Wasteland foe XP −20% (`MOB_XP` skeleton 72 → 58, zombie 80 → 64, ghost 96 → 77, necromancer 150 → 120, undead knight 140 → 112); `q_wasteland` reward 3,000 → 3,200; Hunts and the side stories add ~1,500 in Acts II–III | `progression.ts` + seed (EC-07). **Saves:** XP already earned is never reduced; only future kills change |
+| Levels 21–25 | Endgame content (Hunts, Rematches, Ossuary): about 14k–17k XP needed beyond the campaign | Endgame tasks EG-* |
+| Crowns | Unspent at the epilogue ≤ 3,000 (all content) | Sinks in §7.2 absorb about 4,700 (reforging four uniques to grave iron ≈ 3,000 per unique path; the chapel shop) |
+
+Re-run the simulation after every change to quests, foes, loot or prices (EC-00 in CI prints the table).
+
+**Levels.** Keep the cap (25) and the curve (`LEVEL_XP`). Change the **level gates** on `q_keep` (11) and `q_wasteland` (15) from hard requirements to **recommendations**: the quest is offered with a warning. This removes the grind bottleneck (audit §4) without touching any saved level. Targets: see the reconciled table in §5.1 (main path 18–20, all content 21–23 before the Wasteland XP smoothing; levels 21–25 from endgame content).
 
 **Level value.** Each level keeps +9 HP / +3 stamina / +3% power, and adds one **Discipline point** (D1).
 
@@ -204,14 +255,9 @@ Keep Keen, Heavy, Balanced, Sturdy, of the Fleet. Add a crown cost to enchanting
 
 ## 7. Economy
 
-### 7.1 Crown flows (estimated from data: one clear, all quests)
+### 7.1 Crown flows
 
-| Act | Income (quests + bosses + coin drops + caches/walls) | Things worth buying | Balance |
-| --- | --- | --- | --- |
-| I | ~300 | Bandages, stone pick | Tight (good) |
-| II | ~1,500 | Steel sword 320, iron and steel armour (~500 for a steel kit), draughts | Healthy |
-| III | ~2,100 | Liss's draughts and herbs; little else | Surplus begins |
-| IV | ~3,900 | Nothing (no shop) | Large surplus |
+Superseded by the simulation in §5.1. Cumulative, all content, k = 1: Act I 340, Act II 1,804, Act III 3,902, Act IV 7,706 crowns. Coin in caches and walls by act: 95 / 415 / 330 / 630.
 
 ### 7.2 Sinks to add
 
@@ -265,3 +311,14 @@ Selling stays at 30% of value.
 | Level gates soft | Quest data | No stored change | — |
 | NPC renames | Client data | No stored change | — |
 | Grave King rebuild | Boss module; `vm_bosses` unchanged | Worlds where he is dead stay dead | Fixture |
+
+## 10. Quest data contract and migration (V4)
+
+| Rule | Detail |
+| --- | --- |
+| One source | Quests live in `web/src/game/data/quests.ts`; `gen-seed.mjs` writes `vm_quests`; CI fails if the seed is stale (MP-10b drift check) |
+| Step kinds | Existing: `cflag`, `have`, `reach`, `flag`, `boss`, `kill`, `give`, `talk`, `level`. New (CP-03): `name` (lay a named dead to rest), `defend` (survive N waves at a place), `ring` (ring a bell object). Each new kind gets a server checker in `vm_quest_met` and a client checker in `systems/quests.ts`, with tests in both |
+| IDs | Never reused. Rewritten quests keep their id; cut quests keep their id as `retired: true` (never offered, still recognised in saves) |
+| Step mapping | Each rewritten quest has `migrate: { [oldStepIndex]: newStepIndex }`; the server applies it on read when `quests[id].v` is older than the quest's `version` |
+| Party credit | `kill`, `boss`, `flag`, `reach`, `name`, `defend` credit eligible participants (MP-15); `talk`, `give`, `have` are personal |
+| Tests | For every main quest: a fixture at every step (E2E-02) loads, migrates and completes on PGlite and in the realm SQL |

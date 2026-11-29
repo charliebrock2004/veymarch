@@ -1,6 +1,6 @@
 # Veyrmarch: AAA-ambition quality upgrade plan
 
-Written 29 November 2026; **revised the same day after the owner's review** (multiplayer audit, co-op difficulty, roadmap order, technical corrections; corrections in §13, change log in §14). Audited build: branch `devin/veyrmarch-overhaul`, commit `eb6ca56`, the build serving https://veyrmarch.vercel.app.
+Written 29 November 2026; **V4 the same day** (stage order, single decision register, benchmark baseline, corrections in §13, change log §14); earlier revised after the owner's review (multiplayer audit, co-op difficulty, roadmap order, technical corrections; corrections in §13, change log in §14). Audited build: branch `devin/veyrmarch-overhaul`, commit `eb6ca56`, the build serving https://veyrmarch.vercel.app.
 
 Companion documents:
 
@@ -15,7 +15,9 @@ Companion documents:
 | `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md` | Third audit: every system classified, pacing and economy from data, what to keep, cut, build |
 | `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md` | The player journey from first launch to endgame; combat, enemies, bosses, regions, ending |
 | `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md` | Quests, flags, NPC arcs, progression, equipment, economy, resources, save migration |
-| `Docs/programme/END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` | Solo, two- and four-player campaign tests, mixed progression, failure recovery, human playtests |
+| `Docs/programme/END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` | Solo, two- and four-player campaign tests, mixed progression, failure recovery, human playtests; V4 combat, boss, regression, controls, visual, performance and accessibility tests |
+| `Docs/programme/DEVIN_V4_HANDOVER.md` | **Start here.** What changed in V4, exact order, first tasks, blocked tasks, costs, gate |
+| `Docs/perf/BENCH_BASELINE_2026-11-29.md` | Measured renderer counts for six named views |
 
 ## 0. Read this first
 
@@ -26,6 +28,8 @@ Companion documents:
 **The realistic visual ceiling** is the level of well-made stylised games: Valheim's atmosphere, Tunic's readability, Sea of Thieves' water and light. The existing `Docs/VISUAL_AUDIT.md` reached the same conclusion; this plan agrees and makes it measurable.
 
 **The biggest single finding** is not graphical. The live game is the web build, but the repository's governing documents still describe the web build as a frozen reference for a Unity game. Every agent so far has had to work around that contradiction. Fixing the project's authority (Phase 0) is the cheapest, highest-value change available.
+
+**V4.** The order of work is now Stages 0–6 (§10.0). Decisions are in one register (§11), all unapproved. The measured renderer baseline is in `Docs/perf/BENCH_BASELINE_2026-11-29.md`. Devin starts from `DEVIN_V4_HANDOVER.md`.
 
 ## 1. How this audit was done, and its limits
 
@@ -64,7 +68,7 @@ Nothing in this plan is a real-device performance number. Where a number is a ta
 
 | Area | State at `eb6ca56` |
 | --- | --- |
-| Materials | 71 `MeshLambertMaterial`, 16 `MeshPhongMaterial`, 21 `MeshStandardMaterial` (mostly on glTF models), 30 `MeshBasicMaterial`. The world is still almost entirely non-PBR |
+| Materials | Constructions in `web/src` (V4 recount of `new Mesh…Material`): 56 Lambert, 15 Phong, 13 Standard (mostly glTF models), 24 Basic. V3's 71/16/21/30 counted every mention, not constructions. The world is still almost entirely non-PBR |
 | Textures | Generated on a canvas at runtime (`engine/textures.ts`). No image textures on the world, no KTX2, no texture compression |
 | Models | 14 glTF/GLB files in `public/models` (4.5 MB): KayKit adventurers and skeletons, Quaternius animals, loaded with Meshopt. Everything else is procedural primitives |
 | Animation | glTF clips scrubbed by game state (`ModelActor.pose`) for modelled actors; hand-written procedural poses (`engine/rig.ts`) for the rest and as fallback. No blend trees, no root motion, no IK, no additive layers |
@@ -74,7 +78,7 @@ Nothing in this plan is a real-device performance number. Where a number is a ta
 | Culling and LOD | **No `THREE.LOD` anywhere.** 8 `InstancedMesh` uses. Every glTF mesh is set to `frustumCulled = false` in `engine/models.ts`, so off-screen characters are always drawn |
 | Water | One shared animated shader (ripples, Fresnel sky, glitter, bank foam) |
 | Weather | Per-zone particles (smoke, ash, mist). No rain, snow or wind system that affects the world |
-| Measured cost (headless, from OVERHAUL_NOTES) | Hearthfen at **Low** quality: ~740,000 triangles in ~250 draw calls. Not yet reduced for phones |
+| Measured cost (headless counts, V4 benchmark) | Hearthfen square at Low, 1280×720: 254 calls / 779,425 triangles / 36 programs; at Medium the same geometry with 108 programs. Six named views in `Docs/perf/BENCH_BASELINE_2026-11-29.md`. Counts only, not times |
 
 ### 2.3 Combat, measured from the code
 
@@ -188,7 +192,7 @@ Present: sparks, blade trail, hit-stop, shake, smoke, ash, mist. Missing: impact
 
 ## 6. Gameplay transformation
 
-### Combat (backlog K-01..K-12)
+### Combat (backlog K-01..K-12; V4 IDs CB-01..CB-16, mapping in backlog Part E)
 
 1. **Swept hit detection.** Replace the single-instant arc test with a swept capsule along the weapon's path during the clip's active frames, using per-foe hurt capsules. This is the change that makes everything else feel right: hits land where the blade is.
 2. **Weapon movesets** per family (sword, axe, mace, spear, greatsword, dagger), data-driven: timings, stamina, poise damage, reach, from `items.ts`.
@@ -199,7 +203,7 @@ Present: sparks, blade trail, hit-stop, shake, smoke, ash, mist. Missing: impact
 7. **Finishers** on staggered or downed foes (GAME_DIRECTION idea 13).
 8. **Enemy combos and mix-ups** so the tenth wolf fight differs from the first.
 
-### Enemies and AI (backlog I-01..I-08)
+### Enemies and AI (backlog I-01..I-06; V4: EN-01..03)
 
 - Replace straight-line chase with navmesh paths (recast-navigation-js) in interiors and towns.
 - Attack tokens: at most two attackers commit at once; the others circle and feint. (Pack turn-taking exists; formalise it.)
@@ -212,7 +216,7 @@ Present: sparks, blade trail, hit-stop, shake, smoke, ash, mist. Missing: impact
 
 Each zone gets, at minimum: one hidden place with a named reward (finds exist; add authored spaces, not just caches), one optional mini-boss, one environmental puzzle, one landmark with a view, and one rumour that points at it. Add a roaming merchant, NPC day schedules in Hearthfen, and two world events (a goblin raid on the road, a night of the dead in the Wasteland).
 
-### Progression (backlog R-01..R-08)
+### Progression (backlog R-01..R-06)
 
 Resolve C1 first. Then: weapon-family Marks that unlock one move each (idea 11), set bonuses that change play (not only numbers), boss uniques that change how old zones play (Valheim lesson in GAME_DIRECTION), cooking and draughts tied to Maker's Hands, reputation with Hearthfen that unlocks traders and dialogue.
 
@@ -355,7 +359,18 @@ Reference devices to buy or borrow before Phase 1 exits: one mid-range Android (
 
 A frame budget only means "holds 30 fps" if the 95th-percentile frame fits in 33.3 ms. The first version of this table allowed 40 ms at p95, which is 25 fps; that is corrected above. On phones the game caps at 30 fps; on desktop it aims at 60.
 
-Today Hearthfen at Low draws ~250 calls and ~740 k triangles in the headless harness: about double the phone budget. Headless numbers are counts (valid), not times (invalid). Times come only from real devices (backlog P0-09).
+**Measured against the budgets (V4).** Headless counts are valid. Headless times are not. Times come only from real devices (P0-09, blocked on D6).
+
+| View (Low, 1280×720) | Calls (budget 120) | Triangles (budget 250k) |
+| --- | --- | --- |
+| Hearthfen square | 254 | 779k |
+| Forest edge | 233 | 759k |
+| Harrenvale | 221 | 407k |
+| Waste | 253 | 335k |
+| Mire | 164 | 222k |
+| Keep | 146 | 109k |
+
+Every view is over the call budget, and four of six are over the triangle budget. Textures and programs grow with every zone visited and are never released (PERF-03).
 
 **Loading.** Online play needs only the UI shell and the game chunk (~455 kB gzip together). Single player also needs PGlite (3.4 MB gzip wasm plus a 6.3 MB data file), which explains most of the 46 s title-to-play time in the headless run. Measure each step on a phone before changing anything; candidates are:
 
@@ -395,6 +410,33 @@ Keep Low, Medium, High; add **Ultra** for desktop. Every visual task in the back
 **Recommendation: A now, with a dated re-evaluation gate.** Formally make the web game the production game and freeze the Unity track (keep it in the repo, stop CI from depending on it if it slows work, do not delete). Re-evaluate at the end of Phase 1 using real-device measurements: if the reference mid-range Android cannot hold 30 fps on Medium after the Phase 1 optimisation work, open a costed proposal for option C. Author all new 3D source assets in Blender so they stay usable by either engine. This is decision D2 and needs Charlie's approval.
 
 ## 10. Roadmap
+
+### 10.0 V4 stage order (this replaces the phases and workstreams below for ordering)
+
+The work runs in seven stages. Each stage begins once the previous stage's exit criteria hold, except for the parallel tracks named in the backlog stage map (`TRANSFORMATION_BACKLOG.md` Part A.2). That map is the single source of order, and each task's full card is in the backlog.
+
+| Stage | Purpose | Exit criteria (all must hold) | Owner input needed |
+| --- | --- | --- | --- |
+| **0 — Verification and safety** | Know where we stand; stop regressions | <ul><li>BENCH-01 baseline at all tiers and viewports</li><li>BENCH-02 attribution</li><li>Fonts self-hosted; asset register</li><li>CI on agent branches, with smoke test and save-fixture tests</li><li>E2E-02 fixtures captured from today's build</li><li>Seeded RNG</li><li>MP-T0/T1/T3 baselines; E2E-03 bot baseline; EC-00 simulator in CI</li><li>CP-02, CP-06 and CP-08 merged</li><li>P0-03a evidence filed</li></ul> | P0-03b (merge and branch switch: D3) |
+| **1 — Core gameplay foundations** | Combat that reads and feels right | <ul><li>T-01 and T-02 extracted with identical seeded logs</li><li>N-00 and N-02 markers</li><li>CB-01..CB-07 behind flags</li><li>**CB-08 feel gate passed**</li><li>GX-01</li><li>MP-01..03</li></ul> | Charlie plus two testers for CB-08 |
+| **2 — Visual foundations** | Within budget, then better-lit | <ul><li>P0-12, G-13 and PERF-03: every benchmark view inside its Low budget in counts</li><li>G-01/G-02 IBL and unified materials</li><li>G-03/G-04 shadows and post per tier</li><li>N-01 locomotion</li><li>Terrain and grass (G-10..G-12)</li><li>Device frame times (P0-09) inside budget</li></ul> | D4, D5 (commissions), D6 (devices) |
+| **3 — Enemies and bosses** | Fights that differ | <ul><li>EN-01..EN-03</li><li>BS-00, then BS-01 (Grave King rebuilt), BS-02..BS-05</li><li>CB-09..CB-16</li><li>MP-11..15 and MP-30..34</li><li>Each boss passes its BT set solo and at n = 2 and 4</li></ul> | D15 and D18 for text only |
+| **4 — Campaign and world** | A campaign that flows | <ul><li>CP-01, CP-03..CP-05, CP-09/10</li><li>RG-01..04, EX-01..03, EC-02..EC-07</li><li>R-01 (D1)</li><li>MP-10f</li><li>E2E Test A bot completes without a level lock</li></ul> | D1, D14, D16, D17, D19; MP-10f production rollout |
+| **5 — Presentation and co-op** | It looks and sounds finished, together | <ul><li>UI (U-01..U-23)</li><li>Audio (AU-01..06), cinematics (C-01..05), effects (F-01..F-09)</li><li>CO-01..07, MP-20..24, MP-50/51</li><li>EG-01..05</li></ul> | D11 final values; human co-op sessions |
+| **6 — Full quality verification** | Prove it | <ul><li>E2E-04..09, MP-T4..T6</li><li>PF, VR and AX runs on reference devices</li><li>**Game-complete gate** (backlog Part D)</li></ul> | Human playtesters; acceptance of reports |
+
+**Why this order.**
+
+1. **Measure before optimising, and fix fixtures before changing data.** Stage 0 makes every later claim checkable.
+2. **Combat before content.** Every enemy, boss and quest is built on hit detection, timing and poise. Rebuilding them after content exists doubles the work.
+3. **Budget recovery before new graphics.** The world is already 2–3× over the Low budget, so new features would make phones worse.
+4. **Bosses before campaign rewrites.** The Grave King rebuild changes the ending and the naming system the campaign relies on.
+
+**Multiplayer.** Multiplayer security is not a stage of its own. Its tasks are placed inside Stages 0–5 so that authority is in place before the rewards and co-op content that depend on it.
+
+The material below (§10 phases, the week-by-week order of work) is the V3 plan, retained for history. Where it conflicts with §10.0, §10.0 wins.
+
+### 10.1 V3 phases and order of work (history)
 
 Revised after the owner's review. Phases follow dependencies; **multiplayer is a workstream from Phase 0 onwards**, not a late phase. Each phase lists its exit criteria; the backlog lists the tasks.
 
@@ -448,24 +490,46 @@ Revised after the owner's review. Phases follow dependencies; **multiplayer is a
 
 The week numbers assume one autonomous agent plus owner availability for decisions and playtests. Art commissions run in parallel and gate only the A-* tasks.
 
-## 11. Owner decisions needed
+## 11. Decision register (V4: replaces the V3 §11 and §11B)
 
-| ID | Decision | Options | Recommendation |
-| --- | --- | --- | --- |
-| D1 | Marks and Talents | (a) keep both as they are, (b) remove Talents, (c) evidence-gated Talents as "Disciplines" | (c), see C1 |
-| D2 | Production platform | A / B / C in §9 | A now, re-evaluate after Phase 1 |
-| D3 | Branches | (a) merge PR #1 to `main` and point Vercel production at `main`, (b) keep deploying from the Devin branch | (a): production should deploy from `main`; feature work goes through PRs with preview deployments |
-| D4 | Character art direction | (a) stay with KayKit proportions and amend the art bible, (b) custom stylised-real base mesh | (b) for the player and named NPCs; KayKit acceptable for crowds until replaced |
-| D5 | Art budget | £0 (CC0 + Blender + agent work only) / modest commissions / outsourced character team | Modest: commission the player base mesh, one rig, and the four boss models; everything else from Blender, CC0 and procedural |
-| D6 | Device purchases | Buy/borrow the reference devices in §8.3 | Yes; without them no performance claim can be made |
-| D7 | Error reporting service | Sentry (free tier) / self-hosted / none | Sentry free tier with no personal data, opt-out in Settings |
-| D8 | Realtime identity | (a) Supabase anonymous sign-in linked to device keys, (b) custom JWT minted by an Edge Function after `vm_auth`, (c) stay public | (a) if anonymous sign-ins fit the plan's auth limits; otherwise (b). Not (c) |
-| D9 | Supabase plan and test project | Free (100 messages/s per project) / Pro (500/s) | A separate free test project now; move production to Pro before inviting more than one simultaneous four-player world |
-| D10 | Stage C authoritative host | Durable Objects / Node service (Fly, Render) / none yet | None yet; decide after MP-30S with measured cost; required before public matchmaking |
-| D11 | Co-op difficulty and reward numbers | Approve the starting proposal (hp 1.0/2.0/3.1/4.3, damage 1.0/1.10/1.20/1.30, XP split 1.0/1.6/2.1/2.6) for implementation, final values after playtest | Approve as starting data |
-| D12 | Revive rules | Design §6 table, or variations | Approve the table; tune after playtest |
-| D13 | HP persistence | Stop saving HP from the client and start each session at full health | Approve |
-| D14 | Chapter II online scope | (a) wait for naming the dead online, (b) ship without it and add later | (b) if MP-10d slips past two weeks |
+**Status of every decision below: unapproved.**
+
+- No decision in this register has been approved by the owner. Planning documents must not treat a recommendation as approval.
+- Each row lists the tasks that cannot start until the decision is made, and the work that can continue meanwhile.
+- When the owner decides, P0-02 records the outcome, the date and the reason in `Docs/programme/DECISIONS.md`. This table is then updated with a link.
+
+| ID | Decision | Options | Recommendation | Benefits / drawbacks of the recommendation | Blocks | Can continue without it |
+| --- | --- | --- | --- | --- | --- | --- |
+| D1 | Marks and Talents | (a) keep both; (b) remove Talents; (c) evidence-gated "Disciplines" | (c) | + keeps one identity layer (Marks) and gives levels meaning; − migration of existing Talent picks (quest map §8) | R-01 (and R-02, which depends on it) | All of Stages 0–3 |
+| D2 | Production platform | Web now / Unity / hybrid (§9) | Web; freeze Unity; re-evaluate after Stage 2 | + no rewrite, phones already work; − ceiling on very high-end visuals | P0-01 (README wording) | Everything else (all work is web either way) |
+| D3 | Branches | (a) merge PR #1 and deploy production from `main`; (b) keep deploying from the Devin branch | (a), only after P0-03a evidence | + reviewable history, previews per PR; − a production branch switch (owner action in Vercel) | P0-03b, P0-03c | All other tasks, which are based on `devin/veyrmarch-overhaul` until then |
+| D4 | Character art direction | (a) KayKit proportions + amend bible; (b) custom stylised-real base mesh | (b) for player and named NPCs; KayKit for crowds | + identity and a premium look; − cost and a rig migration (graphics spec §2) | A-01..A-03, G-14 | N-00..N-02, CB-*, all of Stage 0–1 (KayKit rig is the shared skeleton either way) |
+| D5 | Art budget | £0 / modest commissions / outsourced team | Modest: player base mesh and rig first; boss models only after their mechanics are playable with placeholders | + biggest visual gain per pound; − real money (amount unquoted) | A-02, A-03, A-05..A-08 | BS-00..BS-05 with placeholders, all code |
+| D6 | Reference devices | Buy / borrow / none | Borrow or buy the five in §8.3 | + the only valid performance evidence; − cost or availability | P0-09, PF device runs, Stage 2 performance exit, game-complete gate item 6 | BENCH-01/02 counts, all optimisation tasks (verified later) |
+| D7 | Error reporting | Sentry free / self-hosted / none | Sentry free tier, no personal data, opt-out | + crash visibility; − a third-party processor (privacy notice) | P0-10 | Everything else |
+| D8 | Realtime identity | (a) anonymous sign-in; (b) minted JWT; (c) stay public | Spike first (MP-04), then (a) or (b); never (c) | + private channels possible; − auth migration risk for existing device keys | MP-04 onward (Stage A identity) | MP-T0..T3, MP-01..03 |
+| D9 | Supabase plan and test project | Free / Pro | Separate free test project now; Pro before more than one simultaneous four-player world | + quota headroom; − monthly cost | MP-T2 (test project), MP release gate | Local realm tests |
+| D10 | Stage C authoritative host | Durable Objects / Node service / none yet | None yet; decide after the MP-30S cost study | + avoids cost before need; − client-runner trust limits stay (MP design §2.0) | Public matchmaking | Private-world co-op |
+| D11 | Co-op numbers | Config A (hp 1.0/2.0/3.1/4.3, dmg 1.0/1.10/1.20/1.30) and Config B (hp 1.0/1.8/2.6/3.4) | Implement A as default data; test A and B in MP-51 | + measured choice; − two playtest rounds | Final values (MP-51) | MP-30..34 with Config A |
+| D12 | Revive rules | MP design §6 table / variations | Approve as starting data | + clear rules; − tuning later | MP-12 final values | MP-12 with the table as data |
+| D13 | HP persistence | Full reset per session / bounded persistence | Bounded persistence (MP design §2.3 B) | + no free heals, no client-written HP; − more server code | MP-06 | Everything else |
+| D14 | Chapter II online scope | Wait for naming online / ship without it | Ship Chapter II first behind the flag; naming online (MP-10d) required before Act IV online, because BS-01 uses naming | + earlier Chapter II; − two rollouts | MP-10f scope | MP-10a..e |
+| D15 | Finlay vs Finster (canon) | P1: Finlay *is* Finster / rename / keep both | P1 | + reconciles bible and game; − new lore (needs owner approval) | BS-04 ending text, related dialogue | BS-04 mechanics, using the current kneel ending |
+| D16 | Campaign order | Accept shipped order (Boe on the critical path, no Black Knight or Mire Mother) / restore bible order | Accept the shipped order; Black Knight's oath as a Keep side story | + no quest rewrite on the main path; − bible divergence recorded | CP-04 | All other CP tasks |
+| D17 | Ending/epilogue and telemetry | Approve campaign §8 ending; approve opt-in telemetry | Approve both | + a real ending; measured balance; − new narrative; privacy review | CP-01, E2E-08 | CP-02 interim text, all combat and boss work |
+| D18 | Canon proposals P2–P5 | Approve / reject each | Owner's call; none is required for mechanics | + richer story; − new lore | Specific dialogue lines in BS-01 (last line), BS-03 ending, CP-05 | All mechanics; placeholders use existing text |
+| D19 | Cuts and simplifications | Bounties → Hunts, errands cut, Iron Pick off sale, no free jump, three status effects | Approve | + less, better content; − removes existing features players may use | EC-01 (Iron Pick off sale), EC-02 (Hunts), errand removal, status-effect cut | Everything else; GX-01 adds no jump either way |
+
+**Approval rule for this programme.** The following need the owner's explicit written approval in `DECISIONS.md` before any task that depends on them starts:
+
+- canon proposals and new lore (D15–D18);
+- paid commissions (D5, D6);
+- telemetry (D17);
+- production database changes (MP-10f);
+- public matchmaking (D10);
+- significant architectural changes (D2, D8, D10).
+
+Silence is not approval.
 
 ## 11A. Risks and dependencies
 
@@ -487,37 +551,6 @@ The week numbers assume one autonomous agent plus owner availability for decisio
 
 **Dependency chain (critical path).** D8/D9 → MP-T2 → MP-04. MP-T0 → MP-01..03 → MP-11/12 → MP-30 → MP-31..34 → MP-50/51 → MP-T5 → multiplayer release. MP-10a → MP-10b..e → MP-10f (Chapter II online). P0-06/07 → P0-03a → P0-03b → every later PR.
 
-## 11B. Decisions re-audited (third review)
-
-Earlier recommendations were not carried forward automatically.
-
-| ID | Earlier recommendation | Verdict now | Reason |
-| --- | --- | --- | --- |
-| D1 | Evidence-gated Disciplines | **Keep** | Bible §10 allows points from levels; Marks stay the identity layer (quest map §5) |
-| D2 | Web is production; freeze Unity; re-evaluate after Phase 1 | **Keep** | No new evidence; nothing in the gameplay plan needs a new engine (campaign §12) |
-| D3 | Merge PR #1, production from `main` | **Keep, with conditions** | Only after P0-03a evidence and the owner's explicit approval; nothing in this planning changes branches |
-| D5 | Modest commissions (player mesh, rig, four bosses) | **Revise** | Commission the player base mesh and rig first. Commission boss models only after their redesign sheets (§7 of the campaign design) are approved and their mechanics are playable with placeholder art, so art matches the final fights |
-| D8 | Anonymous sign-in or minted JWT | **Revise to "spike first"** | Run MP-04 as a spike that tests anonymous-sign-in limits, private channels and database-sent broadcast (MP design §2.3 A6) before choosing |
-| D9 | Free test project now; Pro before more than one simultaneous four-player world | **Keep** | — |
-| D10 | No host yet; required for public matchmaking | **Keep, strengthened** | Stage C is also the only route to authoritative player health and honest foe simulation (MP design §2.0) |
-| D11 | Approve 2.0/3.1/4.3 health and 1.10–1.30 damage as starting data | **Revise** | Approve as starting data, but test **two** configurations in MP-51: the proposal, and a lower-health one (1.8/2.6/3.4) that relies on mechanics and threat. Choose by the metric bands, not by health bars |
-| D12 | Revive rules table | **Keep** | — |
-| D13 | Reset HP to full at each session | **Replace** | Bounded persistence (MP design §2.3 B). Full reset was a gameplay compromise, not authority |
-| D14 | Ship Chapter II online without naming if it slips | **Revise** | The rebuilt Grave King uses naming, so naming online (MP-10d) becomes required for Act IV online. Chapter II can still ship first with the current boss, behind the capability flag |
-| **D15** | — | **New** | Finlay vs Finster (audit K1). Recommend P1: Finlay *is* Finster; he walks into the Tear at the Keep |
-| **D16** | — | **New** | Accept the shipped campaign order (Boe on the critical path, no Black Knight or Mire Mother) and fold the Black Knight's oath into a Keep side story (audit K2) |
-| **D17** | — | **New** | Approve the ending/epilogue (campaign §8) and opt-in anonymous telemetry (audit §9) |
-| **D18** | — | **New** | Canon proposals P2–P5 (the Unmarked's name on the roll, Boe sleeps, Tanic's reveals, the Wardens' Rest) |
-| **D19** | — | **New** | Cuts and simplifications (audit §8): bounties → Hunts, errands cut, Iron Pick off sale, no free jump, three status effects only |
-
-**Unchanged constraints.**
-
-- Keep production stable.
-- Do not change the production database except through the approved MP-10f rollout.
-- Do not load-test with real players.
-- Do not enable Chapter II online before the inventory and the rehearsal.
-- Do not describe multiplayer as verified until a live session has been run and reported.
-
 ## 12. What the player will notice, phase by phase
 
 - **Phase 0:** nothing visible, except fewer regressions.
@@ -529,7 +562,7 @@ Earlier recommendations were not carried forward automatically.
 - **Phase 5:** things you can only do with a friend.
 - **Phase 6:** it just works.
 
-## 13. Technical corrections in this revision
+## 13. Technical corrections (all revisions)
 
 | Topic | First version | Corrected |
 | --- | --- | --- |
@@ -543,9 +576,24 @@ Earlier recommendations were not carried forward automatically.
 | Mobile loading | Budget only | Breakdown and candidate fixes; measurement first (§8.3) |
 | Real-device testing | Device list | Matrix, recorded fields, thermal runs, farm caveat (§8.3) |
 | Multiplayer | One paragraph, Phase 5 | Full design, test specification, workstream from Phase 0, release gate (§6A) |
+| Material counts (V4) | 71/16/21/30 | 56 Lambert / 15 Phong / 13 Standard / 24 Basic constructions; V3 counted mentions (§2.2) |
+| Renderer baseline (V4) | "~250 calls / ~740k" and "119 / 303k" quoted as if the same scene | Two different scenes; one named benchmark (`Docs/perf/BENCH_BASELINE_2026-11-29.md`) |
+| Movement targets (V4) | Campaign §6.1 targets of 2.2 / 5.2 / 7.0 m/s | Withdrawn; the code is walk 4.2, sprint 6.4, cap 7 (`content.ts`) and V4 tunes around it (gameplay design §13.1) |
+| Main path level (V4) | "Ends at 17–19" | Simulated 18–20 on the main path (k = 0.5–1); `q_wasteland` gate missed by 263 XP (quest map §5.1) |
+| Damage authority (V4) | MP design §4.3 implied server-priced damage for all foes | Only bosses are server-priced today; the authority matrix (MP design §12) gives the exact state per outcome |
+| Grave King (V4) | "Re-skin" | `graveking.ts` constructs a `Finlay`; BS-01 is a new class with its own state machine |
+| Zone memory (V4) | Not examined | Textures and programs grow across zones with no unload; PERF-03 |
 
 ## 14. Change log
 
 - 29 Nov 2026: first version.
 - 29 Nov 2026 (revision): §6A added; §8.1, §8.3, §10, §11 revised; §11A, §13 added.
 - 29 Nov 2026 (third audit): §6B, §11B added; §10 order of work rewritten around Workstream G; risks extended; four new documents.
+- 29 Nov 2026 (V4):
+  - §0 V4 note.
+  - §2.2 material counts corrected, and the measured benchmark added.
+  - §8.3 measured-against-budget table.
+  - §10.0 stage order added; the phases are retained as history.
+  - §11 and §11B merged into one decision register, with every decision unapproved.
+  - §13 V4 corrections.
+  - New documents: `DEVIN_V4_HANDOVER.md` and `Docs/perf/BENCH_BASELINE_2026-11-29.md`.

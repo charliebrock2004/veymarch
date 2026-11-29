@@ -1,6 +1,6 @@
 # Veyrmarch gameplay quality audit
 
-Written 29 November 2026. Third audit. Production re-verified the same day: Vercel deployment `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` still serves `devin/veyrmarch-overhaul` @ `eb6ca56`. No commits on any branch since the first audit.
+Written 29 November 2026. Third audit; **V4 re-verification the same day in §10** (corrections to §1 and §4 are listed there rather than silently edited). Production re-verified the same day: Vercel deployment `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` still serves `devin/veyrmarch-overhaul` @ `eb6ca56`. No commits on any branch since the first audit.
 
 **Method.** Code and data were read directly:
 
@@ -203,3 +203,32 @@ No number in a report is presented without its source and sample size. No figure
 | Endgame | Players who start a post-game activity; completions per activity | Telemetry | Up |
 
 **Not measured or optimised.** Session length, daily return rate, or anything that rewards keeping people playing longer for its own sake.
+
+
+## 10. V4 re-verification (29 November 2026, `eb6ca56`)
+
+Every V3 finding was re-checked against the code, or by running it. Where V3 was wrong, the correction is listed here. Where V3 was right, it stays.
+
+| Topic | V3 said | V4 verified | Evidence |
+| --- | --- | --- | --- |
+| Movement speeds | Campaign §6.1 targets 2.2 / 5.2 / 7.0 m/s | Code: walk 4.2, sprint 6.4, cap 7 (`content.ts` `SPEEDS`); turn 12 rad/s; dodge 0.46 s with 0.32 s i-frames, 9 stamina; parry 0.22 s; stamina regen 32/s (10 while blocking). The V3 targets are withdrawn; tuning starts from the code (gameplay design §13.1) | `content.ts`, `Game.ts` `playerUpdate` |
+| Camera collision | "None" (first audit) | Exists: boom 5.8 m outdoors (5.4 indoors, 7.2 portrait, 7.4 in boss fights) with 0.3 m collision stepping | `Game.ts` ≈ lines 2955–2996 |
+| Soulbreaker | "Opens nothing" | Opens `v_waste_ossuary` (solo only) | `data/mining.ts` |
+| XP route (§4) | ~11,900 XP after Finlay, gate "met with no slack" | Holds only with all side content. **Main quests with one clear of each zone (k = 1) give 10,237 XP after Finlay: 263 short of `q_wasteland`'s 10,500.** With half the foes, about 2,000 short. Act-end levels on the main path: 5 / 10 / 14 / 20; with all content: 6 / 11 / 16 / 21 | Simulation from data (quest map §5.1); CP-08, EC-07 |
+| Main path final level | "17–19" | 18–20 (k = 0.5–1) | Same |
+| Crowns | ~4,550 from quests and bosses | All content, cumulative by act: 340 / 1,804 / 3,902 / 7,706 | Same |
+| Renderer cost | "~250 calls, ~740k triangles" | Hearthfen square at Low, 1280×720: 254 / 779,425 / 36 programs. Medium: same geometry, 108 programs | `Docs/perf/BENCH_BASELINE_2026-11-29.md` |
+| Zone memory | Not examined | **New finding.** Textures 292 → 785 and programs 36 → 54 across six zone loads, with no unload code. Long phone sessions are at risk (PERF-03) | Same; `Game.ts` `ensureZone` has no dispose path |
+| Materials | 71 / 16 / 21 / 30 | 56 Lambert / 15 Phong / 13 Standard / 24 Basic constructions | `grep "new …Material"` over `web/src` |
+| Grave King | "A re-skin" | `graveking.ts` (23 lines) constructs `new Finlay(...)` with other colours and the same state machine | `play/bosses/graveking.ts` |
+| Ending | Finlay text after the Grave King | Confirmed: `Ending` shows Finlay's text and "TO BE CONTINUED" after `q_wasteland` | `App.tsx` |
+| Randomness | Not examined | **New finding.** `Game.ts` calls `Math.random` 32 times, including in gameplay outcomes, so refactors cannot be checked for identical behaviour without a seed (T-00) | `grep` |
+
+**What was not verified.**
+
+- Frame times on any real device: none was available, and headless frame times are not evidence.
+- High-tier and other-viewport benchmark counts: the runs did not finish under SwiftShader.
+- Any multiplayer session: none was run.
+- Any human feel judgement.
+
+The V4 scores in §1 are unchanged, because no score depended on a corrected fact except movement. Movement stays at 2/6: its weakness is the lack of committed attack turning and walk control, not the speeds themselves.

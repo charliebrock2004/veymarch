@@ -1,20 +1,538 @@
-# Veyrmarch transformation backlog
+# Veyrmarch transformation backlog (V4)
 
-Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb6ca56`; revised twice the same day (multiplayer workstream; gameplay workstream G after the third audit).
+Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb6ca56`; **V4 the same day**. Production re-verified: deployment `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN`, commit `eb6ca56`, no newer commits on any branch.
 
-**How to read a row.** Effort is in agent-days for an autonomous coding agent working with the harness (a human artist's time is listed separately where art is needed). Uncertainty: L = estimate unlikely to move more than 25%, M = could double, H = could triple or the approach may change. "Harness" means the Playwright scripts in `web/scripts` run against `vite preview`. "Device" means a real phone from the reference list in the plan §8.3; a task with a device test is not done until that test has run on hardware.
+**Structure.**
 
-**Priority.** P0 foundations and blockers. P1 transforms the game. P2 content and polish. P3 long-term.
+| Part | Contents |
+| --- | --- |
+| **A** | The stage map, inherited field defaults, and **full task cards** for every Stage 0 and Stage 1 task and the critical Stage 2–3 tasks |
+| **B** | All other tasks as compact rows. They inherit the Part A defaults for any field not shown |
+| **D** | Game-complete gate |
+| **E** | ID history |
+| **C** | V1–V3 detailed tables, retained for history, with supersession notes (placed last) |
 
-**Global definition of done** (applies to every task, in addition to its own acceptance):
-`npx tsc --noEmit`, `npm test` and `npm run build` pass; the Phase-0 smoke test passes; no new console errors in the harness; old saves (local codex, PGlite world, online realm) load unchanged; quality tiers each checked; any new third-party code or asset recorded in `THIRD_PARTY_NOTICES.md`; `DEVELOPMENT_LOG.md` entry; PR with before/after screenshots at 390x844 and 1280x720.
+**Priorities.**
+
+- **P0:** foundation or blocker.
+- **P1:** transforms the game.
+- **P2:** content and polish.
+
+(V3's P3 items are now P2, deferred to after the gate.)
+
+**Effort** is in agent-days, with uncertainty L (±25%), M (×2) or H (×3).
+
+---
+
+# Part A
+
+## A.1 Inherited defaults
+
+Every task inherits these unless its card says otherwise.
+
+| Field | Default |
+| --- | --- |
+| Automated tests | `npx tsc --noEmit`, `npm test`, `npm run build`, smoke test (P0-06), E2E Test B fixture load (E2E-04) when the task touches saves, quests, items or SQL |
+| Screenshots | Before/after at 844×390 and 1280×720 for any visible change; graphics tasks: benchmark scenes at Low and High (graphics spec §8) |
+| Device / human | None, unless the card says so |
+| Performance | No benchmark scene may exceed its tier budget by more than it did before the task; no new shader programs beyond the card's allowance; JS heap within 5% |
+| Save compatibility | Additive fields only; old saves (localStorage codex, PGlite solo world, realm SQL fixtures) load and play unchanged |
+| Security | No new client-decided outcome; any outcome RPC is idempotent with an intent id (MP design §2.3) |
+| Rollback / flag | Visible or feel-changing behaviour sits behind a `localStorage` flag `veyrmarch.ff.<name>` (default **off** until accepted, then on); rollback = flag off or revert the PR |
+| Definition of done | Acceptance met; defaults met; merged to `main` (or to `devin/veyrmarch-overhaul` before P0-03b); `DEVELOPMENT_LOG.md` entry with what was and was not tested |
+
+## A.2 Stage map (the order of work)
+
+Arrows show hard dependencies. **Bold** = full card in A.3. MP tasks run inside each stage as shown.
+
+| Stage | Purpose | Tasks in order |
+| --- | --- | --- |
+| **0 — Verification and safety** | Baselines, fixtures, CI, quick fixes | **BENCH-01** → **BENCH-02**; **P0-04**, **P0-05**, **P0-07**, **P0-06**; **P0-08**; **E2E-02**; **P0-11**; **T-00**; **MP-T0** → **MP-T1**, **MP-T3**; **E2E-01** → **E2E-03**; **EC-00**; quick fixes **CP-02**, **CP-06**, **CP-08**; **EC-01** once D19 is decided; then **P0-03a** → P0-03b (owner) → P0-03c |
+| **1 — Core gameplay foundations** | Movement, swept hits, timing, identity, poise | **T-01** (net glue) and **T-02** (combat) extraction → **N-00** → **N-02** (markers) → **CB-01** (swept hits) → **CB-02** (MVP movesets) → **CB-03** (poise) → **CB-04** (parry, riposte, guard break) → **CB-05** (reactions) → **GX-01** (movement) → **CB-06** (lock switching) → **CB-07** (feedback) → **CB-08** (MVP feel gate); MP-01, MP-02, MP-03 in parallel |
+| **2 — Visual foundations** | Budget recovery, lighting, materials, terrain, animation, character | **P0-12** → **G-13** → **PERF-03** → **G-01** → **G-02** → G-03, G-04 → A-10 → A-11 → G-10 → G-11 → G-12; **N-01** → N-03; A-01 → A-02 (D5) → A-03; A-20..A-23 (art) → G-14; G-05, G-15, G-16 later; MP-04..MP-08, MP-10a..e in parallel |
+| **3 — Enemies and bosses** | Roles, behaviour, four bosses | EN-01, EN-02 → EN-03; **BS-00** → **BS-01** (Grave King) → BS-02, BS-03, BS-04 → BS-05; CB-09..CB-16 (expansion); MP-11..MP-15, MP-30..MP-34 |
+| **4 — Campaign and world** | Quests, regions, progression, economy, exploration | CP-09 → CP-10; CP-01 (D17); CP-03, CP-04 → CP-05; RG-01..RG-04; EX-01..EX-03; EC-02..EC-07; R-01 (D1); MP-10f (owner rollout) |
+| **5 — Presentation and co-op** | UI, audio, cinematics, co-op, endgame | U-01 → U-06, U-07, U-08, U-15, U-10, U-04, others; AU-01..AU-06; C-01..C-05; F-01..F-08; CO-01..CO-07; MP-20..MP-24, MP-50, MP-51; EG-01..EG-05 |
+| **6 — Full quality verification** | Prove it | E2E-04..E2E-09, MP-T4, MP-T5, MP-T6, PF-01..06 runs, Q-01..Q-07 → **game-complete gate** (Part D) |
+
+Also in Stage 0:
+
+- **Owner-recorded tasks:** P0-01 (after D2) and P0-02 (`DECISIONS.md`, which now records the plan §11 register).
+- **Decision-blocked tasks:** P0-09 (real-device baseline, blocked on D6) and P0-10 (error reporting, blocked on D7). Stage 0 can close without them; Stage 2's performance exit cannot.
+- **P0-14** is folded into the P0-04 card.
+- **P0-13** (chunk split) moves to Stage 2.
+
+**Not blocked by owner decisions:** everything in Stages 0–1, and Stage 2 except A-02/A-03/A-05..A-08 commissions (D5). Stage 3 is unblocked except P1/P3 presentation details (BS-03, BS-04) and P2 (the Grave King's last line). See the plan §11 for the decision register.
+
+## A.3 Task cards
+
+Card fields:
+
+1. ID
+2. Priority
+3. Player-visible outcome
+4. Problem
+5. Intended behaviour
+6. Approach
+7. Files (verified to exist at `eb6ca56` unless marked *new*)
+8. Assets
+9. Dependencies
+10. Acceptance
+11. Automated tests
+12. Screenshots
+13. Device/human
+14. Performance
+15. Saves
+16. Security
+17. Flag/rollback
+18. Done
+
+Rows marked "default" inherit A.1.
+
+### Stage 0
+
+**BENCH-01 — Benchmark and screenshot harness** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | None (enables every graphics claim) |
+| Problem | V3 quoted two conflicting counts from different scenes; no repeatable procedure |
+| Behaviour | `node web/scripts/bench.mjs --quality low|medium|high --viewport 390x844|844x390|1280x720|1920x1080` runs the ten scenes in graphics spec §8. It records `__veyr.perf()` and `heavy(20)` and screenshots with the HUD hidden, writing to `Docs/perf/bench/<date>-<commit>/` |
+| Approach | Generalise the existing `web/scripts/tour.mjs` (same hooks `setHour`, `loadZone`, `teleport`, `face`, `perf`, `heavy`). Resolve Playwright from a local dev dependency (not the hard-coded `/home/ubuntu/...` path); block `fonts.googleapis.com` until P0-05; add `?bench=1` so devices can run the same scenes with `perfLog` |
+| Files | `web/scripts/tour.mjs`, *new* `web/scripts/bench.mjs`, `web/package.json` (dev dep `playwright`), `web/src/game/Game.ts` (`__veyr` hooks, `?bench`) |
+| Assets | None |
+| Dependencies | — |
+| Acceptance | Two consecutive runs on the same commit give identical counts per scene |
+| Tests | Self-check in CI (counts stable) |
+| Screenshots | The run's own output |
+| Device | `?bench=1` opened once on a phone and the JSON downloaded |
+| Performance | n/a |
+| Saves / security | default |
+| Flag | n/a (test tooling) |
+| Done | `Docs/perf/BENCH_BASELINE_<date>.md` filed with Low/Medium/High × four viewports; this session's Low baseline (2026-11-29) is reproduced within ±2% |
+
+**BENCH-02 — Attribute the budget gap** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | None |
+| Problem | Hearthfen square at Low is 254 calls / 779k triangles against a 120 / 250k budget; the cause is unattributed |
+| Behaviour | A report listing the top 20 meshes by triangles and the draw calls by category (terrain, grass, buildings, props, actors, effects) per benchmark scene |
+| Approach | Extend `__veyr.heavy` to tag meshes by builder (`userData.cat`) |
+| Files | `Game.ts` (`heavy` hook), `world/overworld.ts`, `engine/kit.ts` (tagging) |
+| Dependencies | BENCH-01 |
+| Acceptance | ≥ 90% of calls and triangles attributed to a category |
+| Done | `Docs/perf/BUDGET_ATTRIBUTION_<date>.md`; P0-12, G-13 and G-11 cards updated with expected savings |
+
+**P0-04 — Asset register and third-party notices** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | None (legal hygiene) |
+| Problem | 14 GLBs (KayKit and Quaternius, CC0), 12 painted WebPs, fonts and libraries have no register |
+| Behaviour | `THIRD_PARTY_NOTICES.md` and `Docs/art/ASSET_REGISTER.csv` (path, source URL, licence, author, version or date, modifications, AI-assisted y/n with tool). CI script fails on an unregistered file in `web/public` |
+| Approach | Script `web/scripts/check-assets.mjs` walks `web/public` and compares with the CSV |
+| Files | *new* `THIRD_PARTY_NOTICES.md`, *new* `Docs/art/ASSET_REGISTER.csv`, *new* `web/scripts/check-assets.mjs`, `.github/workflows/ci.yml` |
+| Acceptance | Every file under `web/public` registered; the CI check fails when a file is added unregistered. Where the provenance of the painted key art cannot be established from the repository, mark it "provenance: ask owner" rather than guessing |
+| Done | Default |
+
+**P0-05 — Self-host fonts** · P0. Cinzel and Alegreya Sans (SIL OFL) move into `web/public/fonts`. Edit `web/index.html` and `web/src/styles.css`; cache them in `web/public/sw.js`. **Acceptance:** zero requests to Google Fonts; text renders offline after the first load (harness with network blocked). Otherwise default.
+
+**P0-07 — CI on agent branches** · P0. Add `devin/**` and `feature/**` to the push triggers in `.github/workflows/ci.yml`. **Acceptance:** a push to a feature branch runs CI.
+
+**P0-06 — Smoke test in CI** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | Fewer regressions reach players |
+| Behaviour | Title → new solo character → world → one swing that damages a wolf (via `teleport` near a wolf spawn) → save → reload → position and inventory restored |
+| Files | *new* `web/scripts/smoke.mjs`, `.github/workflows/ci.yml` |
+| Dependencies | P0-07; BENCH-01 (shared Playwright setup) |
+| Acceptance | < 10 min on CI; a deliberately broken save makes it fail |
+| Done | Default |
+
+**P0-08 — Performance HUD and perfLog** · P0. A toggle in Settings > Developer shows fps, frame p50/p95/p99, calls, triangles, textures, programs and heap. `__veyr.perfLog(60)` downloads JSON. Files: `Game.ts` (perf block near the frame loop), `App.tsx` (Settings). **Acceptance:** values match `renderer.info`; a phone can download the log.
+
+**E2E-02 — Save fixtures from today's build** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | Existing players never lose progress |
+| Problem | Gameplay changes risk stranding in-progress quests and items |
+| Behaviour | Solo PGlite world exports (existing "save to file") and realm SQL dumps (local realm) at: new character; each main-quest step of `q_bell`…`q_wasteland`; after each boss; with every unique owned; with Codex fields (`tal`, `fd`, `b`, `bn`, marks) populated |
+| Approach | Drive the game with the harness plus test hooks; commit as `web/server/fixtures/e2e/*.json` and `*.sql` |
+| Files | *new* fixtures; `web/scripts/e2e/capture.mjs` |
+| Dependencies | MP-T0 driver helpers (or the smoke-test helpers) |
+| Acceptance | Every fixture loads in today's build and continues the next step |
+| Done | **Must be merged before any task that changes quests, items, progression, Codex or SQL** |
+
+**P0-11 — Save-compatibility tests** · P0. Load the E2E-02 fixtures plus the existing `web/server/fixtures/v1-*` in `npm test` (PGlite) and in the solo loader. **Acceptance:** breaking a save field fails CI.
+
+**T-00 — Seedable randomness for behaviour-preserving refactors** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | None (enables safe extraction) |
+| Problem | `Game.ts` calls `Math.random` 32 times (damage spread, crits, loot visuals), so refactors cannot be compared run to run |
+| Behaviour | A single `rng()` in `web/src/game/engine/rng.ts` (*new*), seeded in test mode (`?seed=N`), `Math.random` in production |
+| Files | `Game.ts`, `play/mobs.ts`, `play/boss.ts`, `play/bosses/*.ts` (gameplay calls only; visual-only randomness may stay) |
+| Acceptance | With `?seed=1` two identical scripted runs produce identical combat event logs |
+| Saves | None |
+| Done | Default |
+
+**MP-T0, MP-T1, MP-T3** · P0. As specified in Part C (Workstream MP) and in `MULTIPLAYER_TEST_SPECIFICATION.md` §2.1. Cards are in Part C.
+
+**E2E-01 — Campaign driver** and **E2E-03 — bot baseline on today's build** · P0. As in Part C, Workstream G0. E2E-03 must record:
+
+- where the main-path-only bot is refused `q_wasteland` (expected near 10,237 XP, from the simulation);
+- the time spent grinding to reach level 15.
+
+**EC-00 — Campaign simulator in CI** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | Balance changes are predictable |
+| Behaviour | `web/scripts/sim/campaign.mjs` reproduces the quest map §5.1 table from the data files (quests, bosses, progression, `seed.sql` spawns and loot, finds, veins) and prints it in CI |
+| Files | *new* script; reads `web/src/game/data/*.ts`, `web/server/seed.sql` |
+| Acceptance | Output equals the §5.1 table for `eb6ca56` |
+| Done | Default; every PR touching XP, loot, quests or prices shows the before/after table |
+
+**CP-02 — Correct ending text** · P0. File `web/src/App.tsx` (`Ending`) plus the two triggers in `Game.ts` (`mode = "end"` at ≈ lines 3534 and 4789). After `q_wasteland`, show an interim Grave King text until CP-01 lands. After `q_keep` online without Chapter II, keep the Finlay text. **Acceptance:** harness reaches both endings via test hooks; screenshots.
+
+**CP-06 — Rename duplicate Hearthfen villagers** · P1. In `web/src/game/play/npcs.ts`, v1 Holt → Harl, v2 Elspeth → Edda, v3 Old Maree → Old Mabry. **Saves:** NPC names are not saved. **Acceptance:** a unit test asserts no duplicate NPC names across all NPC tables.
+
+**CP-08 — Main-quest level gates become recommendations** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | No forced grinding on the main path |
+| Problem | `vm_quest` raises "You need to be level % for that" and the objective line says "Reach level N … foes on the roads give experience"; simulation shows `q_wasteland` locked 263 XP short on the main path |
+| Behaviour | Main quests (`main: true`) start below their `level` with a warning line in the offer ("The dead out there are older than you. Go carefully."); side quests keep the hard gate |
+| Approach | Server: in `vm_quest` start, skip the level check when `def->>'main' = 'true'` and return `warn: true`. Client: `systems/quests.ts` `canStart` mirrors this; the objective text in `Game.ts` stops recommending grinding |
+| Files | `web/server/schema.sql` (`vm_quest`), `web/src/game/systems/quests.ts`, `web/src/game/Game.ts` (objective ~line 1154), `web/server/rpc.test.mjs`, `web/src/game/systems/quests.test.ts` |
+| Dependencies | E2E-02, P0-11 |
+| Acceptance | A level-10 character can start `q_keep` and a level-12 character can start `q_wasteland`; a warning is shown; side quests unchanged |
+| Tests | RPC test plus quests unit test; E2E PM-02 |
+| Saves | None (no stored change) |
+| Security | Server still validates every step |
+| Flag | Server change is data-driven; rollback = revert |
+| Done | Default; database migration applied with the next approved realm migration (no production change in this task) |
+
+**EC-01 — Iron Pick leaves Holt's stock** · P1 · **blocked on D19 (unapproved)**. Remove `wpn_iron_pick` from `hv_holt` in `web/src/game/data/shops.ts` and regenerate the seed. **Saves:** owned picks stay. **Acceptance:** shop test; the pick is still craftable at the forge **only after `cookie`**. That needs a recipe gate (`requires_flag`) in `vm_craft` with a test.
+
+**P0-03a — Evidence for PR #1** · P0. As in Part C. Record the result of workflow run 45140857376 (or a fresh run) on the PR head, attach all harness outputs and record the rollback deployment id. **No merge in this task.**
+
+### Stage 1
+
+**T-01 — Extract net glue from `Game.ts`** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | None (enables MP work without touching the game loop) |
+| Problem | The multiplayer paths live inside the 5,377-line `Game.ts` closure |
+| Behaviour | Identical behaviour |
+| Approach | Move verbatim: `livePeers`, `netHurt`, `rpc`, `netError`, `setItems`, `lootDrops`, `charFlag`, `memberFlag`, `worldFlag`, `applyWorldFlag`, `claimKill`, `bossHit`, `finishBoss`, `netState`, `worldSnap`, `onBundle`, `onEvent`, `syncPeers`, `heartbeat`, `runnerDuties`, `applyRole`, `netFrame` (`Game.ts` ≈ lines 4021–4475) into *new* `web/src/game/systems/net/` (`events.ts`, `heartbeat.ts`, `runner.ts`, `index.ts`). They receive a typed `NetHost` interface exposing exactly the state they read or write today (`P`, `mobs`, `bosses`, `worldFlags`, `items`, `say`, …). No logic edits in the same PR |
+| Files | `web/src/game/Game.ts`, *new* `web/src/game/systems/net/*` |
+| Dependencies | T-00, P0-06, MP-T0 |
+| Acceptance | `onEvent` handlers unit-tested in Node with a fake host (one test per event kind); harness and MP baseline (MP-T1) scenarios produce identical logs before and after with `?seed=1` |
+| Tests | New unit tests; MPT baseline re-run |
+| Done | Default |
+
+**T-02 — Extract combat resolution** · P0
+
+| Field | Content |
+| --- | --- |
+| Behaviour | Identical |
+| Approach | Move `attack`, `marked`, `resolveSwing`, `onMobHit`, `killHeal`, `castEmber`, `launchBolt`, `updateBolts`, `hurtPlayer`, `softLock`, `lockPos`, `lockCandidates`, `toggleLock`, `updateLock` (≈ lines 2233–2675) into *new* `web/src/game/systems/combat/` (`attack.ts`, `hit.ts`, `hurt.ts`, `lock.ts`), behind a `CombatHost` interface |
+| Files | `Game.ts`, *new* `systems/combat/*` |
+| Dependencies | T-00, P0-06 |
+| Acceptance | Combat event logs identical with `?seed=1` across the existing `qa.mjs`, `bossfight.mjs` and `lock.mjs` harnesses; new unit tests for damage, crit, opening and block maths |
+| Done | Default |
+
+**N-00 — Animation façade** · P0. *New* `web/src/game/engine/anim/` with `ActionSlot` wrapping today's `ModelActor.pose()` (`engine/models.ts`) and `Poser` (`engine/rig.ts`); no behaviour change. **Acceptance:** frame captures of the player, a skeleton and a wolf identical before and after (harness, `?seed=1`).
+
+**N-02 — Clip markers** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | Hits, trails and sounds line up with the blade |
+| Behaviour | `clips.json` beside each humanoid GLB (graphics spec §5.3); `markers.ts` accessor with today's `hitAt` values as fallback |
+| Files | *new* `web/public/models/*.clips.json`, *new* `engine/anim/markers.ts`, `systems/combat/attack.ts` (after T-02) |
+| Assets | Hand-authored marker files for the 18 KayKit clips used by the player and foes |
+| Dependencies | T-02, N-00 |
+| Acceptance | CT-02 passes: the damage frame is inside `active` for every clip; a missing file falls back with no error |
+| Done | Default |
+
+**CB-01 — Swept weapon hits** (replaces K-01) · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | A swing that visibly misses never hits; a swing that visibly connects always does |
+| Problem | `resolveSwing` tests every foe at one instant (`P.hitAt`) against a radius and arc |
+| Behaviour | Gameplay design §13.2 item 1 |
+| Approach | Weapon segment from `handslot.r` world position to tip (`ITEMS[w].range` as length), sampled at the previous and current frame during `active`. Capsule-vs-capsule test against each foe's hurt capsule (`MOBS[kind].radius`, `height`). Per-swing hit set. For procedural rigs (Cookie, rocking horse), use the existing arc test as fallback. Boss hits still go through `vm_boss_hit` (online), now called once per connecting swing |
+| Files | `systems/combat/hit.ts`, `systems/combat/attack.ts`, `engine/models.ts` (bone world position helper), `play/mobs.ts` (hurt capsule data) |
+| Dependencies | N-02 |
+| Acceptance | CT-01: 0 false hits in 200 swings per test placement; all existing combat harnesses pass |
+| Tests | Unit tests for the capsule sweep maths; harness |
+| Screenshots | Frame-strip of three swings (hit, near miss, arc miss) |
+| Human | Feel check by Charlie in CB-08 |
+| Performance | ≤ 0.2 ms per frame with 10 foes in range (measured in Node microbenchmark plus `perfLog`) |
+| Security | Online boss hits unchanged server-side; MP-07 later adds swing-rate checks |
+| Flag | `veyrmarch.ff.sweep` (old test when off) |
+| Done | Default + CB-08 feel gate |
+
+**CB-02 — MVP movesets: sword, mace, spear** (part of K-02) · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | Sword, mace and spear feel different within one fight |
+| Behaviour | Gameplay design §6.2 rows (sword, mace, spear) and §13.2 schema; other families temporarily map (dagger → sword, axe → mace, greatsword → mace with greatsword stamina) |
+| Approach | `Moveset` data in `web/src/game/data/items.ts` (*new* `MOVESETS` keyed by family); `attack.ts` reads it; clips: KayKit `1H_Melee_Attack_*` for sword, `2H_Melee_Attack_Chop` + `1H_Melee_Attack_Chop` for mace, `1H_Melee_Attack_Stab` for spear (until A-01 clips arrive) |
+| Files | `data/items.ts`, `systems/combat/attack.ts`, `engine/anim/*`, `web/server/schema.sql` (`vm_boss_hit` uses `dmgMul` by attack: MP-07 later; in this task heavy/light multipliers remain 1.6/1.0 server-side and the client estimate matches) |
+| Dependencies | CB-01 |
+| Acceptance | CT-03 for the three families |
+| Human | Three testers identify sword, mace and spear by feel (CB-08) |
+| Flag | `veyrmarch.ff.movesets` |
+| Saves | None |
+| Done | Default |
+
+**CB-03 — Poise and stagger** (= K-03, shares MP-32) · P0. Poise values per foe in `play/mobs.ts`, per boss in the boss modules and per weapon attack in `MOVESETS`; regeneration after 3 s. Bosses use immunity windows (MP design §4.5). **Acceptance:** CT-05; unit tests. Flag `veyrmarch.ff.poise`.
+
+**CB-04 — Parry → riposte, guard break** · P0. The existing parry (0.22 s + Still Hand) opens a 0.8 s riposte window: the next light attack becomes the riposte (×2 sword). Guard break at 0 stamina staggers the player for 0.9 s. Files `systems/combat/hurt.ts`, `attack.ts`. **Acceptance:** CT-04.
+
+**CB-05 — Directional hit reactions** · P1. Additive offsets for front/back/left/right on KayKit `Hit_A`, stagger and knockdown states. Real clips replace them when A-01 delivers. Files `engine/anim/ActionSlot.ts`, `play/mobs.ts`. **Acceptance:** a hit from behind plays the back reaction (frame capture).
+
+**GX-01 — Movement tuning** · P1
+
+| Field | Content |
+| --- | --- |
+| Outcome | Sharper starts and stops, a real walk, committed attacks |
+| Behaviour | Gameplay design §13.1 table (walk band, acceleration 0.25/0.15 s, turn 6 rad/s during wind-up and 0 during active, equip-load roll later in CB-12) |
+| Files | `web/src/game/Game.ts` `playerUpdate` (or the extracted controller), `web/src/game/content.ts` (`SPEEDS` unchanged for run and sprint) |
+| Acceptance | Harness measures time to 95% speed and stop distance; unit test of the speed curve |
+| Human | Feel check in CB-08 |
+| Security | Run and sprint unchanged, so the server speed check is unaffected |
+| Flag | `veyrmarch.ff.move2` |
+| Done | Default |
+
+**CB-06 — Target switching** · P1. Right-stick flick, swipe on the lock button, Q/E. Files `systems/combat/lock.ts`, `ui/Controls.tsx`. **Acceptance:** CL-06.
+
+**CB-07 — Feedback by family** · P1. Hit-stop, shake, sound and haptics per family (gameplay design §6.5). Files `attack.ts`, `engine/audio.ts`, `engine/fx.ts`. **Acceptance:** CT-08 values.
+
+**CB-08 — Combat MVP feel gate** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | Proof that the new combat is better before content is built on it |
+| Behaviour | Charlie plus two testers play Act I and Cookie twice with flags on and off (A/B, order randomised) |
+| Acceptance | ≥ 4/5 "more satisfying" with flags on; testers identify sword, mace and spear by feel; no new "I got hit but shouldn't have" reports; CT-09 solo regression within ±10% |
+| Done | Flags default on; result in `Docs/perf/GAMEPLAY_QUALITY_<date>.md` |
+
+### Stage 2 (critical cards)
+
+**P0-12 — Culling for skinned actors** · P0. Precomputed per-template bounds (backlog Part C, P0-12). **Acceptance:** BENCH counts drop in scenes with off-screen actors; a 360° sweep shows no popping.
+
+**G-13 — Instancing and static merging** · P0. Merge static village geometry per material per 32 m chunk; instance repeated props. Files `world/overworld.ts`, `world/zones/*.ts`, `engine/kit.ts`. **Acceptance:** Hearthfen square at Low ≤ 160 calls (interim) with screenshots identical within 1% pixel difference. Savings are attributed in BENCH-02.
+
+**PERF-03 — Zone resource lifecycle** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | No slowdown or crash after long play on phones |
+| Problem | Measured: texture count grows from 292 to 785 and programs from 36 to 54 across six zone visits; no zone unload code exists |
+| Behaviour | Zones not adjacent to the current zone and not visited for 120 s are disposed (geometries, materials, textures); shared kit resources reference-counted |
+| Files | `Game.ts` `ensureZone` (≈ line 1286), `world/zones/index.ts`, `engine/kit.ts` |
+| Acceptance | PF-03: revisiting a zone restores counts within 10%; no visual difference on return |
+| Device | 30 min zone-hopping on a phone without a crash |
+| Done | Default |
+
+**G-01 — Image-based lighting** · P1. Graphics spec §4.2. Files `engine/sky.ts`, `Game.ts` lighting. **Acceptance:** PMREM regeneration amortised (no frame spike > 5 ms on desktop), screenshots at four hours. Flag `veyrmarch.ff.ibl`.
+
+**G-02 — Material unification** · P1. One factory in `engine/materials.ts` producing `MeshStandardMaterial` with the painted noise chunk (from `engine/kit.ts`). Zones migrate one per PR (G-02a over, G-02b castle, …). **Acceptance:** world programs ≤ 12; BENCH screenshots approved per zone. Flag per zone.
+
+**N-01 — Locomotion blending** · P1. Graphics spec §5.4 `Locomotion` using KayKit `Idle`, `Walking_A`, `Running_A`, plus sprint as `Running_A` at 1.25× until clips arrive. **Acceptance:** foot sliding < 5 cm (frame capture), CT-07 unaffected.
+
+### Stage 3 (critical cards)
+
+**BS-00 — Record current boss tables** · P0. Read the current attack names, tells, active and recovery times, damage and phases from `play/boss.ts`, `play/bosses/boe.ts` and `play/bosses/finlay.ts` into *new* `web/src/game/data/bossTables.ts`, with tests that the modules read their numbers from it (behaviour identical). **Acceptance:** boss harnesses identical with `?seed=1`.
+
+**BS-01 — Rebuild the Grave King** · P0
+
+| Field | Content |
+| --- | --- |
+| Outcome | The final boss is a different fight: court, braziers, a slow commanding duel, a mass call broken by names |
+| Problem | `play/bosses/graveking.ts` (23 lines) constructs a `Finlay` with new colours |
+| Behaviour | Gameplay design §13.4 Grave King table and §7.4 sheet |
+| Approach | *New* `GraveKing` class implementing `Boss` (`play/bossapi.ts`) with its own state machine (`throne`, `rollcall`, `descend`, `duel`, `masscall`, `ward`, `lastroll`, `dying`). Courtiers are `Mob` instances of kind `skeleton` with a `courtier` flag. Niches, braziers and dais are interactables built in `world/zones/citadel.ts`. Naming integration reads laid names from the Codex (solo) or server state (MP-10d). Placeholder art: KayKit `skeleton_warrior.glb` with the crown (today) until A-08 |
+| Files | `play/bosses/graveking.ts` (rewrite), `world/zones/citadel.ts`, `data/bossTables.ts`, `data/bosses.ts` (unchanged id, HP, rewards), `Game.ts` hooks for the ward interact |
+| Assets | Arena kit pieces (graphics spec §7 #8; placeholder primitives allowed) |
+| Dependencies | BS-00, CB-01, CB-03, MP-30 (for co-op), EN-01 (courtier behaviour) |
+| Acceptance | BT-GRAVEKING-01..06; human: "different from Finlay" ≥ 4/5 for every tester |
+| Automated | Boss harness solo and n = 2, 4; unit tests of phase triggers and courtier caps |
+| Screenshots | Each phase at 844×390 and 1280×720 |
+| Performance | Arena ≤ Medium budget with 4 courtiers |
+| Saves | Worlds where `grave_king` is set stay finished; rewards unchanged |
+| Security | Online: hits priced by `vm_boss_hit` (id `grave_king`, unchanged) |
+| Flag | `veyrmarch.ff.gk2` (old Finlay-based fight when off) |
+| Done | Default + human test filed |
+
+---
+
+# Part B — Other tasks (compact)
+
+Fields not shown inherit A.1. Files are verified paths at `eb6ca56`.
+
+## B.1 Combat expansion (Stage 3)
+
+| ID | Pri | Outcome | Behaviour / approach | Files | Deps | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| CB-09 | P1 | Daggers play close and sneaky | Dagger moveset, quickstep, backstab ×2.0 | `data/items.ts`, `systems/combat/*` | CB-02 | CT-03 dagger |
+| CB-10 | P1 | Axes break groups and shields | Axe moveset, cleave ignores 40% frontal guard | same | CB-02 | CT-03 axe |
+| CB-11 | P1 | Greatswords trade through hits | Greatsword moveset, hyper-armour, shieldless block | same | CB-02, CB-03 | CT-03 greatsword |
+| CB-12 | P1 | Armour weight matters | Equip load bands; roll timing by load | `play/gear.ts`, combat | CB-02 | Unit + harness |
+| CB-13 | P1 | Charged and running attacks | Per family | combat | CB-09..11 | CT-03 |
+| CB-14 | P1 | Crits break poise; backstabs | Crit as poise hit; back attacks | combat | CB-03 | Unit |
+| CB-15 | P2 | Finishers | Staggered humanoid < 30% HP | combat, `play/mobs.ts` | CB-03, CB-05 | CT-06 |
+| CB-16 | P1 | Weapon swap | Two quick slots; `alt_uid` saved (additive) | combat, `App.tsx`, `schema.sql` | CB-02 | CT-07 |
+| K-11 | P2 | Mastery shows | Earlier tell cue at bestiary "Mastered" | `data/renown.ts`, `play/mobs.ts` | — | Unit |
+| K-12 | P2 | Fights adapt | Within-fight adaptation (gameplay design §13.3) | `play/mobs.ts` | EN-01 | Human |
+
+## B.2 Enemies and bosses (Stage 3)
+
+| ID | Pri | Outcome | Behaviour / approach | Files | Deps | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| EN-01 | P1 | Fights vary by foe | Roles and new behaviours (gameplay design §6A, §13.3) as data | `play/mobs.ts` | CB-03 | Each region ≥ 3 roles; each behaviour has a tell; unit tests per rule |
+| EN-02 | P1 | Foes see, hear, search, patrol, ambush; night variants | §13.3 rules | `play/mobs.ts`, `world/collide.ts` (line of sight) | EN-01 | Harness per rule |
+| EN-03 | P2 | Mix-ups | ≥ 3 patterns per family | `play/mobs.ts` | EN-01 | Logs |
+| I-01 | P1 | Foes path round obstacles indoors | recast-navigation in interiors and towns | *new* `engine/nav.ts` | — | Kennels, Keep harness |
+| BS-02 | P1 | Cookie upgrades | §13.4 Cookie | `play/boss.ts`, `world/dungeon.ts` | BS-00, CB-03 | BT-COOKIE-01..06 |
+| BS-03 | P1 | Boe upgrades | §13.4 Boe; ending per D18/P3 (if undecided: current outcome) | `play/bosses/boe.ts`, `world/zones/kennel.ts` | BS-00 | BT-BOE-01..06 |
+| BS-04 | P1 | Finlay upgrades | §13.4 Finlay; floor loss; ending per D15/P1 (if undecided: current kneel) | `play/bosses/finlay.ts`, `world/zones/keep.ts` | BS-00 | BT-FINLAY-01..06 |
+| BS-05 | P1 | Boss moments land | Intros, defeat sequences, reward cards, world changes | bosses, `App.tsx`, *new* `engine/shots.ts` (C-01) | C-01 | Screenshots of each beat |
+
+## B.3 Graphics (Stage 2)
+
+V3 tasks G-03, G-04, G-05, G-10, G-11, G-12, G-14, G-15, G-16, A-01..A-08, A-10, A-11, A-20..A-22, N-03..N-07 stand as in Part C. They are clarified by `ASSET_AND_GRAPHICS_PIPELINE.md` V4 §§2–8; each graphics task's acceptance adds VR-01 and PF-01. Additions:
+
+| ID | Pri | Outcome | Behaviour / approach | Files | Deps | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| A-23 | P2 | Lived-in interiors and props | Props and interior kit (graphics spec §3.2) | zones | A-11 | VR-01 |
+| F-09 | P1 | Impacts read on Low | Low-tier variants for every effect (graphics spec §6) | `engine/fx.ts`, `engine/particles.ts` | F-01 | Low screenshots |
+
+## B.4 Audio (Stage 5)
+
+| ID | Pri | Outcome | Behaviour / approach | Files | Deps | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| AU-01 | P1 | Footsteps by surface | Recorded foley for grass, dirt, stone, wood, water and ash; uses the existing `surfaceAt` | `engine/audio.ts` | P0-04 | Every zone surface has a sound |
+| AU-02 | P1 | Impacts by material | Flesh, bone, wood, metal, shield, toy | `engine/audio.ts`, combat | CB-01 | — |
+| AU-03 | P1 | Every tell has a sound | Per foe and boss attack | `engine/audio.ts`, `play/*` | BS-00, EN-01 | AX-02 checklist |
+| AU-04 | P2 | Armour movement | Leather, mail, plate by worn set | `engine/audio.ts`, `play/gear.ts` | — | — |
+| AU-05 | P2 | Region ambience | Base, wildlife and weather layers | `engine/audio.ts`, `engine/music.ts` | — | — |
+| AU-06 | P1 | Victory and reward stings | Stings | `engine/music.ts` | — | — |
+
+## B.5 UI additions (Stage 5)
+
+V3 U-01..U-19 stand. Additions:
+
+| ID | Pri | Outcome | Acceptance |
+| --- | --- | --- | --- |
+| U-20 | P0 | HUD overlaps fixed (vitals panel, hint banner over the objective, interact prompt over the action cluster) | CL-03 bounding-box test at 390×844 and 844×390 |
+| U-21 | P1 | Objective line says why | Text for every main step |
+| U-22 | P1 | Quick-slot bar (main, alt, Ember, heal) | CL-03 |
+| U-23 | P1 | Bag uses its space: item card with art, stat deltas, family move preview | VR-02 |
+
+## B.6 Campaign, world, economy, co-op, endgame, tests (Stages 4–6)
+
+As in Part C (Workstream G and MP), with these V4 changes:
+
+| ID | Pri | Outcome | Behaviour / approach | Files | Deps | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| EC-07 | P1 | The last act paces like the others | Wasteland `MOB_XP` −20% and `q_wasteland` reward 3,200 XP (quest map §5.1) | `data/progression.ts`, `data/quests.ts`, `web/server/seed.sql` via `gen-seed.mjs` | EC-00, CP-08, E2E-02 | Values exactly as quest map §5.1. The EC-00 before/after table is attached to the PR; the resulting act-end levels have **not** been simulated yet and must be reported, not assumed. XP already earned is never reduced (fixture test) |
+
+- **CP-03** acceptance adds the quest data contract (quest map §10).
+- **EC-03** reforging: crown costs 200/400/800/1,600 per tier.
+- **MP-30** default party config is Config A; **MP-51** tests A and B (MP design §4.2).
+- **E2E-05/06** include tests CT, BT, RT, PM, CL, VR, PF, AX (E2E spec §6–§12).
+
+
+---
+
+# Part D — Game-complete gate (V4)
+
+This replaces the V3 gate in Part C. The game is complete only when **every** item holds and each is backed by a filed report. A proposal, a design or a single run on one device does not count.
+
+1. **Stages 0–5 exit criteria met.**
+   - Each stage's tasks are merged.
+   - Each stage's flags are default-on, or removed with the owner's agreement.
+2. **Multiplayer release gate met** (Part C, MP release gate), including the MP-T5 soak report accepted by the owner.
+3. **Campaign.**
+   - The E2E Test A bot completes title → Grave King → epilogue with no main-path level lock.
+   - Every main-quest step has an objective line that says why.
+4. **Combat.**
+   - The CB-08 feel gate passed.
+   - CT-01..CT-09 pass in CI.
+   - Every boss passes its BT set, solo and at n = 2 and 4.
+5. **Graphics.**
+   - Every benchmark scene (graphics spec §8) meets its tier budget at all four viewports.
+   - VR-01..VR-03 approved by the owner.
+6. **Real devices.**
+   - Every reference device in plan §8.3 has completed PF-01..PF-06, so P0-09 must have run.
+   - Frame time p95 is ≤ 33.3 ms on the Low reference phone and ≤ 16.7 ms on the desktop reference.
+   - The 30-minute thermal run gives no forced crash.
+   - Real-device evidence is required; headless runs do not count.
+7. **Saves.** E2E Test B passes for every fixture captured in E2E-02 and for the V1 fixtures.
+8. **Humans.**
+   - E2E Tests C–F pass, both bot and human.
+   - A full human run by at least three people is filed (E2E spec §5).
+   - The latest gameplay quality report shows every area inside its band, or the owner has accepted each deviation in writing.
+9. **Accessibility and interface.**
+   - AX-01..AX-05 pass.
+   - CL-01..CL-06 pass at 390×844 and 844×390.
+10. **Legal.** The P0-04 register is complete, with no "provenance: ask owner" entries left.
+11. **No open P0 or P1** in `KNOWN_ISSUES.md`.
+
+# Part E — ID history
+
+| Old ID | Now | Note |
+| --- | --- | --- |
+| K-01 | CB-01 | Swept hits; same scope |
+| K-02 | CB-02 (sword, mace, spear) + CB-09 (dagger), CB-10 (axe), CB-11 (greatsword), CB-13 (charged/running) | MVP first, then expansion |
+| K-03 | CB-03 | Shares MP-32 |
+| K-04 | AU-03 + EN-01 | Telegraph audit: every tell has a sound (AU-03) and a ≥ 300 ms wind-up (EN-01 acceptance) |
+| K-05 | CB-04 | Guard break and parry stagger, now with riposte |
+| K-06 | CB-06 | Target switching |
+| K-07 | CB-15 | Finishers |
+| K-08 | EN-03 | Mix-ups (already noted in G2) |
+| K-09 | CB-12 | Equip load |
+| K-10 | CB-14 + CB-15 | Crits/back attacks; finishers split out as P2 |
+| K-11, K-12 | unchanged | Part B.1 |
+| GX-02 | CB-07 | Merged |
+| BS-01 | BS-01 | Preceded by the new BS-00 (current tables to data) |
+| P0-12 | P0-12 | Raised to P0 and moved to Stage 2 behind BENCH-02 |
+| P0-14 | P0-04 | Folded in |
+| M-01..M-09 | MP-* | Mapping in Part C, MP release gate |
+| Phases 0–6, Workstreams MP and G | Stages 0–6 (Part A.2) | Phases and workstreams remain in Part C for history; the stage map decides order |
+
+**New IDs in V4:** BENCH-01, BENCH-02, T-00, EC-00, EC-07, N-00, CB-01..CB-16, BS-00, PERF-03, A-23, F-09, AU-01..AU-06, U-20..U-23. Each has been checked against Part C: none was used before.
+
+---
+
+# Part C — V1–V3 detailed tables (history; still valid unless superseded)
+
+Supersession rules:
+
+- Where a Part A card or a Part B row covers the same work, **A or B wins**.
+- Part C's order of work (Phases, Workstreams) is replaced by the stage map in A.2.
+- Part C's "Global definition of done" is replaced by A.1.
+- Part C's game-complete gate is replaced by Part D.
 
 ## Phase 0 — Foundations
 
 | ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0-01 | P0 | Rewrite the top of `README.md`, close TD-010, PROJECT_AUDIT superseded note, KNOWN_ISSUES P2-2 closed, numbers in OVERHAUL_NOTES corrected — **after** D2 is decided | D2 | Root docs | 0.5 (L) | A new reader learns in the first screen that the web build is the production game and where the plan lives | Doc review by Charlie |
-| P0-02 | P0 | Record decisions D1–D7 in `Docs/programme/DECISIONS.md` with date and owner | Charlie | Docs | 0.5 (L) | Every decision has an outcome or is marked open | — |
+| P0-02 | P0 | Record decisions D1–D19 (plan §11 register) in `Docs/programme/DECISIONS.md` with date and owner | Charlie | Docs | 0.5 (L) | Every decision has an outcome or is marked open | — |
 | P0-03a | P0 | **Evidence before merging PR #1.** Pushes to `devin/**` do not trigger CI (push triggers are `main`, `claude/**`, `slice/**`); CI does run on pull-request events: PR #1's checks page lists a `ci on: pull_request` workflow run (id 45140857376, jobs "sim, server, client core, Unity compile checks" and "browser reference client") and a Vercel check, but their pass/fail status could not be read in this session and none is recorded in the repository. Note that the sim job needs .NET and has never been confirmed green. On the PR head: get a green CI run (.NET + web build + `npm test`); run every harness in `web/scripts` plus the new smoke test (P0-06) and attach the output; record the current production deployment id as the rollback point; list the 98 commits by area in the PR description | P0-06, P0-07 | CI, PR #1 | 1 (M) | PR shows a green check on its head commit; harness log and rollback id in the PR | CI |
 | P0-03b | P0 | **Merge PR #1 to `main`** (fast-forward, so `main` becomes byte-identical to production `eb6ca56`), then **owner** switches Vercel's production branch to `main`. Verify the first production build from `main` serves identical asset hashes for the CSS and the same app behaviour; if anything differs, promote the recorded rollback deployment | P0-03a, D3 | Git, Vercel (owner) | 0.5 (L) | Production deployment's `githubCommitRef` = `main`, same commit; live CSS hash unchanged; smoke test against the live URL passes | Deployment check + live smoke |
 | P0-03c | P0 | Branch protection on `main`: required CI checks, PR required, no force push. Feature branches deploy as Vercel previews only | P0-03b | GitHub settings (owner) | 0.25 (L) | A direct push to `main` is refused | Manual |
@@ -57,7 +575,7 @@ Design: `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` (cited as "desig
 | MP-03 | P0 | Runner lease on the server (`vm_claim_runner`, lease renewal in heartbeat, snapshot accepted only from the lease holder) | MP-02 | `schema.sql`, `room.ts` | 3 (M) | SEC-06, MPT-14 pass; never two runners beyond one lease period | L1, L2, L3 |
 | MP-04 | P0 | Private channels: Supabase Auth (anonymous sign-in or minted JWT) linked to device keys; RLS on `realtime.messages`; `private: true`; existing keys keep working | D8 | `supabase.ts`, `schema.sql`, Supabase settings (owner) | 4 (H) | SEC-01 passes on L4; an existing device key plays its characters unchanged | L4 |
 | MP-05 | P0 | Session-bound sender ids (`vm_enter` issues the session; presence `cid` = session) | MP-03 | `room.ts`, `schema.sql` | 1 (L) | Bundles from unknown sessions dropped | L2 |
-| MP-06 | P0 | `vm_heartbeat` stops persisting client HP; HP resets to max on enter | D13 | `schema.sql`, `Game.ts` | 0.5 (L) | SEC-10 passes; old clients still work | L1 |
+| MP-06 | P0 | **V4 revised (D13):** `vm_heartbeat` stops trusting client HP: **bounded persistence** (MP design §2.3 B: the server accepts any decrease, and rises only up to `hp_last + regen × Δt + heals consumed via vm_use`, never above `max_hp`; it clamps and logs the rest). This is not health authority (MP design §2.0) instead of the V2 full reset | D13 | `schema.sql`, `Game.ts` | 1 (L) | SEC-10 passes; a client reporting a heal above the bound is clamped; old clients still work | RPC test + SEC-10 |
 | MP-07 | P1 | `vm_boss_hit` hardening: heavy limited by weapon recovery; `behind` from server bearing; `dizzy` only inside runner-reported windows | MP-03 | `schema.sql`, boss code | 2 (M) | SEC-09 passes; legitimate play unchanged in the boss harness | L1, L3 |
 | MP-08 | P0 | Threat model sign-off: update KNOWN_ISSUES MP-2 and MP-7 with what Stage A and Stage B close and what remains for Stage C | MP-01..07 | Docs | 0.5 (L) | Owner reads and accepts | — |
 
@@ -248,7 +766,7 @@ Design: `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md` ("campaign §n"
 | E2E-08 | P1 | Opt-in anonymous telemetry (`vm_telemetry`, 90-day retention, Settings toggle) | D17 | 2 (M) | Privacy review by owner |
 | E2E-09 | P1 | Gameplay quality report per milestone (audit §9) | E2E-07 | 1 per report | Filed |
 
-### Game-complete gate
+### Game-complete gate (V3 — superseded by Part D)
 
 The game can be called complete only when all of these hold:
 

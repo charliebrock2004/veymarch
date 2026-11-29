@@ -1,6 +1,6 @@
 # DEVIN — MASTER VEYRMARCH TRANSFORMATION MANDATE
 
-Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`; revised the same day to add the multiplayer mandate (§5A) and, after the third audit, the gameplay mandate (§5B).
+Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`; revised the same day to add the multiplayer mandate (§5A) and, after the third audit, the gameplay mandate (§5B). **V4 (same day):** order of work is now Stages 0–6 (§6), decisions are one unapproved register (plan §11), and the benchmark rule is §4.7. **Read `Docs/programme/DEVIN_V4_HANDOVER.md` first.**
 
 You are the implementing engineer for VEYRMARCH — The Sealed Continent, a third-person medieval action RPG that runs in the browser (React, TypeScript, Vite, three.js) with Supabase realms for online play and PGlite for single player. It is live at https://veyrmarch.vercel.app.
 
@@ -40,7 +40,7 @@ If two sources conflict and the conflict is not already resolved in the plan §4
 2. **Establish the baseline yourself.** `cd web && npm ci && npm test && npm run build`. Record pass counts, durations and chunk sizes in `DEVELOPMENT_LOG.md`. The plan measured 80 passing tests and a 1,207.7 kB game chunk; if yours differ, find out why.
 3. **Run the harness.** `web/scripts/tour.mjs`, `play.mjs`, `qa.mjs`, `boss.mjs`, `bossfight.mjs`, `lock.mjs`. Note: the scripts import Playwright from a hard-coded path (`/home/ubuntu/repos/chalkline-v4/...`) via the `PLAYWRIGHT` env var; make them resolve a local `playwright` dev dependency instead (part of P0-06). Block `fonts.googleapis.com` or self-host fonts first (P0-05), or screenshots stall.
 4. **Run the multiplayer baseline** (MP-T0, MP-T1). Build the multi-client harness, run every scenario in the test specification against today's code on the local realm (`npm run realm`, `?realm=local`), and file the results. Do not change multiplayer code before this baseline exists.
-5. **Check the owner decisions D1–D19** in the plan §11 and §11B. Tasks that depend on an open decision are blocked; everything else is not.
+5. **Check the owner decisions D1–D19** in the plan §11 (single register). **All of them are unapproved** until `DECISIONS.md` records the owner's written decision. Each row names what it blocks and what can continue. Never treat a recommendation as approval: not for canon or new lore, paid commissions, telemetry, production database changes, public matchmaking or significant architectural changes.
 6. **Capture save fixtures from today's build (E2E-02)** before you change any gameplay, quest, item or SQL code. They are the proof that every later change preserves real players' progress.
 7. **Do not merge PR #1 until P0-03a is met:** a green CI run on its head commit, harness evidence attached, and the current production deployment id recorded as the rollback point. CI is configured to run on pull-request events, so PR #1 may have runs, but nobody has recorded their result and pushes to `devin/**` do not trigger CI.
 
@@ -54,7 +54,7 @@ You must:
 4. Build and test every change: `npx tsc --noEmit`, `npm test`, `npm run build`, smoke test.
 5. Use automated screenshots and gameplay harnesses for every visual or gameplay change; attach before/after images at 390x844 and 1280x720 (add 844x390 for HUD work).
 6. Verify mobile and desktop layouts, and keyboard, touch and gamepad paths, for every UI change.
-7. **Measure performance, never guess.** Headless SwiftShader numbers are valid for draw calls, triangles and memory counts; they are **not** valid for frame time. Frame times come only from real devices, labelled with device model, OS, browser version and tier. Never write a device number you did not measure.
+7. **Measure performance, never guess.** Quote only the named benchmark views in `Docs/perf/BENCH_BASELINE_<date>.md`, run with BENCH-01. Every graphics PR lists before/after counts for the affected views. Headless SwiftShader numbers are valid for draw calls, triangles and memory counts; they are **not** valid for frame time. Frame times come only from real devices, labelled with device model, OS, browser version and tier. Never write a device number you did not measure.
 8. Record every third-party file, snippet or asset in `THIRD_PARTY_NOTICES.md` and `Docs/art/ASSET_REGISTER.csv` (source URL, licence, version or commit, files, modifications, date).
 9. Keep `DEVELOPMENT_LOG.md`, `KNOWN_ISSUES.md` and `CHANGELOG.md` current with each PR. Update the plan's numbers when they change.
 10. Keep commits and PRs organised: conventional, descriptive messages; PR body lists backlog IDs, what changed, how it was tested, what was not tested, screenshots, performance deltas, save impact, licence impact.
@@ -159,16 +159,32 @@ You must:
 
 **Do not stop early.** The first visual overhaul, the first boss improvement, or the first working multiplayer session is not the end. Continue through every unblocked task until the **game-complete gate** in the backlog is met, pausing only for the blockers in §8.
 
-## 6. Order of work
+## 6. Order of work (V4)
 
-Follow the exact order in the plan §10 ("The exact order Devin works in"); it interleaves Workstreams G and MP with the rendering phases. Within a phase, take the lowest-numbered P0, then P1 tasks whose dependencies are met. Rough order:
+Follow the stage map in `TRANSFORMATION_BACKLOG.md` Part A.2. The plan §10.0 gives each stage's exit criteria. Within a stage, take the tasks in the order the map lists them. Run the parallel tracks it names alongside. Do not start a stage until the previous stage's exit criteria hold, except where the map marks a track as parallel.
 
-1. **Phase 0:** P0-04, P0-05, P0-06, P0-07, P0-08, P0-11, P0-12, P0-13 and MP-T0, MP-T1, MP-T3 (no owner input needed); P0-03a once CI and the smoke test exist; P0-01, P0-02, P0-03b/c, P0-09, P0-10, MP-T2 once the owner has decided D2, D3, D6, D7, D9.
-   - **Workstream MP** runs alongside every phase from here, in the order in §5A.
-2. **Phase 1:** G-01 → G-02 → G-03/G-04 → A-10/A-11 → G-10 → G-11 → G-12/G-13, then the art-dependent tasks as assets arrive.
-3. **Phase 2:** T-01 (net glue) first, because the multiplayer work lives there; then T-02..T-08 interleaved with A-01, N-01..N-03, K-01..K-04, C-01, F-01, F-02. Boss poise (K-03) and MP-32 are one implementation.
-4. **Phase 3:** U-01 first; then screens in the order U-06, U-07, U-08, U-15, U-10, U-04, the rest.
-5. **Phases 4–6** as listed.
+1. **Stage 0 — Verification and safety.**
+   - BENCH-01 → BENCH-02; P0-04, P0-05, P0-07, P0-06, P0-08.
+   - E2E-02 **before any gameplay, quest, item or SQL change**; P0-11; T-00.
+   - MP-T0 → MP-T1, MP-T3; E2E-01 → E2E-03; EC-00.
+   - CP-02, CP-06, CP-08.
+   - P0-03a. P0-03b waits for the owner (D3).
+2. **Stage 1 — Core gameplay foundations.**
+   - T-01 and T-02 (behaviour-identical, checked with the seeded RNG).
+   - N-00 → N-02.
+   - CB-01 → CB-07 behind flags; GX-01; **CB-08 feel gate**.
+   - MP-01..03 in parallel.
+3. **Stage 2 — Visual foundations.**
+   - Budget recovery first: P0-12, G-13, PERF-03.
+   - Then G-01, G-02, G-03/G-04, N-01, terrain and grass.
+   - Then art-dependent tasks as D4/D5 allow.
+   - MP-04..08 and MP-10a..e in parallel.
+4. **Stage 3 — Enemies and bosses.** EN-01..03; BS-00 → BS-01 (Grave King) → BS-02..05; CB-09..16; MP-11..15 and MP-30..34.
+5. **Stage 4 — Campaign and world.**
+6. **Stage 5 — Presentation and co-op.**
+7. **Stage 6 — Full quality verification**, ending at the game-complete gate (backlog Part D).
+
+Each task's 18 fields are on its card (backlog Part A.3). Compact rows (Part B) inherit the defaults in Part A.1. Where Part C (V1–V3 history) conflicts with Parts A or B, A and B win.
 
 Tasks that need art you cannot make yourself (A-02 base mesh, A-05..08 bosses, the building kit if not built in Blender by script) are blocked on the owner's budget decision D5. While blocked, prepare everything around them: specs, the import pipeline, placeholder integration with the current KayKit assets, and the test harness.
 
@@ -181,7 +197,7 @@ A backlog task is done only when all of these hold:
 - If the task has a device test, it ran on a real device and the result is in the PR.
 - It is merged to `main` and, if player-visible, deployed and verified live.
 
-A **phase** is done only when every exit criterion in the plan §10 holds and a phase report is written to `Docs/programme/PHASE_<n>_REPORT.md` with: tasks done, tasks deferred and why, before/after screenshots of the 13 harness views, performance table per tier and device, known issues.
+A **stage** is done only when every exit criterion in the plan §10.0 holds and a stage report is written to `Docs/programme/STAGE_<n>_REPORT.md` with: tasks done, tasks deferred and why, before/after screenshots of the 13 harness views, performance table per tier and device, known issues.
 
 Creating a plan, generating some assets or making one visual improvement is **not** completing the transformation. Continue through all unblocked tasks.
 
@@ -191,7 +207,7 @@ Only pause for:
 
 - Missing hardware (a real phone or GPU for a device test). Carry on with other tasks meanwhile.
 - Missing credentials or permissions (Vercel, Supabase, GitHub).
-- An owner decision listed as open (D1–D7 or a new one you find).
+- An owner decision that is unapproved (any of D1–D19 in the plan §11, or a new one you find).
 - A security risk, a licence you cannot verify, or a change that could lose player data.
 - A significant external cost (paid assets, services, commissions).
 - An architectural change outside the plan.

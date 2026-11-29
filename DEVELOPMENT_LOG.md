@@ -202,3 +202,33 @@
 - Revised: the plan (§6B, §10 order, §11B decisions re-audited), backlog (Workstream G, game-complete gate), mandate (§5B), multiplayer design (trust model §2.0, server-written topic, bounded HP, stricter boss eligibility, campaign co-op §11), multiplayer test spec (SEC-15..18), asset pipeline (§11).
 - Key findings from code: the Grave King is Finlay's duel recoloured (`graveking.ts`); the ending shows Finlay's text after the Grave King; level gates are hard server checks; Soulbreaker opens one solo-only wall; Iron Pick sold in Harrenvale; duplicate NPC names.
 - Not run: no campaign playthrough; pacing and economy figures are computed from data.
+
+## 2026-11-29 — V4: graphics, gameplay and player-experience specification (docs only)
+
+- **Verified:** production is still `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+- **New documents:**
+  - `Docs/programme/DEVIN_V4_HANDOVER.md`
+  - `Docs/perf/BENCH_BASELINE_2026-11-29.md`
+  - `Docs/perf/bench-reference-2026-11-29.mjs` (session script, not wired in)
+- **Revised documents:**
+  - **Graphics spec:** `ASSET_AND_GRAPHICS_PIPELINE.md` rewritten.
+  - **Plan:** §10.0 stages, §11 single decision register (all unapproved), §2.2/§8.3 measured counts, §13.
+  - **Backlog:** Parts A–E, with 18-field cards, the stage map, the gate and ID history.
+  - **Mandate:** §6 stage order.
+  - **Gameplay design:** §13.
+  - **Quest map:** §5.1 simulation, §10 data contract.
+  - **MP design:** §4.3 correction, §12 authority matrix.
+  - **MP test spec:** header.
+  - **E2E spec:** §6–§12.
+  - **Gameplay audit:** §10 re-verification.
+- **Run (headless Chrome with SwiftShader):** renderer counts for six named views at Low 1280×720, Low 844×390 and Medium 1280×720. These are counts only; frame times from these runs are not evidence.
+- **Not run or not completed:**
+  - The High run and the 390×844 and 1920×1080 runs (SwiftShader too slow; the High run was stopped with no results).
+  - No real device, no multiplayer session and no gameplay test.
+  - `npm test` was not re-run, because no source changed since the first audit.
+- **Campaign figures:** computed by a simulation over the shipped data files.
+- **New findings:**
+  - No zone resources are ever released (PERF-03).
+  - Medium uses 108 shader programs against 36 at Low.
+  - `Game.ts` makes 32 `Math.random` calls (T-00).
+  - V3 material counts were mentions, not constructions.

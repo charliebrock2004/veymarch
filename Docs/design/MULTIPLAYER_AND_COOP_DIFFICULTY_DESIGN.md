@@ -1,6 +1,6 @@
 # Veyrmarch multiplayer and co-op difficulty design
 
-Written 29 November 2026 from a reading of production commit `eb6ca56` (`devin/veyrmarch-overhaul`). **Revised the same day after the owner's third review:**
+Written 29 November 2026 from a reading of production commit `eb6ca56` (`devin/veyrmarch-overhaul`). **V4 (same day):** §4.3 damage authority corrected, §12 authority matrix added. **Revised after the owner's third review:**
 
 - the trust model is now explicit (§2.0);
 - sender authority uses a server-written topic (§2.3 A6);
@@ -238,11 +238,28 @@ One concept, an **encounter**, used by bosses now and by elite packs and world e
   "revives": [0, 2, 2, 3] }
 ```
 
+**Two candidate configurations (V4 reconciliation).** Both ship as data; neither is final.
+
+- **Config A**, the owner's proposal (above, `hp` 1.0/2.0/3.1/4.3).
+- **Config B**, mechanics-led (`hp` 1.0/1.8/2.6/3.4, same `dmg`).
+
+MP-51 plays both with human parties and picks per boss by the metric bands in §9. The default until then is **Config A**, because it is the owner's stated starting point.
+
 `scale` stays readable for old rows and tests. `vm_boss_reset` reads `party.hp[n-1]`. These numbers are the brief's **starting proposal** and will be tuned by measurement (§8). They are data, so a balance change is a seed change, not a code change.
 
 ### 4.3 Damage and targeting
 
-- **Damage.** The runner multiplies every boss and elite attack by `dmg[n-1]` before sending `hurt`. The server does not need to check this, because players' health is client-side. Stage C moves it to the host.
+- **Damage (V4 correction).** V3 said the runner scales boss damage and "the server does not need to check this". That sentence is withdrawn: it described a client-decided outcome as if it did not matter. What actually happens, and what is claimed:
+
+  | Outcome | Who decides under Stage A + B | Status |
+  | --- | --- | --- |
+  | The party size `n_locked` and therefore which multiplier applies | **Server** (`vm_encounter_join`, lock in the boss JSON); broadcast on the server topic | Server-authoritative |
+  | The multiplier table itself | **Server** (`vm_config('party')`), sent with the lock | Server-authoritative |
+  | Whether a boss attack hits a given player, and the damage applied to their health | **Runner client** computes the hit; **the hit player's own client** applies `hurt` to its own health | **Client-decided.** Not server-authoritative. Accepted only under the private-world trust model (§2.0) |
+  | Persisted health between sessions | Server, bounded (§2.3 B) | Server-bounded, not authoritative |
+  | Downs, revives, deaths that affect rewards | Server RPCs (`vm_down`, `vm_revive_*`, `vm_died`) | Server-authoritative for their consequences; the *cause* (reaching 0 HP) is client-reported |
+
+  So the damage multiplier is applied by the runner, and its *parameters* are server-owned. Its *application* is client-side, like all combat health. Stage C (host-simulated foes and health) is the only route to authoritative damage. No document may call boss damage server-authoritative before Stage C.
 - **Targeting** (the bigger lever). Bosses keep a threat table. Threat comes from damage dealt (×1), healing or reviving (×1.5), taunting actions such as a shield bash (×3), and proximity. The boss switches to the top threat holder every 6–10 s, and may switch immediately after a parry or a back-stab, which punishes standing behind it forever. At n ≥ 2, at least one attack per phase is **multi-target** (hits two or more players at once) and at least one is **arena-wide** (everyone must dodge, block or reach cover). This is what stops "four people stand beside the boss and swing".
 
 ### 4.4 Boss patterns by party size
@@ -449,3 +466,23 @@ The full campaign must be completable together. Requirements beyond the systems 
 | Ending | Every participant in the Grave King kill gets the epilogue quest; a player who was absent gets it on their next visit, from the world flag | CO-06 |
 | Communication without voice | Pings (look + tap: "here", "danger", "help"), the party frame, the boss bar's mechanic text, and distinct audio cues for co-op mechanics | CO-07 |
 | Late joiners in a finished world | See E2E Test E3 | CO-03 |
+
+## 12. Authority matrix (V4): what can be built where
+
+| Capability | Existing private-world architecture (now) | Needs stronger server authority (Stage A + B tasks) | Needs Stage C (host) | Testable without production? |
+| --- | --- | --- | --- | --- |
+| Join, seats, codes | Yes | — | — | Yes (L1, L3) |
+| Items, crafting, shops, quests, XP | Yes (server) | Party credit (MP-15) | — | Yes |
+| Boss health pool | Yes (server-priced hits) | Swing-rate and flag checks (MP-07) | Honest hit validation | Yes |
+| Boss death and rewards | Yes (idempotent grants) | Eligibility rules (MP-13) | — | Yes |
+| Normal foe rewards | No (F4) | Engagements + kill confirmation + personal rewards (MP-11..12) | Proof that attacks happened | Yes |
+| Co-op party size and multipliers | Partly (count at intro) | Encounter lock (MP-30) | — | Yes |
+| Boss damage to players | Client (runner + target) | — (parameters already server-owned after MP-30) | Yes | Yes for rules; fairness needs Stage C |
+| Player health | Client | Bounded persistence (MP-06) | Authoritative | Yes |
+| Revive | Client event (F3) | Server-validated revive (MP-14) | — | Yes |
+| Parry/stagger on bosses | Client event (F2) | `vm_parry` + immunity (MP-32) | Honest timing | Yes |
+| Runner identity | Self-claimed (F9) | Lease (MP-03) | Host replaces runners | Yes |
+| Channel membership | Public (F13) | Private channels (MP-04) | — | Yes, on the Supabase **test** project only |
+| Public matchmaking | Not allowed | Not allowed | Allowed only after Stage C passes SEC-01..18 against the host | — |
+
+**Production access.** None of the above needs the production database for development or tests. Production is touched only by the owner-approved rollouts: MP-10f (Chapter II content) and the migrations that ship each MP stage, each rehearsed on the test project first.

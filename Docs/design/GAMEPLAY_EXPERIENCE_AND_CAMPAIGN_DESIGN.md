@@ -1,6 +1,6 @@
 # Veyrmarch gameplay experience and campaign design
 
-Written 29 November 2026 from production commit `eb6ca56`. Evidence and current-state ratings are in `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md`. Quests, flags, NPCs, resources and economy are in `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md`. Co-op rules are in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md`.
+Written 29 November 2026 from production commit `eb6ca56`. **V4 (same day):** §13 (implementation specification) is authoritative where it differs from §1–§12; §6.1 is withdrawn. Evidence and current-state ratings are in `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md`. Quests, flags, NPCs, resources and economy are in `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md`. Co-op rules are in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md`.
 
 **Status of this document.** This is the target design. Every number is **starting data** for tuning, not a promise. Anything that adds to canon is marked **[Proposal — owner approval]** and is collected in §11. Everything else uses the bible, the shipped quests and NPC lines, or both.
 
@@ -170,16 +170,7 @@ That view is the horizon-hunger pillar, and the plan's impostor landmarks (G-14)
 
 ### 6.1 Movement
 
-| Element | Target | Change from today |
-| --- | --- | --- |
-| Acceleration | 0 → run in 0.18 s; run → stop in 0.12 s; turn rate capped while attacking | Tune existing exponential constants; add a 180° turn clip |
-| Walk / run / sprint | 2.2 / 5.2 / 7.0 m/s; sprint costs stamina in combat (today) and out of combat after 8 s (new, light) | Data |
-| Roll | 0.46 s, i-frames 0.32 s (keep). Distance and recovery scale with **equip load** (light ≤ 30% of capacity, medium, heavy): heavy roll is 0.56 s with 0.28 s i-frames | New equip load |
-| Hop / vault | No free jump. A context **vault** at authored low walls and a **drop** at ledges (prompted) | Replaces the bible's jump (audit §8) |
-| Slopes and steps | Speed × 0.85 uphill over 20°, feet IK (N-05) | New |
-| Camera | Keep collision; add lock-on framing that keeps both actors in view and lifts for large foes | Extend |
-| Strafe under lock | Walk speed 2.6 m/s with a strafe blend; roll in any direction | Animation (N-01) |
-| Recovery | Every attack has a recovery during which only roll (after 50% of recovery) or block can cancel | Clip markers (N-02) |
+Superseded by the V4 specification in §13.1, which starts from the values in the code (`content.ts` `SPEEDS`: run 4.2 m/s, sprint 6.4 m/s). V3's "walk 2.2 / run 5.2 / sprint 7.0" did not match the shipped controller and is withdrawn.
 
 ### 6.2 Weapon families
 
@@ -430,3 +421,217 @@ The full screen list is in the AAA plan §7. Gameplay-specific needs:
 | Online parity | MP workstream | Naming, finds, mining, rematches online (MP-10d, MP-41..44) |
 
 Every save-touching change ships with a fixture test over the v1, current and live-schema fixtures (P0-11, MP-10b), in solo PGlite and in realm SQL.
+
+## 13. V4 implementation specification
+
+Everything here is a **starting target** validated by the tests named. "Current" values are read from the code at `eb6ca56`.
+
+### 13.1 Movement and controls
+
+| Parameter | Current (code) | Target | Reason | Validation |
+| --- | --- | --- | --- | --- |
+| Walk (half stick) | 4.2 × stick × 1.25, capped (`SPEEDS.walk`) | Explicit walk band: stick < 0.5 → 2.0 m/s | A readable walk for towns and strafing | Unit test of the speed curve |
+| Run (full stick) | 4.2 m/s | 4.2 m/s (unchanged) | The server speed check (9.5 m/s) and all level spacing assume it | — |
+| Sprint | 6.4 m/s, stamina 11/s in combat | 6.4 m/s; out-of-combat sprint free | Keep exploration comfortable | — |
+| Acceleration | `1 − e^(−10dt)` up, `−14` down (≈ 0.3 s / 0.2 s to 95%) | 0.25 s up / 0.15 s down | Sharper starts and stops without slide | Harness: time to 95% speed |
+| Turning | 12 rad/s; locked-on strafing faces the target | 12 rad/s moving; 6 rad/s during an attack's wind-up (commitment); 0 during active frames | Attacks commit | Unit + feel test |
+| Roll | 0.46 s, i-frames 0.32 s, 9 stamina | Same at light load; 0.52 s / 0.30 s medium; 0.58 s / 0.28 s heavy | Equip load matters without a new system | Unit test per load |
+| Stamina regen | 32/s (10 blocking), pause `stamT` 0.4–0.8 s | Same; pause 0.6 s after any spend | One rule, easier to learn | Unit |
+| Camera distance | 5.8 m outdoors, 5.4 indoors, 7.4 boss, 7.2 portrait; collision steps in | Same; lock-on framing keeps both actors (raise and pull back up to +1.5 m for large foes) | Bosses fill the screen today | Screenshot of each boss locked |
+| Lock range / cone | 16 m, 1.3 rad cone | Same; **switch target** with right-stick flick, swipe on the lock button, or Q/E; nearest in the flick direction | Missing today | Harness with three foes |
+| Interaction | Prompt for nearest interact | Priority: revive > talk > loot > gather > door; prompt never covers the attack button (U-06) | Overlap seen in V2 screenshots | Screenshot at 844×390 |
+| Vault / drop | — | Context prompt at authored ledges only | No free jump (D19) | Harness at each ledge |
+
+**Controls.**
+
+| Action | Touch | Gamepad (standard mapping) | Keyboard/mouse |
+| --- | --- | --- | --- |
+| Move | Left stick (floating, dead zone 0.08) | Left stick | WASD |
+| Camera | Right-side drag | Right stick | Mouse |
+| Light / heavy | Tap / hold attack | R1 / R2 | LMB / RMB |
+| Block, parry | Hold / tap shield | L1 | Q or F (rebindable) |
+| Roll | Button (or flick on the move stick, optional) | Circle / B | Space |
+| Lock / switch | Ring button; swipe on it | R3 / right-stick flick | T; Q/E |
+| Interact | Context button | Square / X | E |
+| Quick heal, Ember, weapon swap | Three small buttons | D-pad up, R1+L1, D-pad right | 1, 2, 3 |
+| Menus | Top-right icons | Options / Select | Esc, I, J, M |
+
+Touch layout editor and multi-touch acceptance: U-07.
+
+### 13.2 Combat: minimum viable first, then expansion
+
+**Combat MVP (first PR series, CB-01…CB-08).** It proves the foundation on three families before scaling to six:
+
+1. **Swept hits on marker windows** (CB-01). The weapon capsule runs from the `handslot.r` bone to the blade tip (tip length from item data). It is swept between the previous and current frame during `active`. A hit is registered if the swept capsule intersects a foe's hurt capsule (radius from `mobs.ts` `radius`, height from `height`). One hit per target per swing.
+2. **Data-driven movesets** (CB-02) for **sword, mace and spear** (the three most distinct reaches and tempos). Other families temporarily map to the nearest: dagger → sword, axe → mace, greatsword → mace with greatsword stamina.
+3. **Poise and stagger** (CB-03) for player and foes.
+4. **Parry → riposte**, and **guard break** (CB-04).
+5. **Hit reactions** from direction (CB-05). The KayKit has only `Hit_A`, so CB-05 adds procedural directional additive offsets until real clips arrive.
+
+**Expansion (CB-09…CB-16):**
+
+- dagger, axe and greatsword movesets;
+- charged and running attacks;
+- crits as poise hits;
+- backstabs;
+- finishers;
+- weapon swap;
+- equip load;
+- family specials.
+
+**Family identities (how each changes decisions).**
+
+| Family | Decision it creates |
+| --- | --- |
+| Sword | Default answer; rewards parry timing (riposte ×2) |
+| Dagger | Commit to closeness; reposition for backstabs; quickstep instead of roll |
+| Axe | Wide arcs beat groups and shields; slower recovery punishes misses |
+| Mace | Break guards and poise; slow; wins against armoured and skeleton foes |
+| Spear | Fight at 2.7 m; brace against chargers; weak when crowded |
+| Greatsword | Trade hits through hyper-armour; huge stamina cost; can block without a shield |
+
+**Data schema** (`items.ts`, per family; values as in §6.2, all starting data):
+
+```ts
+type Moveset = {
+  light: AttackDef[]; heavy: AttackDef; charged?: AttackDef; run?: AttackDef;
+  special?: "riposte" | "quickstep" | "cleave" | "slam" | "brace" | "hyperArmour";
+};
+type AttackDef = { clip: string; stamina: number; dmgMul: number; poise: number; reach: number; arc?: number; hyperFrom?: number };
+```
+
+Timings come from `clips.json` markers, never from this schema. Server prices use the same `dmgMul` (`vm_boss_hit`, MP-07).
+
+**Damage formula** (unchanged in structure):
+
+`strikeDamage(weapon) × level power × dmgMul × modifiers × marks × (crit 1.75) × (opening 1.25, or dagger backstab 2.0) − armourCut`
+
+The formula stays where it is in `rules.ts` so its tests keep working.
+
+### 13.3 Enemy behaviour specification (testable rules)
+
+The state machine extends `mobs.ts`: `idle → (patrol) → alert → chase → tell → active → recover`, plus `search`, `retreat`, `stagger`, `dead`.
+
+| Behaviour | Rule (parameters as data) | Test |
+| --- | --- | --- |
+| Sight | Cone 120° × `aggro` m (existing radius); blocked by `env.col` walls | Unit: a foe behind a wall does not see |
+| Hearing | Sprint 20 m, combat 15 m, walking 6 m; night ×0.75 | Unit |
+| Alert | 0.6 s "?" with a sound before chase; allies within 10 m alerted (exists) | Harness |
+| Search | Lost sight > 2 s → go to last seen point, look 6 s, return home | Harness |
+| Patrol | Optional route in spawn data (2–4 points) | Harness |
+| Ambush | Crocs submerged and drowned in mud until 6 m; bubble tell 1 s before rising | Harness |
+| Attack tokens | ≤ 2 attackers commit at once (per player in co-op); others circle at 4–6 m | Unit + harness |
+| Flank | Wolves and hounds take positions 90–150° from the target's facing when tokens are full | Harness |
+| Retreat | Casters keep `keep` distance; flee to 10 m when the player closes and return | Harness |
+| Shield line | Black guards and undead knights within 6 m form a line facing the player | Harness |
+| Summoner | Necromancer raises 2 skeletons every 15 s, at most 4 alive | Unit |
+| Support | Standard Bearer: dead within 10 m +20% damage; Confessor chant heals dead 2%/s, interrupted by a heavy or Ember | Unit |
+| Elites | Hyper-armour on their heavy; named; one unique attack each | Harness |
+| Night | Wolves +1 pack member, Wasteland dead +15% damage at night; announced by a howl/bell at dusk | Harness at hour 22 |
+| Reaction to style | Within one fight only: a foe parried twice uses that attack 50% less; shields raise vs three consecutive light hits | Unit |
+
+**Fairness rules:**
+
+- No hidden damage increases.
+- Every attack has a tell of at least 0.35 s (bible §11.7) and a sound.
+- Unparryable attacks carry the red tell.
+- Night and region changes are announced.
+
+### 13.4 Boss behaviour specifications
+
+**Method.**
+
+1. Before changing any boss, Devin records its **current** attack table (name, tell, active, recovery, damage, phase) from the code into `web/src/game/data/bossTables.ts` (BS-00).
+2. The tables below are the **targets**. Damage is expressed as a share of the expected player health at that point.
+3. Expected level is taken from the simulation in the quest map §5.1: Cookie ≈ L5 (136 HP), Boe ≈ L10 (181 HP), Finlay ≈ L14 (217 HP), Grave King ≈ L20 (271 HP).
+4. Tell times are minimums.
+
+**Cookie** (HP 280; phases at 70% and 35%)
+
+| Attack | Phase | Tell (pose + sound) | Tell s | Damage (% HP) | Parry | Counter |
+| --- | --- | --- | --- | --- | --- | --- |
+| Peck | 1–3 | Neck pull-back + squeak | 0.45 | 8% | Yes | Parry, riposte |
+| Belly slide | 1–2 | Crouch + whistle | 0.8 | 14% | No (red) | Sidestep; dizzy 1.5 s after |
+| Call | 1, 3 | Bow + bell | 1.0 | — (2 toy soldiers; 3 in phase 3) | — | Kill or burn |
+| Bow → spin | 2 | Formal bow | 0.8 | 18% | No | Roll out; dizzy after |
+| Eye-beam | 2–3 | Eyes brighten + hum | 0.9 | 6%/0.2 s, max 1.2 s | No | Block (breaks after 1 s), cover blocks |
+| Wind-up slam | 2–3 | Key turns 3 clicks | 1.2 | 25% | No | Leave the ring |
+| Perch beat | 3 | Music-box note | — | 10% hazard on beat | — | Move off lit tiles |
+
+Defeat: unwinds, last bar of the music box. World: §7.1.
+
+**Boe** (HP 520; phases at 65% and 30%)
+
+| Attack | Phase | Tell | Tell s | Damage | Parry | Counter |
+| --- | --- | --- | --- | --- | --- | --- |
+| Charge | 1–2 | Butt wiggle + bark | 0.6 | 12% | No | Lateral roll |
+| Nip | 1–3 | Lip curl | 0.4 | 6% | Yes | Riposte |
+| Fetch | 1 | Stick drop | 0.7 | 8% bounce | — | Avoid stick |
+| Lick | 1 | Tail wag | — | Heals player 5%, interrupts casts | — | Do not greed |
+| Pounce | 2–3 | Crouch + growl | 0.6 | 16% knockback | No | Roll through |
+| Collar pulse | 2–3 | Collar flare + bell | 0.8 | 12% ring | No | Roll through ring |
+| Dive | 3 | Shadow on ground | 1.0 | 20% | No | Leave shadow; he lands dizzy 1.5 s |
+
+Weak point: the collar, exposed 2 s after each pulse (×1.5). Defeat: collar breaks, Boe sleeps (P3 pending; otherwise current outcome).
+
+**Finlay** (HP 1,100; phases at 60% and 25%)
+
+| Attack | Phase | Tell | Tell s | Damage | Parry | Counter |
+| --- | --- | --- | --- | --- | --- | --- |
+| Guard stance | 1 | Sword raised high | — | Parries the player's third light hit | — | Vary chains; heavy breaks guard |
+| Riposte | 1–2 | After his parry | 0.35 | 18% | Yes | Parry back |
+| Lunge | 2–3 | Lean back + breath | 0.5 | 16% | Yes | Parry; stagger on success |
+| Leap slam | 2–3 | Crouch | 0.8 | 22% | No | Roll sideways |
+| Combo (3 hits) | 2–3 | Shoulder drop | 0.45 | 10% each | Last hit only | Block first two, parry the third |
+| The rite | 3 | "Smell my fingers." + raised hand | 5.0 | 35% + stagger | — | Leave the circle; he is open 1.5 s after |
+
+Arena: floor segments fall at each phase change (2 of 8, then 2 more). Defeat: kneels; P1 pending.
+
+**The Grave King** (HP 1,800; phases at 65% and 30%; new module, not Finlay)
+
+| Attack | Phase | Tell (spoken word + pose) | Tell s | Damage | Parry | Counter |
+| --- | --- | --- | --- | --- | --- | --- |
+| Roll-call | 1 | "Present." + sceptre point | 1.0 | Raises 1 courtier from a niche every 12 s (max 4 − names laid, min 1) | — | Kill; stand on the niche 2 s |
+| Sentence | 1 | "Guilty." + sceptre sweep | 1.2 | 12% line of grave-fire | No | Sidestep |
+| Brazier ward | 1 | — | — | Throne immune while both braziers burn | — | Break braziers (heavy ×3 or Ember ×2) |
+| Absent (sweep) | 2 | "Absent." + blade drawn back | 0.9 | 20% wide arc | No | Roll through or back off |
+| Kneel | 2 | "Kneel." + bell | 1.0 | 1 s forced kneel to those in front, then 15% follow-up | — | Roll at the bell, or be behind him |
+| Sceptre throw | 2–3 | Arm cocked | 0.7 | 10% out and back | Yes (on return) | Parry the return for a stagger |
+| Mass call | 3 | "All rise." | 1.5 | All remaining courtiers rise; he retreats behind a bone ward | — | Kill courtiers, or **speak a carried name** at the dais (naming) to break the ward instantly |
+| Last roll | 3 (<10%) | Reads the player's name | 2.0 | 30% unless interrupted | — | Any heavy or Ember interrupts |
+
+Animations required: throne idle, sit-to-stand, sweep, kneel-command, throw/catch, retreat, ward, death (crown cracks). Defeat: the roll stops at the player's name (P2 pending; without P2, the crown simply cracks). World: §7.4.
+
+**Co-op versions:** MP design §4.4, plus the server-side rules in that document's §2.0 and §4.3 (revised V4).
+
+### 13.5 Weapon switching and loadout
+
+Two quick slots: the main weapon and one alternate of any family. Swapping is a 0.3 s action, cancellable into a roll after 0.15 s. Ember and quick heal have their own buttons. The swap state is saved as `alt_uid` on the character (an additive field).
+
+### 13.6 Difficulty and accessibility options (solo)
+
+**Default difficulty is today's**; nothing changes for existing players. Options in Settings:
+
+- **Story:** damage taken −35%, tells +20%.
+- **Standard:** today.
+- **Unshriven:** endgame mode only.
+
+Also:
+
+- hold-to-block or toggle;
+- auto-lock on attack (bible default on; can be disabled);
+- camera shake 0–100%;
+- hit-stop on/off (on by default; bible);
+- subtitles always on for boss lines;
+- colour-blind-safe tells (shape plus sound, never colour alone).
+
+### 13.7 What is deliberately not built
+
+- free jump;
+- bows before the campaign is complete;
+- eight status effects (only rot, burn and dread);
+- cover-taking AI;
+- radiant quests;
+- daily resets;
+- PvP;
+- mounts.

@@ -1,6 +1,6 @@
 # Multiplayer test specification
 
-Written 29 November 2026; revised the same day (SEC-15..18, campaign tests). Covers the design in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and the MP-* backlog tasks. **Multiplayer is not production-ready until every test marked Gate in this document passes in the required environments, and the soak report is accepted by the owner.**
+Written 29 November 2026; revised the same day (SEC-15..18, campaign tests). **V4:** every Gate scenario is mapped to the authority matrix in the design §12. A test may only assert what that matrix says the current stage enforces. For example, before Stage C no test may claim that player health or boss damage to players is authoritative. E2E co-op campaign tests are in `END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` §§4–12. Covers the design in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and the MP-* backlog tasks. **Multiplayer is not production-ready until every test marked Gate in this document passes in the required environments, and the soak report is accepted by the owner.**
 
 ## 1. What exists today
 
