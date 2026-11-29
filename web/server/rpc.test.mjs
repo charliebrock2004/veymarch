@@ -1260,3 +1260,124 @@ test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could 
   assert.equal(r.ok, false);
   assert.deepEqual(await where(), at);
 });
+
+// ------------------------------------------------------------------ GP-heal: four healing items in all
+const HEALS = Object.values(ITEMS).filter((d) => d.kind === "consumable" && d.heal > 0).map((d) => d.id);
+const heals = (items) => items.filter((s) => HEALS.includes(s.def)).reduce((a, s) => a + s.count, 0);
+const put = (charId, def, n) => db.pg.query("select vm_put_item($1::uuid, $2, $3)", [charId, def, n]);
+
+test("GP-heal: the SQL and the client agree on which items heal and on the limit", async () => {
+  const rows = (await db.pg.query("select id from vm_item_defs where vm_is_heal(id) order by id")).rows.map((r) => r.id);
+  assert.deepEqual(rows, [...HEALS].sort());
+  assert.ok(HEALS.includes("cons_bandage") && HEALS.includes("cons_draught") && HEALS.includes("cons_stew"));
+  const { HEAL_CAP } = await import("../src/game/rules.ts");
+  assert.equal((await db.pg.query("select vm_heal_cap() as n")).rows[0].n, HEAL_CAP);
+  assert.equal(HEAL_CAP, 4);
+});
+
+test("GP-heal: giving stops at four across every kind; nothing else is limited", async () => {
+  const s = await setup("Healer");
+  const add = async (def, n) => (await db.pg.query("select vm_add_item($1::uuid, $2, $3) as n", [s.c.id, def, n])).rows[0].n;
+  assert.equal(await add("cons_bandage", 3), 3);
+  assert.equal(await add("cons_draught", 2), 1, "only one more fits");
+  assert.equal(await add("cons_stew", 1), 0);
+  assert.equal(await add("cons_bandage", 1), 0, "an open stack is not topped up either");
+  assert.equal(await add("mat_fibre", 15), 15);
+  let c = await me(s);
+  assert.equal(heals(c.items), 4);
+  assert.equal(count(c.items, "mat_fibre"), 15);
+  // using one makes room for exactly one
+  await db.exec(`update vm_characters set hp = 1 where id = '${s.c.id}'`);
+  const uid = c.items.find((i) => i.def === "cons_bandage").uid;
+  await call("vm_use", { ...s.p, p_char: s.c.id, p_uid: uid });
+  assert.equal(await add("cons_greater_draught", 3), 1);
+  c = await me(s);
+  assert.equal(heals(c.items), 4);
+});
+
+test("GP-heal: buying, trading and crafting are refused with a full pouch and cost nothing", async () => {
+  const s = await setup("Full");
+  await give(s.c.id, "cons_draught", 3);
+  await give(s.c.id, "coin_crown", 500);
+  await give(s.c.id, "mat_fibre", 6);
+  await place(s.c.id, s.w.id, "over", 4.6, -4.2);
+  const buy = (item, n) => call("vm_buy", { ...s.args, p_shop: "hf_corrin", p_item: item, p_n: n });
+  await assert.rejects(buy("cons_bandage", 2), /only 4 healing items/, "two do not fit, so none are sold");
+  let c = await me(s);
+  assert.equal(count(c.items, "coin_crown"), 500, "no crowns taken");
+  let r = await buy("cons_bandage", 1);
+  assert.equal(heals(r.items), 4);
+  await assert.rejects(buy("cons_bandage", 1), /only 4 healing items/);
+  await assert.rejects(call("vm_craft", { ...s.args, p_recipe: "recipe_bandage", p_station: "hand" }), /only 4 healing items/);
+  c = await me(s);
+  assert.equal(count(c.items, "mat_fibre"), 6, "materials kept");
+  assert.equal(count(c.items, "coin_crown"), 500 - ITEMS.cons_bandage.value);
+  for (const t of (await db.pg.query("select id from vm_trades where vm_is_heal(get_item)")).rows) {
+    await assert.rejects(call("vm_trade", { ...s.args, p_trade: t.id }), /only 4 healing items/, t.id);
+  }
+  // other goods still sell
+  r = await buy("mat_fibre", 2);
+  assert.equal(count(r.items, "mat_fibre"), 8);
+});
+
+test("GP-heal: loot and caches give what fits and say how much was left", async () => {
+  const s = await setup("Picker");
+  await give(s.c.id, "cons_draught", 3);
+  // the rocking horse always drops two bandages
+  let r = await loot(s, "dh");
+  assert.deepEqual(r.drops.filter((d) => d.item === "cons_bandage"), [{ item: "cons_bandage", n: 1 }]);
+  assert.equal(r.full, 1);
+  assert.equal(heals(r.items), 4);
+  assert.ok(r.drops.some((d) => d.item === "coin_crown"), "the rest of the drop is paid");
+  // a cache with bandages in it: opened once, nothing over the limit
+  const flag = (f) => call("vm_member_flag", { ...s.args, p_flag: f });
+  const withHeal = (await db.pg.query("select c.cache, c.n, p.zone, p.x, p.z from vm_caches c join vm_cache_spots p on p.cache = c.cache where vm_is_heal(c.item) limit 1")).rows[0];
+  assert.ok(withHeal, "a cache holds a healing item");
+  await db.exec(`update vm_members set zone = '${withHeal.zone}', x = ${withHeal.x}, z = ${withHeal.z}, pos_at = now() where character_id = '${s.c.id}'`);
+  r = await flag(withHeal.cache);
+  assert.equal(r.full, withHeal.n);
+  assert.equal(heals(r.items), 4);
+  assert.ok(r.drops.length > 0 && !r.drops.some((d) => HEALS.includes(d.item)));
+});
+
+test("GP-heal: a character already over the limit keeps everything, through leaving and entering again", async () => {
+  const s = await setup("Hoarder");
+  await put(s.c.id, "cons_bandage", 10);
+  await put(s.c.id, "cons_draught", 5);
+  let c = await me(s);
+  assert.equal(heals(c.items), 15);
+  assert.equal((await db.pg.query("select vm_add_item($1::uuid, 'cons_bread', 1) as n", [s.c.id])).rows[0].n, 0);
+  await call("vm_leave", s.args);
+  await call("vm_enter", s.args);
+  c = await me(s);
+  assert.equal(heals(c.items), 15, "nothing is taken away");
+  // they can still be used, and room opens only under four
+  await db.exec(`update vm_characters set hp = 1 where id = '${s.c.id}'`);
+  await call("vm_use", { ...s.p, p_char: s.c.id, p_uid: c.items.find((i) => i.def === "cons_bandage").uid });
+  c = await me(s);
+  assert.equal(heals(c.items), 14);
+  assert.equal((await db.pg.query("select vm_room_for($1::uuid, 'cons_bandage') as n", [s.c.id])).rows[0].n, 0);
+});
+
+test("GP-heal: two players in one world are counted apart; only the import of an old save bypasses the limit", async () => {
+  const a = await setup("One");
+  const b = await joiner(a.w, "Two");
+  await give(a.c.id, "cons_draught", 4);
+  await give(b.c.id, "cons_bandage", 1);
+  assert.equal((await db.pg.query("select vm_room_for($1::uuid, 'cons_bandage') as n", [a.c.id])).rows[0].n, 0);
+  assert.equal((await db.pg.query("select vm_room_for($1::uuid, 'cons_bandage') as n", [b.c.id])).rows[0].n, 3);
+  // quest, bounty and boss rewards all give through vm_add_item: nothing but the import calls the unlimited vm_put_item
+  const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const puts = [...src.matchAll(/perform vm_put_item\(/g)].length;
+  assert.equal(puts, 1, "only the import of an old save bypasses the limit");
+});
+
+test("GP-heal: the owner's migration is the schema's own functions and runs twice", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-heal_cap.sql", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  for (const m of sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)) assert.ok(src.includes(m[0]), m[1] + " differs from schema.sql");
+  await db.pg.exec(sql);
+  await db.pg.exec(sql);
+  const s = await setup("After");
+  assert.equal((await db.pg.query("select vm_add_item($1::uuid, 'cons_bandage', 9) as n", [s.c.id])).rows[0].n, 4);
+});

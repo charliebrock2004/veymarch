@@ -379,7 +379,40 @@ create or replace function vm_clean_name(p_name text) returns text language sql 
   select coalesce(nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]<>]', '', 'g')), 18), ''), 'Walker')
 $$;
 
+-- GP-heal: a character carries at most four healing items in all (anything eaten, drunk or bound
+-- on for health: bandages, draughts, tonics, food), counted together across every stack.
+create or replace function vm_heal_cap() returns int language sql immutable as $$ select 4 $$;
+create or replace function vm_is_heal(p_def text) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from vm_item_defs where id = p_def and kind = 'consumable' and heal > 0)
+$$;
+create or replace function vm_heal_count(p_char uuid) returns int language sql stable security definer set search_path = public as $$
+  select coalesce(sum(i.count), 0)::int from vm_items i join vm_item_defs d on d.id = i.def
+   where i.character_id = p_char and d.kind = 'consumable' and d.heal > 0
+$$;
+-- How many more of p_def the character can take: no limit (a large number) for anything that is not healing.
+create or replace function vm_room_for(p_char uuid, p_def text) returns int language sql stable security definer set search_path = public as $$
+  select case when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char)) else 1000000 end
+$$;
+-- For anything paid for (bought, traded, crafted): refuse before the price is taken.
+create or replace function vm_need_room(p_char uuid, p_def text, p_n int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if vm_room_for(p_char, p_def) < p_n then
+    raise exception 'You can carry only % healing items', vm_heal_cap();
+  end if;
+end $$;
+
+-- Gives up to p_n and returns how many were taken: healing items stop at the limit of four, so a
+-- character already over it (a save from before the limit) keeps what it has and gains none.
 create or replace function vm_add_item(p_char uuid, p_def text, p_n int) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_n is null or p_n <= 0 then return 0; end if;
+  return vm_put_item(p_char, p_def, least(p_n, vm_room_for(p_char, p_def)));
+end $$;
+
+-- The same without the healing limit: only for carrying an existing save's items over unchanged.
+create or replace function vm_put_item(p_char uuid, p_def text, p_n int) returns int
 language plpgsql security definer set search_path = public as $$
 declare v_d vm_item_defs; v_left int := p_n; v_r record; v_take int; v_seq int;
 begin
@@ -629,7 +662,7 @@ begin
     -- only what a first-release save could hold, and one of each piece of gear
     continue when not found or not (v_def.id = any (array['mat_wood','mat_flint','mat_fibre','mat_stone','mat_bone','mat_leather',
       'mat_copper','wpn_stone_knife','wpn_stone_pick','wpn_copper_pick','wpn_copper_sword','arm_stump_shield','cons_bandage']));
-    perform vm_add_item(v_id, v_def.id, least((v_it->>'count')::int, case when v_def.stack = 1 then 1 else 20 end));
+    perform vm_put_item(v_id, v_def.id, least((v_it->>'count')::int, case when v_def.stack = 1 then 1 else 20 end));
   end loop;
   perform vm_add_item(v_id, 'arm_cloth', 1);
   update vm_items set equipped = true where character_id = v_id and def = 'arm_cloth';
@@ -910,6 +943,7 @@ begin
   if v_d.soulbound and exists (select 1 from vm_items where character_id = p_char and def = v_r.out_item) then
     raise exception 'You already have one';
   end if;
+  perform vm_need_room(p_char, v_r.out_item, greatest(1, coalesce(v_r.n, 1)));
   for v_in in select item, n from vm_recipe_inputs where recipe = p_recipe loop
     if vm_count(p_char, v_in.item) < v_in.n then raise exception 'materials'; end if;
   end loop;
@@ -966,6 +1000,7 @@ begin
   perform vm_lock_char(p_char);
   select * into v_t from vm_trades where id = p_trade;
   if not found then raise exception 'Unknown trade'; end if;
+  perform vm_need_room(p_char, v_t.get_item, v_t.get_n);
   for v_in in select item, n from vm_trade_inputs where trade = p_trade loop
     if vm_count(p_char, v_in.item) < v_in.n then raise exception 'You do not have enough'; end if;
   end loop;
@@ -982,7 +1017,7 @@ end $$;
 create or replace function vm_loot(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_s vm_mob_spawns; v_w vm_worlds; v_dead jsonb; v_r record; v_drops jsonb := '[]'::jsonb; v_until timestamptz; v_xp int; v_level int;
-        v_m vm_members;
+        v_m vm_members; v_got int; v_full int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
@@ -1004,8 +1039,9 @@ begin
   update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object(p_mob, v_until), updated_at = now() where id = p_world;
   for v_r in select item, n, chance from vm_loot where kind = v_s.kind loop
     if random() < v_r.chance then
-      perform vm_add_item(p_char, v_r.item, v_r.n);
-      v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_r.n));
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
     end if;
   end loop;
   v_xp := coalesce((select xp from vm_mob_kinds where kind = v_s.kind), 0);
@@ -1013,7 +1049,7 @@ begin
                            kill_counts = kill_counts || jsonb_build_object(v_s.kind, coalesce((kill_counts->>v_s.kind)::int, 0) + 1)
     where id = p_char;
   v_level := vm_add_xp(p_char, v_xp);
-  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
+  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
                             'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'));
 end $$;
 
@@ -1066,7 +1102,7 @@ end $$;
 -- ('sh_' || shrine id; stand by them), and the legacy 'shrine' and 'entered' marks.
 create or replace function vm_member_flag(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_flag text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_m vm_members; v_r record; v_drops jsonb := '[]'::jsonb; v_zone text; v_x real; v_z real;
+declare v_m vm_members; v_r record; v_drops jsonb := '[]'::jsonb; v_zone text; v_x real; v_z real; v_got int; v_full int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
@@ -1085,12 +1121,13 @@ begin
   end if;
   if not (v_m.flags ? p_flag) then
     for v_r in select item, n from vm_caches where cache = p_flag loop
-      perform vm_add_item(p_char, v_r.item, v_r.n);
-      v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_r.n));
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
     end loop;
     update vm_members set flags = flags || jsonb_build_object(p_flag, true) where world_id = p_world and character_id = p_char;
   end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops,
+  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full,
                             'flags', (select flags from vm_members where world_id = p_world and character_id = p_char));
 end $$;
 
@@ -1274,6 +1311,7 @@ begin
   if p_n is null or p_n < 1 or p_n > 20 then raise exception 'Buy between 1 and 20'; end if;
   v_cost := v_price * p_n;
   perform vm_lock_char(p_char);
+  perform vm_need_room(p_char, p_item, p_n);
   if vm_count(p_char, 'coin_crown') < v_cost then raise exception 'You cannot afford that'; end if;
   perform vm_take_item(p_char, 'coin_crown', v_cost);
   perform vm_add_item(p_char, p_item, p_n);

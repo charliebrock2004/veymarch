@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ITEMS } from "./content.ts";
-import { addItem, canMine, consume, gateOpen, grantUniques, strikeDamage, tryCraft } from "./rules.ts";
+import { HEAL_CAP, addItem, canMine, consume, gateOpen, grantUniques, healCount, roomFor, strikeDamage, tryCraft } from "./rules.ts";
 
 let n = 0;
 const uid = () => "u" + ++n;
@@ -87,4 +87,45 @@ test("bandages stack, weapons do not", () => {
   items = addItem(items, "wpn_stone_knife", 1, uid);
   items = addItem(items, "wpn_stone_knife", 1, uid);
   assert.equal(items.filter((s) => s.def === "wpn_stone_knife").length, 2);
+});
+
+test("GP-heal: at most four healing items in all, whatever the kind", () => {
+  const uid = () => "h" + ++n;
+  let items = addItem([], "cons_bandage", 3, uid);
+  assert.equal(roomFor(items, "cons_draught"), 1);
+  items = addItem(items, "cons_draught", 2, uid);
+  assert.equal(healCount(items), HEAL_CAP, "the second draught does not fit");
+  assert.equal(items.find((s) => s.def === "cons_draught")?.count, 1);
+  items = addItem(items, "cons_stew", 1, uid);
+  items = addItem(items, "cons_bandage", 1, uid);
+  assert.equal(healCount(items), HEAL_CAP, "no kind gets round it, and no stack is topped up");
+  assert.equal(items.some((s) => s.def === "cons_stew"), false);
+  // nothing else is limited
+  items = addItem(items, "mat_fibre", 12, uid);
+  assert.equal(items.find((s) => s.def === "mat_fibre")?.count, 12);
+  assert.equal(roomFor(items, "mat_fibre"), Infinity);
+});
+
+test("GP-heal: a bag already over the limit keeps everything and gains nothing until it is under", () => {
+  const uid = () => "h" + ++n;
+  let items = [{ uid: "a", def: "cons_bandage", count: 9, equipped: false }, { uid: "b", def: "cons_draught", count: 3, equipped: false }];
+  items = addItem(items, "cons_bandage", 1, uid);
+  assert.equal(healCount(items), 12, "nothing deleted, nothing added");
+  items = consume(items, "cons_bandage", 9)!;
+  assert.equal(roomFor(items, "cons_bandage"), 1);
+  items = addItem(items, "cons_bandage", 5, uid);
+  assert.equal(healCount(items), HEAL_CAP);
+});
+
+test("GP-heal: crafting a healing item with a full pouch is refused and keeps the materials", () => {
+  const uid = () => "h" + ++n;
+  let items = addItem([], "cons_draught", 4, uid);
+  items = addItem(items, "mat_fibre", 2, uid);
+  const r = tryCraft(items, "recipe_bandage", "hand", uid);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "full");
+  assert.equal(r.items.find((s) => s.def === "mat_fibre")?.count, 2);
+  const one = tryCraft(consume(items, "cons_draught", 1)!, "recipe_bandage", "hand", uid);
+  assert.equal(one.ok, true);
+  assert.equal(healCount(one.items), HEAL_CAP);
 });
