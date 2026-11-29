@@ -1358,3 +1358,57 @@ test("MP-03 an old client's calls are unchanged: the heartbeat takes the same ar
   assert.equal(r.lease, null);
   for (const k of ["ok", "zone", "hour", "day", "flags", "boss", "now", "online"]) assert.ok(k in r, k);
 });
+
+test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without the lease up to date, and can be run twice", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const fs = await import("node:fs");
+  const { build, FILE } = await import("./migrations/build.mjs");
+  const file = fs.readFileSync(FILE, "utf8");
+  const schema = fs.readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  assert.equal(file, build(schema), "run `node server/migrations/build.mjs`");
+  // a realm as it stands before MP-03: today's schema with every MP-03 statement taken out
+  const lines = schema.split("\n");
+  const drop = (start, end) => {
+    const i = lines.findIndex((l) => l.startsWith(start));
+    assert.ok(i >= 0, start);
+    let j = i;
+    while (!end.test(lines[j])) j++;
+    lines.splice(i, j - i + 1);
+  };
+  for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
+  for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
+  drop("  -- MP-03: a live lease on the zone", /^  end if;$/);
+  let old = lines.join("\n")
+    .replace("    'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),\n", "")
+    .replace(", run_zone = null, run_cid = null, run_until = null\n    where world_id = p_world and character_id = p_char;", "\n    where world_id = p_world and character_id = p_char;")
+    .replace(",'vm_claim_runner']", "]");
+  old = old.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
+  assert.deepEqual(old.split("\n").filter((l) => /run_zone|run_cid|run_until|vm_lease|vm_claim_runner/.test(l)), [], "nothing of MP-03 is left in the old realm");
+  const pg = new PGlite();
+  await pg.exec(old);
+  await pg.exec(fs.readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+  const q = async (fn, args) => (await pg.query(`select ${fn}(${Object.keys(args).map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, Object.values(args).map((v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : v)))).rows[0].r;
+  // a player and a world made on the old realm
+  const secret = "before-the-lease-0123456789abcdef";
+  const who = { p_player: await q("vm_register", { p_secret: secret }), p_secret: secret };
+  const c = await q("vm_create_character", { ...who, p_name: "Before", p_look: {} });
+  const w = await q("vm_create_world", { ...who, p_name: "Before's world" });
+  await q("vm_enter", { ...who, p_world: w.id, p_char: c.id });
+  const args = { ...who, p_world: w.id, p_char: c.id };
+  const beat = () => q("vm_heartbeat", { ...args, p_x: 1.5, p_z: -22, p_yaw: 0, p_hp: 90, p_play: 1, p_zone: "over" });
+  assert.equal("lease" in (await beat()), false);
+  await assert.rejects(q("vm_claim_runner", { ...args, p_zone: "over", p_cid: "conn-a" }), /does not exist/);
+  // the owner runs the file, twice
+  await pg.exec(file);
+  await pg.exec(file);
+  const r = await q("vm_claim_runner", { ...args, p_zone: "over", p_cid: "conn-a" });
+  assert.deepEqual([r.granted, r.lease.cid], [true, "conn-a"]);
+  const h = await beat();
+  assert.equal(h.ok, true);
+  assert.equal(h.lease.cid, "conn-a");
+  // the character and the world made before are as they were
+  const prof = await q("vm_profile", who);
+  assert.equal(prof.characters.length, 1);
+  assert.equal(prof.characters[0].name, "Before");
+  await pg.close();
+});

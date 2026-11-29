@@ -5256,6 +5256,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hook: lands a blow on the nearest living foe of a kind in this zone */
     hitMob: (kind: string, dmg = 1) => {
       const m = mobs.filter((x) => x.alive && x.zone === P.zone && x.kind === kind).sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))[0];
+      // Stage A: a runner takes a blow only from a player it has seen swing, so the hook swings (without a second blow)
+      if (m && m.puppet && online?.sa && P.action === "none") {
+        startAction("light1", 0.4, 0.4);
+        P.hitDone = true;
+      }
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
