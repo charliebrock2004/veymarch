@@ -6,6 +6,7 @@
 //            only says whether the harness itself ran
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
+import { cpus } from "node:os";
 import { join } from "node:path";
 import { arg } from "../lib/harness.mjs";
 import { launch, startStack, WEB } from "./driver.mjs";
@@ -16,6 +17,9 @@ mkdirSync(out, { recursive: true });
 const only = arg("only", "").split(",").filter(Boolean);
 const long = process.argv.includes("--long");
 const t0 = Date.now();
+const git = (c) => { try { return execSync(c, { cwd: WEB, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
+// read before the run: the clients play the build made from this tree
+const commit = git("git rev-parse --short HEAD"), dirty = !!git("git status --porcelain -- src server scripts/mp");
 const T = () => ((Date.now() - t0) / 1000).toFixed(0).padStart(4) + "s";
 const stack = await startStack({ realmPort: Number(arg("realm-port", 8787)), webPort: Number(arg("web-port", 4174)) });
 const browser = await launch();
@@ -55,10 +59,9 @@ for (const [id, title, fn] of SCENARIOS) {
   if (r.error && SETUP.includes(id)) { console.log("setup failed: stopping"); break; }
 }
 results.sort((a, b) => a.id.localeCompare(b.id));
-const git = (c) => { try { return execSync(c, { cwd: WEB, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
 const report = {
-  when: new Date().toISOString(), commit: git("git rev-parse --short HEAD"), dirty: !!git("git status --porcelain -- src server"), long, seconds: Math.round((Date.now() - t0) / 1000), contexts: 4,
-  environment: "L3: local realm (PGlite + relay), one headless Chromium (SwiftShader), render-light mode 1 frame in " + session.renderEvery,
+  when: new Date().toISOString(), commit, dirty, long, seconds: Math.round((Date.now() - t0) / 1000), contexts: 4,
+  environment: "L3: local realm (PGlite + relay), one headless Chromium (SwiftShader), render-light mode 1 frame in " + session.renderEvery + `, on a machine with ${cpus().length} CPU cores`,
   passed: results.filter((r) => r.pass).map((r) => r.id), failed: results.filter((r) => !r.pass).map((r) => r.id),
   sec: S.sec ? Object.fromEntries(Object.entries(S.sec).map(([k, [ok, d]]) => [k, { rejected: ok, detail: d }])) : null,
   scenarios: results, clients: session.players.map((p) => p.summary()).concat(S.extra),

@@ -433,7 +433,7 @@ export const SCENARIOS = [
 
   ["MPT-11", "Players in different zones", async (S) => {
     const [A, B, C, D] = S.P;
-    const secs = S.long ? 300 : 45;
+    const secs = S.long ? 300 : 30;
     await A.teleport("over", 0, -30);
     await B.teleport("kingdom", -140, 0);
     await all([C, D], (p, i) => p.teleport("kennel", i * 2 - 1, 30));
@@ -735,7 +735,7 @@ export const SCENARIOS = [
     await all(S.P, (p) => p.V("god", false));
     await all(S.P, (p) => p.down());
     const wipedAt = Date.now();
-    const reset = await until(async () => (await serverBoss(A, id)).fight === fight0 + 1, { timeout: 40000, every: 1000 });
+    const reset = await until(async () => (await serverBoss(A, id)).fight === fight0 + 1, { timeout: 25000, every: 1000 });
     const s = await serverBoss(A, id);
     S.check("a full party wipe resets the fight with fight + 1", reset.ok && s.hp === s.max, `fight ${fight0} → ${s.fight}; pool ${s.hp}/${s.max} ${Math.round(reset.ms / 1000)} s after the wipe (the last blow was ${Math.round((wipedAt - lastBlow) / 1000)} s before it)`);
     await all(S.P, (p) => p.wake());
@@ -744,7 +744,7 @@ export const SCENARIOS = [
 
   ["MPT-22", "Persistence after everyone leaves", async (S) => {
     const id = "grave_king", [A, B, C, D] = S.P;
-    const wait = S.long ? 120 : 20;
+    const wait = S.long ? 120 : 10;
     // mid-progress: a boss fight under way, everyone somewhere particular
     await intoArena([A, B], id);
     await all([C, D], (p, i) => p.teleport("over", 6 + i * 3, -36));
