@@ -269,6 +269,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | CP-08 | done | PR #2 | Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
 | P0-03a | partial | PR #1 comment | Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
 | Q-01 | partial | PR #2 | Checklist and pull request template written. Missing: its first use, in the next release pull request |
+| U-01 | partial | feature/U-01-design-tokens | Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280×720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390×844, 844×390, 1280×720 and 1920×1080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD ≤ 1 ms measurement |
 
 # Part B — Task cards
 
@@ -1447,6 +1448,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | U-01 / UI / 1 |
+| Status | **partial** (feature/U-01-design-tokens): Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280×720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390×844, 844×390, 1280×720 and 1920×1080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD ≤ 1 ms measurement |
 | Priority | P1 |
 | Player-visible outcome | Every screen looks like the same game |
 | Existing problem | Screens use ad-hoc styles |

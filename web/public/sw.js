@@ -31,7 +31,8 @@ self.addEventListener("fetch", (e) => {
   if (own && req.mode === "navigate") {
     e.respondWith(
       fetch(req)
-        .then((res) => keep("/", res))
+        // the component sheet (`?ui=`) never loads the game's files, so it must not become the kept page
+        .then((res) => (url.searchParams.has("ui") ? res : keep("/", res)))
         .catch(async () => (await caches.match("/")) ?? Response.error()),
     );
     return;
