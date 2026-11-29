@@ -479,7 +479,7 @@ export class Finlay implements Boss {
     if (this.puppet) return this.puppetUpdate(dt);
     // not during his own rite: one set of circles at a time
     if (this.fighting && this.st !== "intro" && this.st !== "rite") {
-      for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => this.inRing(q)), this.x, this.z)) {
+      for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
         this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
       }
     }
