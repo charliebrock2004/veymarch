@@ -1302,17 +1302,23 @@ test("MP-03 a lapsed lease goes to the next claimant, and never to two", async (
   assert.equal(ra.lease.cid, rb.lease.cid);
 });
 
-test("MP-03 the heartbeat renews the holder's lease, reports it to everyone, and gives it up on leaving the zone", async () => {
+test("MP-03 the heartbeat reports the lease to everyone, does not renew it, and gives it up on leaving the zone", async () => {
   const [a, b] = await leaseParty(2);
   await claim(a, "over", "conn-a");
   await db.exec(`update vm_members set run_until = now() + interval '1 second' where character_id = '${a.c.id}'`);
   let r = await beatAt(a, "over", 2, -22);
   assert.equal(r.ok, true);
   assert.equal(r.lease.cid, "conn-a");
-  assert.ok(r.lease.ms > 5000, "renewed: " + r.lease.ms);
+  assert.ok(r.lease.ms <= 1000, "a heartbeat does not renew (it cannot tell a second tab from the holder): " + r.lease.ms);
+  assert.ok((await claim(a, "over", "conn-a")).lease.ms > 5000, "the holder's own claim does");
   r = await beatAt(b, "over", 3, -22);
   assert.equal(r.lease.cid, "conn-a", "a follower's heartbeat names the holder");
   assert.ok((await one(`select run_until from vm_members where character_id = $1`, [b.c.id])).run_until === null, "and gives the follower nothing");
+  // a closed tab's lease runs out even while another tab of the same character keeps sending heartbeats
+  await db.exec(`update vm_members set run_until = now() + interval '3 seconds' where character_id = '${a.c.id}'`);
+  await beatAt(a, "over", 2, -22);
+  r = await claim(a, "over", "conn-a2");
+  assert.deepEqual([r.granted, r.lease.cid], [true, "conn-a2"]);
   // a lapsed lease is not revived by a heartbeat: it has to be claimed again
   await lapse(a.c.id);
   r = await beatAt(a, "over", 2, -22);
@@ -1382,7 +1388,7 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   };
   for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
-  drop("  -- MP-03: a live lease on the zone", /^  end if;$/);
+  drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
     .replace("    'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),\n", "")
     .replace(", run_zone = null, run_cid = null, run_until = null\n    where world_id = p_world and character_id = p_char;", "\n    where world_id = p_world and character_id = p_char;")

@@ -726,7 +726,7 @@ end $$;
 -- that only know "castle or not" leave p_zone out and send p_dungeon.
 -- MP-03 runner lease. One client simulates a zone's foes; the others show what it sends. The server
 -- says which: a lease on (world, zone) held by one member's connection for vm_lease_ms(), renewed by
--- that member's heartbeat or by claiming again. When it lapses the next claimant gets it.
+-- that connection claiming again. When it lapses the next claimant gets it.
 create or replace function vm_lease_ms() returns int language sql immutable set search_path = pg_catalog as $$ select 6000 $$;
 
 -- Who holds the lease on a zone now (null when nobody does): the connection, its character, and the time left.
@@ -830,13 +830,10 @@ begin
   update vm_characters set hp = least(greatest(coalesce(p_hp, hp), 0), max_hp),
                            play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
     where id = p_char;
-  -- MP-03: a live lease on the zone this member is still in is renewed; one on a zone they left is given up
-  if v_m.run_zone is not null then
-    if v_m.run_zone is distinct from (case when v_ok then v_zone else v_m.zone end) then
-      update vm_members set run_zone = null, run_cid = null, run_until = null where world_id = p_world and character_id = p_char;
-    elsif v_m.run_until > now() then
-      update vm_members set run_until = now() + vm_lease_ms() * interval '1 millisecond' where world_id = p_world and character_id = p_char;
-    end if;
+  -- MP-03: a lease on a zone this member has left is given up. The heartbeat does not renew a lease: it does
+  -- not know which connection is calling, and a second tab would keep a closed tab's lease alive.
+  if v_m.run_zone is not null and v_m.run_zone is distinct from (case when v_ok then v_zone else v_m.zone end) then
+    update vm_members set run_zone = null, run_cid = null, run_until = null where world_id = p_world and character_id = p_char;
   end if;
   select * into v_w from vm_worlds where id = p_world;
   return jsonb_build_object('ok', v_ok, 'zone', case when v_ok then v_zone else v_m.zone end,
