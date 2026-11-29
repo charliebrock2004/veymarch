@@ -7291,9 +7291,9 @@
    "No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load"
   ],
   "P0-06": [
-   "partial",
+   "done",
    "PR #2",
-   "Runs in CI and passes locally. Missing: proof that a deliberately broken save field fails it"
+   "Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on \"position restored after reload\"; restored, it exits 0"
   ],
   "CP-06": [
    "done",
