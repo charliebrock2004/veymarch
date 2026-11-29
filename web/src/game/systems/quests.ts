@@ -33,7 +33,12 @@ export function stepOf(book: QuestBook, q: QuestDef): QuestStep | null {
 }
 
 export function canStart(book: QuestBook, q: QuestDef, level: number) {
-  return !book[q.id] && q.requires.every((r) => isDone(book, r)) && level >= q.level;
+  return !book[q.id] && q.requires.every((r) => isDone(book, r)) && (q.main || level >= q.level);
+}
+
+/** The main road never refuses for level (CP-08); below the advised level the offer carries this line. */
+export function levelWarning(q: QuestDef, level: number): string | null {
+  return q.main && level < q.level ? `The road ahead is dangerous. You are level ${level}; level ${q.level} is advised.` : null;
 }
 
 const anyCount = (ctx: QuestCtx, item: string) => item.split("|").reduce((n, id) => Math.max(n, ctx.count(id)), 0);
@@ -128,7 +133,8 @@ export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string
   if (!open.length) return null;
   const here = (q: QuestDef) => giverZone(q.giver) === ctx.zone;
   // work you can take now: the main road first, then whoever is nearby; otherwise the lowest level away
-  const rank = (q: QuestDef) => (ctx.level >= q.level ? [0, Number(!q.main), Number(!here(q)), q.level] : [1, q.level, Number(!q.main), Number(!here(q))]);
+  const rank = (q: QuestDef) =>
+    ctx.level >= q.level ? [0, Number(!q.main), Number(!here(q)), q.level] : q.main ? [1, 0, Number(!here(q)), q.level] : [2, q.level, 0, Number(!here(q))];
   const sorted = open
     .map((q, i) => ({ q, r: [...rank(q), i] }))
     .sort((a, b) => {
@@ -136,7 +142,7 @@ export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string
       return 0;
     });
   const q = sorted[0].q;
-  if (ctx.level < q.level) return { kind: "level", quest: q };
+  if (!q.main && ctx.level < q.level) return { kind: "level", quest: q };
   if (q.main && q.offer.length === 0) {
     const fresh: QuestState = { s: 0, b: 0, done: false };
     const step = q.steps.find((s) => !looksDone(s, fresh, ctx)) ?? q.steps[q.steps.length - 1];

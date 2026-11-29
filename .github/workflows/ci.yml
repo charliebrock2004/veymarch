@@ -37,6 +37,15 @@ jobs:
       - run: npm ci
       - run: npm run check:assets
       - run: npm run check:decisions
+      - name: campaign simulator (EC-00; on a pull request, the tables before and after)
+        run: |
+          set -o pipefail
+          if [ -n "$GITHUB_BASE_REF" ]; then
+            git fetch --depth=1 origin "$GITHUB_BASE_REF"
+            npm run --silent sim -- --before FETCH_HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            npm run --silent sim | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
@@ -46,6 +55,7 @@ jobs:
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
+          node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:

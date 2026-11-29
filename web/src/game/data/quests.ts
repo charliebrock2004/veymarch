@@ -125,7 +125,7 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 700, crowns: 200, items: [["cons_rot_tonic", 3]] },
   },
   {
-    id: "q_keep", name: "The Black Keep", main: true, giver: "phem", requires: ["q_causeway"], level: 11,
+    id: "q_keep", name: "The Black Keep", main: true, giver: "phem", requires: ["q_causeway"], level: 10,
     offer: [
       "Finlay. Stocky, blonde, angry. He walked into that keep in black armour and never came out.",
       "He says a thing to people before he kills them. Get out of the circle when he says it.",
@@ -229,7 +229,7 @@ export const QUESTS: QuestDef[] = [
   },
   // ---------------------------------------------------------------- Chapter II: the Undead Wasteland
   {
-    id: "q_wasteland", name: "The Grave King", main: true, giver: "caldus", requires: ["q_keep"], level: 15,
+    id: "q_wasteland", name: "The Grave King", main: true, giver: "caldus", requires: ["q_keep"], level: 14,
     offer: [
       "A living face. In the Wasteland. Sit, before you fall down. I am Brother Caldus. I bury what will stay buried.",
       "Past the dead river stands the Citadel, and in it a king who will not lie down. Every dead thing here kneels to him.",
