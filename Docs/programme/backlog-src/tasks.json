@@ -7323,7 +7323,7 @@
   "T-00": [
    "partial",
    "PR #2",
-   "`rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. Missing: two identical seeded `qa.mjs` logs (`qa.mjs` times out under SwiftShader, and frame time varies until `?freeze=1` from BENCH-01)"
+   "`rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. `qa.mjs --seed 1` now runs to the end (2 min) and writes its combat log. Missing: two identical logs. Two runs gave the same rolls in a different order (`4 4 6 4 4 6 4 4` against `4 4 4 4 6 5 4 4`), because which swing lands depends on real frame time; needs the fixed step from `?freeze=1` (BENCH-01)"
   ],
   "BENCH-01": [
    "partial",
