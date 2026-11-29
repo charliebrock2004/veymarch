@@ -25,6 +25,8 @@ mkdirSync(out, { recursive: true });
 const tag = `${quality}-${viewport}`;
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: W, height: H, quality, gpu: process.argv.includes("--gpu"), seed: Number(arg("seed", "1")) });
 const res = { commit, quality, viewport: [W, H], renderer: process.argv.includes("--gpu") ? "gpu" : "swiftshader", scenes: {}, errors: h.errors };
+// the tier the scene was really drawn at: a slow run can be stepped down by the game itself
+const sample = async () => ({ ...(await h.V("perf")), heavy: await h.V("heavy", 20), tier: (await h.V("perfSample")).tier });
 try {
   await h.enter("Bench");
   await h.V("god", true);
@@ -32,13 +34,13 @@ try {
   // the tenth scene: the cold-open Kingsroad view, exactly where a new character wakes
   if (!only || only.split(",").includes("cold_open")) {
     await h.settle(10);
-    res.scenes.cold_open = { ...(await h.V("perf")), heavy: await h.V("heavy", 20) };
+    res.scenes.cold_open = await sample();
     await h.page.screenshot({ path: join(out, `${tag}-cold_open.png`) });
   }
   for (const [name, zone, x, z, yaw, hour] of SCENES) {
     if (only && !only.split(",").includes(name)) continue;
     await h.view(zone, x, z, yaw, hour);
-    res.scenes[name] = { ...(await h.V("perf")), heavy: await h.V("heavy", 20) };
+    res.scenes[name] = await sample();
     await h.page.screenshot({ path: join(out, `${tag}-${name}.png`) });
     console.error(name, JSON.stringify(COUNTS.map((k) => res.scenes[name][k])));
   }
@@ -48,6 +50,7 @@ for (const s of Object.values(res.scenes)) delete s.fps; // software-renderer th
 writeFileSync(join(out, `${tag}.json`), JSON.stringify(res, null, 1));
 console.log(JSON.stringify(Object.fromEntries(Object.entries(res.scenes).map(([k, v]) => [k, COUNTS.map((c) => v[c])]))));
 let bad = res.errors.some((e) => e.startsWith("harness:")) ? 1 : 0;
+for (const [name, s] of Object.entries(res.scenes)) if (s.tier !== quality) { console.error(`WRONG TIER ${name}: asked ${quality}, drawn at ${s.tier}`); bad = 1; }
 if (other) {
   // particles, wandering mobs and late model loads run on wall-clock time, so counts repeat closely but not exactly
   const tol = Number(arg("tolerance", "0.02"));
