@@ -4,7 +4,7 @@ Build: `main` at `10afe53` plus the two read-only hooks added with the bot. Sing
 `--quality low --w 960 --h 540`. Each row is one run of `web/scripts/e2e/bot.mjs --act I --kill-share <k>` from the title screen,
 played through the real controls. The simulator figures are `web/scripts/sim/campaign.mjs` (the filed, corrected model) for the
 main-quests-only profile with the same kill share. Regenerate the table with
-`node --experimental-strip-types web/scripts/e2e/compare.mjs <report dir>…`.
+`node --experimental-strip-types web/scripts/e2e/compare.mjs <report dir or report.json>…`.
 
 | Kill share | Point | Bot XP | Simulator XP | Bot vs simulator | Bot level | Bot's kills | Simulator's kills (Act I zones) |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |

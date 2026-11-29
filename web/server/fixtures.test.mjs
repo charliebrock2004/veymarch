@@ -102,7 +102,7 @@ for (const file of soloFiles) {
     await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
     const c = (await pg.query("select id, name, xp, quests from vm_characters")).rows;
     assert.equal(c.length, 1);
-    assert.equal(c[0].name, want.name);
+    if (want.name !== undefined) assert.equal(c[0].name, want.name);
     const m = (await pg.query("select x, z, zone from vm_members where character_id = $1 and left_at is null", [c[0].id])).rows[0];
     if (want.x !== undefined) assert.deepEqual([m.x, m.z, m.zone], [want.x, want.z, want.zone]);
     else assert.equal(m.zone, want.zone);

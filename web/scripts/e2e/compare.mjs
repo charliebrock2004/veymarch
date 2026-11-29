@@ -1,5 +1,5 @@
 // E2E-03: the bot's XP at each point the simulator predicts, beside the simulator's figure for the same kill share.
-//   node --experimental-strip-types scripts/e2e/compare.mjs <report dir> [<report dir> …]
+//   node --experimental-strip-types scripts/e2e/compare.mjs <report dir or report.json> [<another> …]
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROFILES, loadData, model } from "../sim/campaign.mjs";
@@ -21,7 +21,7 @@ function simKills(p) {
 
 const rows = [];
 for (const dir of process.argv.slice(2)) {
-  const r = JSON.parse(readFileSync(join(dir, "report.json"), "utf8"));
+  const r = JSON.parse(readFileSync(dir.endsWith(".json") ? dir : join(dir, "report.json"), "utf8"));
   const p = main.find((x) => x.k === r.hunt);
   if (!p) throw new Error(`${dir}: no main-quest profile kills ${r.hunt} of the foes`);
   const at = (name) => r.checkpoints.find((c) => c.name.endsWith(name));
