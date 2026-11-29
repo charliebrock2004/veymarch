@@ -1260,3 +1260,101 @@ test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could 
   assert.equal(r.ok, false);
   assert.deepEqual(await where(), at);
 });
+
+// ---- MP-03: the runner lease
+const claim = (s, zone, cid, extra = {}) => call("vm_claim_runner", { ...s.args, p_zone: zone, p_cid: cid, ...extra });
+const lapse = (charId) => db.exec(`update vm_members set run_until = now() - interval '1 second' where character_id = '${charId}'`);
+const beatAt = (s, zone, x, z) => call("vm_heartbeat", { ...s.args, p_x: ZONES[zone].ox + x, p_z: z, p_yaw: 0, p_hp: 100, p_play: 0, p_zone: zone });
+
+async function leaseParty(n) {
+  const a = await setup("Lease" + n);
+  const all = [a];
+  for (let i = 1; i < n; i++) all.push(await joiner(a.w, "L" + n + i));
+  for (const [i, s] of all.entries()) await place(s.c.id, a.w.id, "over", 2 + i, -22);
+  return all;
+}
+
+for (const n of [1, 2, 3, 4])
+  test(`MP-03 runner lease, ${n} in the zone: one holder, the rest are told who`, async () => {
+    const all = await leaseParty(n);
+    const answers = await Promise.all(all.map((s, i) => claim(s, "over", "conn-" + i)));
+    assert.equal(answers.filter((r) => r.granted).length, 1, "exactly one claim is granted");
+    const holder = answers.find((r) => r.granted).lease;
+    assert.ok(holder.ms > 5000 && holder.ms <= 6000, "the lease lasts 6 s: " + holder.ms);
+    for (const r of answers) assert.deepEqual([r.lease.cid, r.lease.zone, r.lease.ch], [holder.cid, "over", holder.ch]);
+    // asking again changes nothing for the others, and renews for the holder
+    const again = await Promise.all(all.map((s, i) => claim(s, "over", "conn-" + i)));
+    assert.deepEqual(again.map((r) => r.granted), answers.map((r) => r.granted));
+    assert.equal((await one(`select count(*)::int n from vm_members where world_id = $1 and run_until > now()`, [all[0].w.id])).n, 1);
+  });
+
+test("MP-03 a lapsed lease goes to the next claimant, and never to two", async () => {
+  const [a, b, c] = await leaseParty(3);
+  assert.equal((await claim(a, "over", "conn-a")).granted, true);
+  assert.equal((await claim(b, "over", "conn-b")).granted, false);
+  await lapse(a.c.id);
+  const [rb, rc] = await Promise.all([claim(b, "over", "conn-b"), claim(c, "over", "conn-c")]);
+  assert.equal([rb, rc].filter((r) => r.granted).length, 1);
+  assert.equal(rb.lease.cid, rc.lease.cid);
+  // the old holder is now refused and told who runs the zone
+  const ra = await claim(a, "over", "conn-a");
+  assert.equal(ra.granted, false);
+  assert.equal(ra.lease.cid, rb.lease.cid);
+});
+
+test("MP-03 the heartbeat renews the holder's lease, reports it to everyone, and gives it up on leaving the zone", async () => {
+  const [a, b] = await leaseParty(2);
+  await claim(a, "over", "conn-a");
+  await db.exec(`update vm_members set run_until = now() + interval '1 second' where character_id = '${a.c.id}'`);
+  let r = await beatAt(a, "over", 2, -22);
+  assert.equal(r.ok, true);
+  assert.equal(r.lease.cid, "conn-a");
+  assert.ok(r.lease.ms > 5000, "renewed: " + r.lease.ms);
+  r = await beatAt(b, "over", 3, -22);
+  assert.equal(r.lease.cid, "conn-a", "a follower's heartbeat names the holder");
+  assert.ok((await one(`select run_until from vm_members where character_id = $1`, [b.c.id])).run_until === null, "and gives the follower nothing");
+  // a lapsed lease is not revived by a heartbeat: it has to be claimed again
+  await lapse(a.c.id);
+  r = await beatAt(a, "over", 2, -22);
+  assert.equal(r.lease, null);
+  assert.equal((await claim(b, "over", "conn-b")).granted, true);
+  // B walks through the forest door into the hunting wood: the lease on the zone left behind is given up
+  const door = (await db.pg.query(`select x, z, to_zone from vm_portals where from_zone = 'over' and flag is null limit 1`)).rows[0];
+  await db.exec(`update vm_members set x = ${door.x}, z = ${door.z}, zone = 'over', pos_at = now() - interval '1 second' where character_id = '${b.c.id}'`);
+  const tz = (await one(`select ox, min_x, max_x, min_z, max_z from vm_zones where id = $1`, [door.to_zone]));
+  r = await call("vm_heartbeat", { ...b.args, p_x: tz.ox + (tz.min_x + tz.max_x) / 2, p_z: (tz.min_z + tz.max_z) / 2, p_yaw: 0, p_hp: 100, p_play: 0, p_zone: door.to_zone });
+  assert.equal(r.ok, true, "through the door");
+  assert.equal((await one(`select run_zone from vm_members where character_id = $1`, [b.c.id])).run_zone, null);
+  assert.equal((await claim(a, "over", "conn-a")).granted, true);
+});
+
+test("MP-03 a lease is only for the zone the server has you in, only for members, and can be given up", async () => {
+  const [a, b] = await leaseParty(2);
+  let r = await claim(a, "kennel", "conn-a");
+  assert.deepEqual([r.granted, r.why, r.lease], [false, "zone", null]);
+  const stranger = await setup("Stranger");
+  await assert.rejects(call("vm_claim_runner", { ...stranger.p, p_world: a.w.id, p_char: stranger.c.id, p_zone: "over", p_cid: "conn-x" }), /Not in this world/);
+  await assert.rejects(call("vm_claim_runner", { ...a.args, p_secret: "wrong", p_zone: "over", p_cid: "conn-a" }));
+  await assert.rejects(claim(a, "over", "x"), /Bad connection id/);
+  assert.equal((await claim(a, "over", "conn-a")).granted, true);
+  // only the holding connection can release it
+  r = await claim(b, "over", "conn-a", { p_release: true });
+  assert.equal(r.lease.cid, "conn-a");
+  r = await claim(a, "over", "conn-a", { p_release: true });
+  assert.equal(r.lease, null);
+  assert.equal((await claim(b, "over", "conn-b")).granted, true);
+  // the same character in a reopened tab takes its own lease over under the new connection id
+  r = await claim(b, "over", "conn-b2");
+  assert.deepEqual([r.granted, r.lease.cid], [true, "conn-b2"]);
+  // leaving the world gives it up
+  await call("vm_leave", b.args);
+  assert.equal((await claim(a, "over", "conn-a")).granted, true);
+});
+
+test("MP-03 an old client's calls are unchanged: the heartbeat takes the same arguments and only gains a `lease` field", async () => {
+  const s = await setup("OldClient");
+  const r = await call("vm_heartbeat", { ...s.args, p_x: 1.5, p_z: -22, p_yaw: 0, p_dungeon: false, p_hp: 90, p_play: 1 });
+  assert.equal(r.ok, true);
+  assert.equal(r.lease, null);
+  for (const k of ["ok", "zone", "hour", "day", "flags", "boss", "now", "online"]) assert.ok(k in r, k);
+});
