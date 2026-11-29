@@ -266,7 +266,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | MP-T0 | done | PR #5 | CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in 13 min 22 s for the whole job (limit 15); `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification §2.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null |
 | MP-T1 | done | PR #5 | `Docs/perf/MP_BASELINE_2026-11-29.md` filed from a long run: 6 pass (MPT-01, 02, 03, 04, 06, 12), 16 fail, with every check and the SEC results. Failures are listed in the report; no GitHub issues were opened. On the slower CI runner MPT-04 and MPT-12 also fail on time limits |
 | MP-T3 | done | PR #5 | `rpc.test.mjs` adds 10 tests against today's SQL: `vm_boss_reset` scaling and `vm_boss_hit` pricing at n = 1, 2, 3, 4, the four-fighter cap, and a 9 m/s roll for 0.46 s accepted by `vm_heartbeat`; 36 of 36 pass |
-| EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
+| EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right |
 | CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 | CP-08 | done | PR #2 | Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
@@ -695,7 +695,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | EC-00 / QA / 0 |
-| Status | **done** (PR #2 (from PR #3)): `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
+| Status | **done** (PR #2 (from PR #3)): `npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right |
 | Priority | P0 |
 | Player-visible outcome | Balance changes are predictable |
 | Existing problem | The simulator exists only as reference Python in `Docs/design/sim/` |

@@ -1,9 +1,10 @@
 // EC-00: campaign XP / crown simulator. A port of the reference model in Docs/design/sim/ (campaign.py, parse.py,
 // report.py). Deterministic expected values, read from web/server/seed.sql and the TS data files; the game does not
 // import it. Run from anywhere:
-//   node web/scripts/sim/campaign.mjs                  the reference tables, then crowns with caches, walls and bounties
-//   node web/scripts/sim/campaign.mjs --reference      only the part that must equal Docs/design/sim/RESULTS_2026-11-29.md
-//   node web/scripts/sim/campaign.mjs --corrected      the same tables with two faults of the reference model put right
+//   node web/scripts/sim/campaign.mjs                  the filed tables, then crowns with caches, walls and bounties
+//   node web/scripts/sim/campaign.mjs --reference      only the part that must equal Docs/design/sim/RESULTS_2026-11-29_corrected.md
+//   node web/scripts/sim/campaign.mjs --python         the Python model as it is, faults included (with --reference:
+//                                                      Docs/design/sim/RESULTS_2026-11-29.md, the results first filed)
 //   node web/scripts/sim/campaign.mjs --before <ref>   also run the data at git <ref> and print what changed
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -83,14 +84,16 @@ const EC07_MOB = { skeleton: 58, zombie: 64, ghost: 77, necromancer: 120, undead
 const EC07_QUEST = { q_wasteland: 3200 };
 
 /**
- * `--corrected` puts right two faults of the reference model. The default output keeps both, because it must equal
- * the filed results.
+ * The filed results put right two faults of the Python model. `--python` keeps both, and then the output equals the
+ * results first filed.
  *  1. The act midpoint credits the act's first main quest. In Act IV that is `q_wasteland`, whose last step is the
  *     Grave King, so its reward is not paid by the midpoint. Corrected: a quest with a boss step is not credited there.
- *  2. The Kennelmaster and the Grave Confessor are counted at the profile's share k, but `vm_world_flag_rules` needs
- *     each dead to open the gate to its act's boss (`kennel_gate`, `citadel_gate`). Corrected: each is one kill.
+ *  2. Four foes are counted at the profile's share k, but `vm_world_flag_rules` needs each dead to open the way to its
+ *     act's boss: the rocking horse (`nursery`, a step of `q_cookie`), the Kennelmaster (`kennel_gate`), the keep
+ *     knight `kk1` (`armoury`, which the `crypt` grate before the throne needs) and the Grave Confessor
+ *     (`citadel_gate`). Corrected: each is at least one kill.
  */
-const BOSS_GATES = ["kennel_gate", "citadel_gate"];
+const MAIN_PATH_FLAGS = ["nursery", "kennel_gate", "armoury", "citadel_gate"];
 
 /** Python's round(): halves go to the even neighbour. */
 function round(x) {
@@ -102,16 +105,16 @@ const num = (n) => (Object.is(n, -0) ? 0 : n).toLocaleString("en-US");
 const signed = (n) => (n < 0 ? "-" : "+") + num(Math.abs(n));
 const short = (label) => label.split(":")[0].split(",")[0];
 
-// CP-08 made q_keep advise 10 and q_wasteland 14. The filed results measure against 11 and 15, and so does this
-// table until the experience curve is rebalanced (EC-07) and the results are filed again.
+// CP-08 made q_keep advise 10 and q_wasteland 14. The filed results measure against 11 and 15 (the gates CP-08
+// removed; quest map §5.1 argues from them), and so does this table until the experience curve is rebalanced (EC-07).
 const FILED_GATE_LEVEL = { q_keep: 11, q_wasteland: 15 };
 
-export function model(data, mobXp = data.mobXp, questXp = {}, corrected = false) {
+export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) {
   const { spawns, quests: Q, bosses: BOSS, LEVEL_XP } = data;
   const crownEv = {};
   for (const [kind, item, n, chance] of data.loot) if (item === "coin_crown") crownEv[kind] = n * chance;
   const xpOf = (kind) => mobXp[kind] ?? 0;
-  const required = new Set(corrected ? BOSS_GATES.map((f) => data.flagMobs[f]).filter(Boolean) : []);
+  const required = new Set(corrected ? MAIN_PATH_FLAGS.map((f) => data.flagMobs[f]).filter(Boolean) : []);
   /** expected kills of one spawn; a required foe is killed at least once */
   const kills = (s, p) => { const n = p.k + (s.respawns ? p.reclear : 0); return required.has(s.key) ? Math.max(1, n) : n; };
   /** first-pass kills of a kind, against which a quest's kill step is counted */
@@ -245,8 +248,8 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = false)
 
 // ---- report (report.py) ----------------------------------------------------------------------------------------
 
-/** The text of Docs/design/sim/RESULTS_2026-11-29.md, from the data. */
-export function referenceReport(data, corrected = false) {
+/** The text of the filed results (Docs/design/sim/RESULTS_2026-11-29_corrected.md), from the data. */
+export function referenceReport(data, corrected = true) {
   const m = model(data, data.mobXp, {}, corrected);
   const ec = model(data, { ...data.mobXp, ...EC07_MOB }, EC07_QUEST, corrected);
   const L = [];
@@ -274,7 +277,7 @@ export function referenceReport(data, corrected = false) {
 }
 
 /** EC-00 addition: crowns by act end with caches, walls and bounties added. */
-export function crownsReport(data, corrected = false) {
+export function crownsReport(data, corrected = true) {
   const m = model(data, data.mobXp, {}, corrected);
   const L = [];
   L.push("| Profile | Quests, bosses, foe loot | Caches | Walls | Bounties | All crowns by act end |");
@@ -289,7 +292,7 @@ export function crownsReport(data, corrected = false) {
   return L.join("\n") + "\n";
 }
 
-export const fullReport = (data, corrected = false) => referenceReport(data, corrected) + "\n" + crownsReport(data, corrected);
+export const fullReport = (data, corrected = true) => referenceReport(data, corrected) + "\n" + crownsReport(data, corrected);
 
 // ---- command line ----------------------------------------------------------------------------------------------
 
@@ -317,11 +320,11 @@ async function main(argv) {
     process.exit(r.status ?? 1);
   }
   const data = await loadData(arg("--root") ? resolve(arg("--root")) : WEB_ROOT);
-  const corrected = argv.includes("--corrected");
+  const corrected = !argv.includes("--python");
   const after = argv.includes("--reference") ? referenceReport(data, corrected) : fullReport(data, corrected);
   const ref = arg("--before");
   if (!ref) return void process.stdout.write(after);
-  const before = reportAt(ref, argv.filter((a) => a === "--corrected" || a === "--reference"));
+  const before = reportAt(ref, argv.filter((a) => a === "--python" || a === "--reference"));
   console.log(`## Campaign simulator: before (${ref})\n\n${before}`);
   console.log(`## Campaign simulator: after (working tree)\n\n${after}`);
   const a = before.split("\n"), b = after.split("\n");

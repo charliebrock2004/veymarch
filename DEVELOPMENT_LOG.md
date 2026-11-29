@@ -285,3 +285,11 @@
 - **Tested.** `tsc`, `npm test`, `npm run build`; `tour`, `boss`, `play`, `lock`, `smoke` under SwiftShader.
 - **Not tested / not passing.** `qa.mjs` and `bossfight.mjs` ran out of time under SwiftShader. No real device. No multiplayer session. Bench figures are HEADLESS counts only.
 - **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+
+### 2026-11-29, later: Stage 0 gaps closed
+
+- **Done on PR #2.** CP-02, CP-06, CP-08, EC-00, P0-04, P0-05, P0-06; one solo save written by the game's own "Save to file" (E2E-02, partial); release checklist and pull request template (Q-01, awaiting first use); P0-03a evidence posted on PR #1 (CI run, rollback `dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` @ `e8bc3ff`; no smoke output for that head).
+- **Harnesses.** `qa.mjs` (2 min) and `bossfight.mjs` (5 min, Bo'e killed through three phases) both finish with no errors at `--quality low --w 960 --h 540` under SwiftShader. The earlier time-outs were at the default High tier.
+- **T-00 still open.** Two `qa.mjs --seed 1` runs gave the same rolls in a different order; which swing lands depends on real frame time. Needs the fixed step from BENCH-01.
+- **Server change awaiting approval.** CP-08 edits `vm_quest` in `schema.sql`; the live realm is untouched.
+- **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
