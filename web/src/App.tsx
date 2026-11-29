@@ -247,6 +247,16 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
         <p>Keyboard: WASD move, Shift run, mouse drag look, J or click attack (hold for heavy), Space roll, F block, Q Ember, E interact, H bandage, T hold a foe in view, I bag, Esc pause.</p>
         <p>Gamepad{hud.pad ? " (connected)" : ""}: left stick move, right stick look, X or RB attack (hold for heavy), A roll, LB block, Y interact, LT Ember, D-pad up bandage, press the right stick to hold a foe in view, Back bag, Start pause.</p>
       </div>
+      <div className="vm-field">
+        <label>Developer</label>
+        <div className="vm-seg">
+          <button className={hud.perfHud ? "on" : ""} onClick={() => api.setPerfHud(!hud.perfHud)}>
+            Performance overlay
+          </button>
+          <button onClick={() => api.perfLog(60)}>Record 60 s</button>
+        </div>
+        <p>Shows frame times and renderer counts. Record saves a file of one sample a second.</p>
+      </div>
     </div>
   );
 }

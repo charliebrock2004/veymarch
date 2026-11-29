@@ -1,3 +1,4 @@
+import { createPerfHud } from "./engine/perfhud";
 import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
@@ -134,6 +135,7 @@ export type Hud = {
   hurtAt: number;
   quality: Quality;
   muted: boolean;
+  perfHud: boolean;
   vol: { music: number; sfx: number };
   combat: boolean;
   charge: number;
@@ -180,6 +182,9 @@ export type GameApi = {
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
   setQuality: (q: Quality) => void;
+  setPerfHud: (on: boolean) => void;
+  /** records one sample a second, then downloads the JSON */
+  perfLog: (seconds: number) => void;
   setMuted: (m: boolean) => void;
   setVolume: (kind: "music" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
@@ -294,6 +299,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(hemi, sun, sun.target);
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
+  const perfHud = createPerfHud(renderer, () => quality);
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -1203,7 +1209,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }),
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, perfHud: perfHud.on, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents),
       online: online ? onlineHud() : null,
@@ -3646,6 +3652,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     last = now;
     frames++;
     frameN++;
+    perfHud.frame(real);
     fpsT += real;
     if (fpsT > 1) {
       fps = frames / fpsT;
@@ -3665,6 +3672,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (f < 24 && quality !== "low" && autoDrops < 2) {
             autoDrops++;
             autoT = 0;
+            perfHud.downgrade(quality, quality === "high" ? "medium" : "low");
             api.setQuality(quality === "high" ? "medium" : "low");
             say("Graphics lowered to keep things smooth. Change it in the menu.");
           }
@@ -4914,6 +4922,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
+      perfHud.dispose();
       leaveOnline();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -5012,6 +5021,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         push();
       }
     },
+    setPerfHud(on) {
+      perfHud.set(on);
+      push();
+    },
+    perfLog: (seconds) => void perfHud.log(seconds),
     setQuality(q) {
       quality = q;
       localStorage.setItem("veyrmarch.quality", q);
@@ -5354,6 +5368,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     refresh: () => {
       if (online) void online.realm.character(online.charId).then((c) => setItems(c.items));
     },
+    perfLog: (seconds = 60, download = true) => perfHud.log(seconds, download),
+    perfSample: () => ({ ...perfHud.sample(), downgrades: perfHud.downgrades() }),
     beat: () => heartbeat(),
     /** test hook: the local player takes a blow, stamped as coming from `src` */
     takeBlow: (dmg: number, src?: string) => {

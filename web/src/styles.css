@@ -2297,3 +2297,17 @@ input {
   }
 }
 .vm-savefile { margin-top: 10px; opacity: 0.9; }
+
+.vm-perfhud {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  left: calc(env(safe-area-inset-left, 0px) + 4px);
+  z-index: 50;
+  margin: 0;
+  padding: 4px 6px;
+  font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace;
+  color: #d8f0c8;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 4px;
+  pointer-events: none;
+}
