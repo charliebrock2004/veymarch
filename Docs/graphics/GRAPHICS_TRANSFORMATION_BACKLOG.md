@@ -95,7 +95,7 @@ Rendered from `backlog-src/status.py`. **open** = no verified work. **partial** 
 | GX-A02 | Per-pass counters merged (finish BENCH-01) | **open** | — | — | — | — | All of the card |
 | GX-A03 | Zone disposal: stop program and texture growth | **open** | GX-A02 | — | — | — | All of the card |
 | GX-A04 | Real-device baseline at every tier | **open** | GX-A01, GX-A02 | D6 | — | — | All of the card |
-| GX-A05 | Asset gate in CI (licence, budget, format) | **open** | — | D26 | — | — | All of the card |
+| GX-A05 | Asset gate in CI (licence, budget, format) | **done** | — | D26 | web/scripts/check-assets.mjs, web/scripts/check-assets.test.mjs, web/scripts/fixtures/asset-gate/, Docs/art/ASSET_REGISTER.csv (class, web_delivery_ok, rights_evidence, placement), Docs/art/ASSET_GATE_EXCEPTIONS.json, Docs/art/ASSET_GATE.md; CI steps `npm run check:assets` and `npm test` | `npm test` (scripts/check-assets.test.mjs): the gate exits 1 on fixtures/asset-gate/bad with one failure per broken rule (no register row, no licence, web_delivery_ok missing/unknown/unsupported, over triangle and texture limits, no LODs, non-KTX2 texture, name, pivot) and exits 0 on fixtures/asset-gate/good. `npm run check:assets` exits 0 on the repository: 31 files, of which 29 pass only by a listed exception (15 with unknown rights waiting on D26; 14 greybox models without LODs, V6 names or KTX2). Limits of the check are listed in Docs/art/ASSET_GATE.md | — |
 | GX-A06 | Bring today's Low tier inside budget | **open** | GX-A03 | — | — | — | All of the card |
 | GX-B01 | PBR material factory (Standard everywhere) | **open** | GX-A03 | D22 | — | — | All of the card |
 | GX-B02 | KTX2 texture pipeline and streaming | **open** | GX-A05 | — | — | — | All of the card |

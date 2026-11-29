@@ -294,6 +294,17 @@
 - **Server change awaiting approval.** CP-08 edits `vm_quest` in `schema.sql`; the live realm is untouched.
 - **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
 
+### 2026-11-29, 16:09 GMT: Stage 0 released to production
+
+- **Merged.** PR #2 and PR #7 into `devin/veyrmarch-overhaul`, then PR #1 into `main` at `10afe53`. Owner instruction: "yes take everything to main and once everything is ready get live on vercel".
+- **Production.** `dpl_GcH9p1gpivcae7WgoSdxxBrLroyz` on project `veyrmarch`, built from `main` @ `10afe53`, READY, aliased to `veyrmarch.vercel.app`. Bundle `assets/index-BbI4VSBP.js` (was `assets/index-Cfzyp6nz.js`). Created with `create_deployment`; merging to `main` does not deploy this project by itself.
+- **Rollback target.** `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+- **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12, run twice (release session and lead session). A solo save made on a local build of `eb6ca56` loaded in the new build with position, bag and opened cache intact.
+- **Not tested.** No realm character on production. No real device. "Public matchmaking is off" rests on the client having no matchmaking code, not on a live test.
+- **Database not applied.** The live realm still has the old `vm_quest` and quest levels, so online players below level 10 / 14 are still refused The Black Keep / The Grave King. The owner must run `web/server/schema.sql` then `web/server/seed.sql` in the live project.
+- **Not in the release.** PR #5 (multiplayer driver) and PR #6 (per-pass benchmark), both drafts.
+- **Release checklist.** Filled in as a comment on PR #1.
+
 ### 2026-11-29, evening: V6 graphics audit and overhaul plan (Claude; documentation only)
 
 - **Why.** The owner judges the game's look as Roblox-like and asked for an AAA graphics audit and plan (references RDR2 / GTA VI, adapted to dark medieval fantasy).
@@ -302,3 +313,12 @@
 - **Recommendation.** Stay on three.js; spike WebGPU before deciding; start engine-portable asset production now; first spend only after the free Hearthfen vertical slice passes VQ #1.
 - **Not done.** No code change, deploy, purchase or production change. No real-device measurement; High not captured (SwiftShader). Commission prices are estimates.
 - **Production.** Unchanged: `dpl_GcH9p1gpivcae7WgoSdxxBrLroyz` @ `10afe53`.
+
+## 2026-11-29 — AUD Recorded music (mandate Part 3)
+
+- Task: AUD, the two owner-supplied ElevenLabs pieces.
+- What changed: a manifest-driven recorded soundtrack beside the synthesised one. Veyrmarch Chronicle on the title and in the world rotation; The Forgotten Kingdom as exploration music. Gesture-gated, streamed, one piece at a time, 2 s crossfades, no restart on zone change, menus, death or return to title; dungeons, bosses and the ending keep their synthesised themes. Music has its own on/off switch. Neither piece is hard-looped (see `Docs/audio/AUDIO_MANIFEST.md`).
+- Files: `web/src/audio/**`, `web/public/audio/music/**`, `Docs/audio/**`, `web/scripts/music.mjs`, `web/src/game/engine/audio.ts`, marked `AUD` blocks in `web/src/game/Game.ts` and `web/src/App.tsx`, `web/package.json`, `.github/workflows/ci.yml`, `Docs/art/ASSET_REGISTER.csv`.
+- Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/music.mjs` (HEADLESS Chromium, software-rendered).
+- Rights: `main` gained the asset gate while this was in progress. The four delivery files are registered `confirmed` on `Docs/audio/RIGHTS_ELEVENLABS.md` (owner's ElevenLabs Starter receipt, the owner's statement of when the tracks were generated, and the clauses of ElevenLabs' Music Terms). The Opus files are in Ogg (`.opus`) because the gate's `audio` class does not list `.webm`.
+- Not done: nobody has listened to it. Levels, crossfade feel, the choice of piece per scene, iOS Safari and every real device are unverified. The pieces were measured (loudness, silence, envelope, spectrum), not heard.
