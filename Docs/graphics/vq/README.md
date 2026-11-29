@@ -82,3 +82,9 @@ Two full Low captures of the same commit were compared with `vq.mjs compare` (me
 
 - **Night does not read as night.** `VQ-x-night` (22:30) measures 52% of the brightness of the same camera at noon, and dusk 50%; the script's rule is under 35%. The hour is held and the lighting had settled, so this is the game's lighting at Low, not a capture error. `manifest.json` records it as `nightCheck.nightReadsAsNight: false`. The card says "visibly night after settle or a bug is filed": this is that bug, for the lighting tasks.
 - **Cookie's intro camera clips into the boss** (above).
+
+## Safeguards in the script
+
+- **`--baseline` is all or nothing.** It refuses `--scenes`, captures into `<baseline>.incoming`, and replaces the stored baseline only when every image succeeded. A failed run stays in `.incoming` and the old baseline is untouched.
+- **A lowered tier fails the image.** The game drops Medium/High by itself when the frame rate stays under 24. The script checks the tier before every image and fails the image if it changed, so a Low image is never filed as Medium or High.
+- **`--cdp` uses a separate browser context**, so the capture does not play on a character saved in the attached browser. A browser that cannot make one (Chrome on Android may not) is refused unless `--profile-ok` is passed, which means "this profile holds no save worth keeping": the run teleports the character and records discoveries. Not run on a device.

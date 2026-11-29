@@ -4,6 +4,7 @@
 //                                  [--scenes VQ-over-1,boss,extra] [--format jpg|png] [--hud] [--settle-max 240]
 //                                  [--gpu --device "name of the machine"] [--cdp http://127.0.0.1:9222 --device "name of the phone"]
 //                                  [--baseline]      store the run as the baseline for this tier/viewport/device
+//                                  [--profile-ok]    with --cdp: allow the attached browser's own profile (its save is played on)
 //   node scripts/vq/vq.mjs compare --after DIR [--before DIR] [--out DIR]     (before defaults to the stored baseline that matches)
 //   node scripts/vq/vq.mjs sheet --dir DIR                                    (rebuild a run's contact sheet)
 //   node scripts/vq/vq.mjs check                                              (validate vq-scenes.json)
@@ -13,7 +14,7 @@
 // See Docs/graphics/vq/README.md.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contactSheet, difference, imagePage, luminance, pair, pairSheet, shotsOf, validate } from "./lib.mjs";
@@ -50,8 +51,11 @@ async function capture() {
   const want = arg("scenes", "regional,character,extra,boss").split(",");
   const scenes = doc.scenes.filter((s) => want.includes(s.id) || want.includes(s.set));
   if (!scenes.length) throw new Error("no scene matches --scenes " + want.join(","));
+  // a stored baseline is always the whole set: a part run would drop the other images' references
+  if (flag("baseline") && scenes.length !== doc.scenes.length) throw new Error("--baseline captures every scene: drop --scenes, or use --out DIR for a part run");
   const settleMax = +arg("settle-max", 240) * 1000;
   if (arg("cdp")) process.env.VQ_CDP = arg("cdp");
+  if (flag("profile-ok")) process.env.VQ_PROFILE_OK = "1";
   process.env.PLAYWRIGHT ||= join(HERE, "pw-shim.mjs");
   const { open, OX } = await import("../lib/harness.mjs");
 
@@ -71,7 +75,7 @@ async function capture() {
   const manifest = { label: "", headless: true, device: "", renderer: "", userAgent: "", tier, viewport: {}, url, commit: "", gameCommit: "", dirty: false, capturedAt: new Date().toISOString(),
     scenesSha256: createHash("sha256").update(readFileSync(SCENES_FILE)).digest("hex"), settle: "lighting, fog, exposure and loaded geometry/texture counts unchanged over 3 readings 6 frames apart, with the hour re-applied before every frame", shots: {}, errors: [] };
   try { manifest.commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT }).toString().trim(); manifest.gameCommit = execFileSync("git", ["log", "-1", "--format=%h", "--", "web/src", "web/public", "web/index.html"], { cwd: ROOT }).toString().trim(); manifest.dirty = !!execFileSync("git", ["status", "--porcelain", "--", "web/src", "web/public", "web/index.html"], { cwd: ROOT }).toString().trim(); } catch { manifest.commit = "unknown"; }
-  let out = "";
+  let out = "", final = "";
   const t0 = Date.now();
   const log = (...a) => console.log(String(((Date.now() - t0) / 1000) | 0).padStart(5) + "s", ...a);
   try {
@@ -87,7 +91,9 @@ async function capture() {
     if (!manifest.headless && !arg("device")) throw new Error(`real GPU found (${info.renderer}): name the machine or phone with --device "..."`);
     manifest.device = manifest.headless ? "software renderer, no GPU" : arg("device");
     manifest.label = manifest.headless ? "HEADLESS (software renderer: layout and shading only, never performance, never the approval image)" : "REAL DEVICE";
-    out = resolve(arg("out", flag("baseline") ? baselineDir(manifest) : join(process.cwd(), "vq-out", `${tier}-${info.w}x${info.h}`)));
+    // a baseline is captured beside the stored one and only replaces it when every image succeeded
+    if (flag("baseline")) { final = resolve(arg("out", baselineDir(manifest))); rmSync(final + ".incoming", { recursive: true, force: true }); }
+    out = final ? final + ".incoming" : resolve(arg("out", join(process.cwd(), "vq-out", `${tier}-${info.w}x${info.h}`)));
     mkdirSync(out, { recursive: true });
     log(manifest.label, "|", info.renderer, "|", out);
 
@@ -126,6 +132,9 @@ async function capture() {
       return { settled: same >= 3, ...(same >= 3 ? {} : { unsettled: why }), settleFrames: (await V("state")).frameN - f0, lights: cur?.l, perf: cur?.p };
     };
     const shoot = async (name, s, extra) => {
+      // the game lowers Medium/High by itself when the frame rate stays under 24: such an image is not the tier it claims
+      const now = await page.evaluate(() => localStorage.getItem("veyrmarch.quality"));
+      if (now !== tier) throw new Error(`the game lowered the tier from ${tier} to ${now} during the run: this machine cannot hold ${tier}`);
       const file = `${name}.${format}`;
       const vp = manifest.viewport;
       const clip = s.clip ? { x: Math.round(s.clip[0] * vp.w), y: Math.round(s.clip[1] * vp.h), width: Math.round(s.clip[2] * vp.w), height: Math.round(s.clip[3] * vp.h) } : undefined;
@@ -233,7 +242,10 @@ async function capture() {
   const shots = Object.values(manifest.shots);
   const failed = shots.filter((s) => s.error).length;
   console.log(`${manifest.label}\n${shots.length - failed}/${shots.length} images, ${failed} failed, ${shots.filter((s) => s.settled === false).length} not settled; night check: ${JSON.stringify(manifest.nightCheck ?? null)}`);
-  process.exit(failed || manifest.errors.some((e) => e.startsWith("vq:")) ? 1 : 0);
+  const bad = failed || manifest.errors.some((e) => e.startsWith("vq:"));
+  if (final && bad) console.log(`baseline NOT replaced: the failed run is in ${out}`);
+  else if (final) { rmSync(final, { recursive: true, force: true }); renameSync(out, final); console.log(`baseline stored: ${final}`); }
+  process.exit(bad ? 1 : 0);
 }
 
 // ------------------------------------------------------------------ compare
