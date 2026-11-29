@@ -313,3 +313,12 @@
 - **Recommendation.** Stay on three.js; spike WebGPU before deciding; start engine-portable asset production now; first spend only after the free Hearthfen vertical slice passes VQ #1.
 - **Not done.** No code change, deploy, purchase or production change. No real-device measurement; High not captured (SwiftShader). Commission prices are estimates.
 - **Production.** Unchanged: `dpl_GcH9p1gpivcae7WgoSdxxBrLroyz` @ `10afe53`.
+
+## 2026-11-29 — AUD Recorded music (mandate Part 3)
+
+- Task: AUD, the two owner-supplied ElevenLabs pieces.
+- What changed: a manifest-driven recorded soundtrack beside the synthesised one. Veyrmarch Chronicle on the title and in the world rotation; The Forgotten Kingdom as exploration music. Gesture-gated, streamed, one piece at a time, 2 s crossfades, no restart on zone change, menus, death or return to title; dungeons, bosses and the ending keep their synthesised themes. Music has its own on/off switch. Neither piece is hard-looped (see `Docs/audio/AUDIO_MANIFEST.md`).
+- Files: `web/src/audio/**`, `web/public/audio/music/**`, `Docs/audio/**`, `web/scripts/music.mjs`, `web/src/game/engine/audio.ts`, marked `AUD` blocks in `web/src/game/Game.ts` and `web/src/App.tsx`, `web/package.json`, `.github/workflows/ci.yml`, `Docs/art/ASSET_REGISTER.csv`.
+- Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/music.mjs` (HEADLESS Chromium, software-rendered).
+- Rights: `main` gained the asset gate while this was in progress. The four delivery files are registered `confirmed` on `Docs/audio/RIGHTS_ELEVENLABS.md` (owner's ElevenLabs Starter receipt, the owner's statement of when the tracks were generated, and the clauses of ElevenLabs' Music Terms). The Opus files are in Ogg (`.opus`) because the gate's `audio` class does not list `.webm`.
+- Not done: nobody has listened to it. Levels, crossfade feel, the choice of piece per scene, iOS Safari and every real device are unverified. The pieces were measured (loudness, silence, envelope, spectrum), not heard.
