@@ -102,6 +102,10 @@ const num = (n) => (Object.is(n, -0) ? 0 : n).toLocaleString("en-US");
 const signed = (n) => (n < 0 ? "-" : "+") + num(Math.abs(n));
 const short = (label) => label.split(":")[0].split(",")[0];
 
+// CP-08 made q_keep advise 10 and q_wasteland 14. The filed results measure against 11 and 15, and so does this
+// table until the experience curve is rebalanced (EC-07) and the results are filed again.
+const FILED_GATE_LEVEL = { q_keep: 11, q_wasteland: 15 };
+
 export function model(data, mobXp = data.mobXp, questXp = {}, corrected = false) {
   const { spawns, quests: Q, bosses: BOSS, LEVEL_XP } = data;
   const crownEv = {};
@@ -170,8 +174,9 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = false)
         if (prior.includes(a) || !a.mains.includes(gq)) continue;
         for (const qid of a.mains) { if (qid === gq) break; xp += questGain(qid, p); }
       }
-      const need = LEVEL_XP[Q[gq].level - 1];
-      return { quest: gq, level: Q[gq].level, need, have: round(xp), margin: round(xp - need) };
+      const lvl = FILED_GATE_LEVEL[gq] ?? Q[gq].level;
+      const need = LEVEL_XP[lvl - 1];
+      return { quest: gq, level: lvl, need, have: round(xp), margin: round(xp - need) };
     });
   }
   /** level after each act's first zone and first main quest */

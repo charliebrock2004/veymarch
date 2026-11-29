@@ -7295,6 +7295,16 @@
    "PR #2",
    "Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on \"position restored after reload\"; restored, it exits 0"
   ],
+  "CP-08": [
+   "done",
+   "PR #2",
+   "Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results"
+  ],
+  "EC-00": [
+   "done",
+   "PR #2 (from PR #3)",
+   "`npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right"
+  ],
   "CP-06": [
    "done",
    "PR #2",
@@ -7329,11 +7339,6 @@
    "done",
    "PR #2",
    "`fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14"
-  ],
-  "EC-00": [
-   "done",
-   "PR #3",
-   "`campaign.mjs --reference` equals `RESULTS_2026-11-29.md` byte for byte (test in `npm test`; `--before eb6ca56` shows no change); CI printed the before/after tables on PR #3. Adds caches, walls and bounties to crowns; `--corrected` applies two confirmed faults of the reference model, default output unchanged"
   ]
  }
 }

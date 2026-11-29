@@ -263,9 +263,10 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
 | E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
-| EC-00 | done | PR #3 | `campaign.mjs --reference` equals `RESULTS_2026-11-29.md` byte for byte (test in `npm test`; `--before eb6ca56` shows no change); CI printed the before/after tables on PR #3. Adds caches, walls and bounties to crowns; `--corrected` applies two confirmed faults of the reference model, default output unchanged |
+| EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
 | CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
+| CP-08 | done | PR #2 | Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
 
 # Part B — Task cards
 
@@ -686,7 +687,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | EC-00 / QA / 0 |
-| Status | **done** (PR #3): `campaign.mjs --reference` equals `RESULTS_2026-11-29.md` byte for byte (test in `npm test`; `--before eb6ca56` shows no change); CI printed the before/after tables on PR #3. Adds caches, walls and bounties to crowns; `--corrected` applies two confirmed faults of the reference model, default output unchanged |
+| Status | **done** (PR #2 (from PR #3)): `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
 | Priority | P0 |
 | Player-visible outcome | Balance changes are predictable |
 | Existing problem | The simulator exists only as reference Python in `Docs/design/sim/` |
@@ -764,6 +765,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-08 / SV / 0 |
+| Status | **done** (PR #2): Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
 | Priority | P0 |
 | Player-visible outcome | No forced grinding on the main path |
 | Existing problem | `vm_quest` refuses main quests below their level; simulation: a main-path player killing 50% of foes is 88 XP short of `q_keep` and 1,438 short of `q_wasteland`; 75% is 760 short |

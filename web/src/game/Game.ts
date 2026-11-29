@@ -8,7 +8,7 @@ import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, journal, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, item, recipeHint, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -1161,7 +1161,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const who = g?.name ?? "the quest giver";
     const where = g ? ZONES[g.zone].name : "";
     if (w.kind === "talk") return { text: `Speak to ${who}`, sub: `${where ? where + " · " : ""}they have work for you`, at: g?.at ?? null };
-    return { text: `Reach level ${w.quest.level}`, sub: `Then ${who} has work for you · foes on the roads give experience`, at: null };
+    return { text: `${who} has side work at level ${w.quest.level}`, sub: `${where ? where + " · " : ""}not needed for the main road`, at: null };
   }
 
   // ------------------------------------------------------------ hud
@@ -1960,7 +1960,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const biz = online ? npcBusiness(quests, id, level, questCtx()) : null;
     if (biz?.kind === "offer") {
       const q = biz.quest;
-      openTalkLines(npc.def.name, npc.def.role, q.offer, () => questCall(q.id, "start"));
+      const warn = levelWarning(q, level);
+      openTalkLines(npc.def.name, npc.def.role, warn ? [...q.offer, warn] : q.offer, () => questCall(q.id, "start"));
       return;
     }
     if (biz?.kind === "step") {
