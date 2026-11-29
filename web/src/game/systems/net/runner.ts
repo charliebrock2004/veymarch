@@ -29,7 +29,13 @@ export class Lease {
   private busy = false;
   private gen = 0;
 
-  constructor(private host: LeaseHost, public zone: string) {}
+  private host: LeaseHost;
+  zone: string;
+
+  constructor(host: LeaseHost, zone: string) {
+    this.host = host;
+    this.zone = zone;
+  }
 
   get mine() {
     return this.holder === this.host.cid;

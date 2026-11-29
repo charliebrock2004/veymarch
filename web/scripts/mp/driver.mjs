@@ -109,7 +109,7 @@ export class Player {
     this.ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 });
     await this.ctx.route((u) => !LOCAL.test(u.href), (r) => { this.blocked.push(r.request().url()); return r.abort(); });
     await this.ctx.route(/\/rpc\//, (r) => (this.offline ? r.abort() : r.fallback()));
-    await this.ctx.addInitScript((every) => {
+    await this.ctx.addInitScript(([every, stageA]) => {
       // render-light mode from the first frame the hooks exist (four software-rendered contexts starve a runner otherwise)
       const arm = () => { const h = window.__veyr; if (h?.renderMin) h.renderMin(every); else setTimeout(arm, 50); };
       if (every > 1) arm();
@@ -117,9 +117,10 @@ export class Player {
         const set = (k, v) => localStorage.getItem(k) === null && localStorage.setItem(k, v);
         set("veyrmarch.hint", "1"); set("veyrmarch.quality", "low"); set("veyrmarch.muted", "1");
         // Stage A (MP-01..03) is behind this flag until accepted; the scenarios test it switched on
-        set("veyrmarch.ff.mpA", "1");
+        // (MP_STAGE_A=0 runs today's players' client, for the old-client-on-new-SQL check)
+        if (stageA) set("veyrmarch.ff.mpA", "1");
       } catch {}
-    }, Math.min(12, this.session.renderEvery ?? 12));
+    }, [Math.min(12, this.session.renderEvery ?? 12), process.env.MP_STAGE_A !== "0"]);
     // every socket goes through the driver: frames are counted, snapshots are noted, and the line can be cut
     await this.ctx.routeWebSocket(/.*/, (ws) => {
       if (!LOCAL.test(ws.url())) return void ws.close();

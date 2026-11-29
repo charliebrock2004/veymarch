@@ -18,7 +18,10 @@ export class StageA {
   private held: Held[] = [];
   private flagAt = 0;
 
-  constructor(private room: Room, rpc: <T>(fn: string, args: Record<string, unknown>) => Promise<T>, zone: string) {
+  private room: Room;
+
+  constructor(room: Room, rpc: <T>(fn: string, args: Record<string, unknown>) => Promise<T>, zone: string) {
+    this.room = room;
     room.leaseMode = true;
     this.lease = new Lease(
       {
