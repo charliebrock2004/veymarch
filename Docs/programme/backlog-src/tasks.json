@@ -7281,9 +7281,9 @@
    "CI ran on the `feature/` push"
   ],
   "P0-04": [
-   "partial",
+   "done",
    "PR #2",
-   "Register, notices and the CI check exist (31 of 31 files). Missing: the dependency licence check"
+   "Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still \"provenance: ask owner\" (gate item 12)"
   ],
   "P0-05": [
    "partial",
@@ -7294,6 +7294,11 @@
    "partial",
    "PR #2",
    "Runs in CI and passes locally. Missing: proof that a deliberately broken save field fails it"
+  ],
+  "CP-06": [
+   "done",
+   "PR #2",
+   "Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names"
   ],
   "T-00": [
    "partial",
