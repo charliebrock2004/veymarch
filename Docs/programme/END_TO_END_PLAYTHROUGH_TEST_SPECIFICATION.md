@@ -1,6 +1,6 @@
 # End-to-end playthrough test specification
 
-Written 29 November 2026; **V4 (same day)** adds §6–§12 (systems, combat, bosses, regions, controls, visual, performance, accessibility) with IDs referenced by the backlog. Tests the whole game as a player experiences it, from the title screen to the epilogue and the endgame, solo and in co-op. System-level multiplayer tests stay in `MULTIPLAYER_TEST_SPECIFICATION.md`; this document reuses its harness (MP-T0) and environments (L3 local realm, L4 Supabase test project).
+Written 29 November 2026; **V5 (same day):** controls tests follow the V5 input map, boss tests use fight-start levels, performance tests use the benchmark package (`Docs/perf/README.md`), and §13–§14 add audio tests and the evidence rules. **V4** added §6–§12 (systems, combat, bosses, regions, controls, visual, performance, accessibility) with IDs referenced by the backlog. Tests the whole game as a player experiences it, from the title screen to the epilogue and the endgame, solo and in co-op. System-level multiplayer tests stay in `MULTIPLAYER_TEST_SPECIFICATION.md`; this document reuses its harness (MP-T0) and environments (L3 local realm, L4 Supabase test project).
 
 **Two kinds of evidence, never mixed.**
 
@@ -134,7 +134,7 @@ Each human playthrough uses this form. Each bot run fills the measurable fields.
 | Milestone | Who | Sessions |
 | --- | --- | --- |
 | After the new opening (A1–A4) | 3 new players + Charlie | 1 each |
-| After the combat rebuild (CB-01..CB-08, formerly K-01..K-05) | 3 players | Act I + Cookie twice |
+| After the combat rebuild (CB-01..CB-08) | 3 players | Act I + Cookie twice |
 | After each boss rebuild or co-op mechanic | 2 solo + 1 party of 3–4 | 1 each |
 | After the ending and epilogue | 2 players who finished the campaign | 1 |
 | Before calling the game complete | 2 solo full runs + 1 two-player + 1 four-player full run | Full |
@@ -159,11 +159,12 @@ For each boss: **BT-<boss>-01..06**, where `<boss>` is one of `COOKIE`, `BOE`, `
 
 | Step | Pass criteria |
 | --- | --- |
-| 01 Tells | Every attack in the boss table (gameplay design §13.4) shows its pose and plays its sound; tell duration ≥ table minimum (frame log) |
+| 01 Tells | Every attack in the boss table (gameplay design §13.6; numbers from `data/bossTables.ts`) shows its pose and plays its sound; tell duration ≥ table minimum (frame log) |
 | 02 Phases | Phase changes at the specified health; arena changes happen (Finlay floor, Cookie perch, Grave King ward) |
 | 03 Counters | The scripted counter for each attack works (dodge, parry, mechanic); weak points apply their multiplier |
-| 04 Solo kill | Bot kills the boss solo at the expected level in ≤ 3 attempts with the scripted routine |
+| 04 Solo kill | The bot kills the boss solo at the **fight-start level of the typical profile** (quest map §5.1: Cookie L3, Boe L8, Finlay L11, Grave King L16) in ≤ 3 attempts with the scripted routine. A second run at the main-path 50% level (L2 / L7 / L11 / L15) must win within 6 attempts |
 | 05 Co-op | n = 2 and n = 4 bots: mechanics appear, scaling applied, rewards once each |
+| 06a Per-phase checks | Phase health thresholds, attack mix, tell durations, damage ± 8%, exploit watchdogs and (Grave King) the roll-call cap table — all as listed in gameplay design §13.6 |
 | 06 Defeat and world change | Defeat sequence plays; reward card; world changes visible on return to the hub (screenshots) |
 
 **Human checks per boss:** distinct from the others (≥ 4/5 for the Grave King vs Finlay, asked directly); attempts within the E2E bands; "I understood why I died" ≥ 4/5.
@@ -177,6 +178,9 @@ For each boss: **BT-<boss>-01..06**, where `<boss>` is one of `COOKIE`, `BOE`, `
 | PM-02 | No main-quest lock | A main-path-only bot never sees "Reach level N" and is never refused a main quest |
 | PM-03 | Uniques stay relevant | Reforging each unique through each tier works; reforged damage equals the tier's best |
 | PM-04 | Crafting and equipment | Every recipe craftable with materials obtainable in or before its act; every material has a consumer (static check over data) |
+| PM-06 | Existing saves | Every E2E-02 fixture loads after each progression change. XP, level, crowns and quest state are unchanged on load. No change ever lowers stored XP (a fixture diff over `vm_characters.xp`) |
+| PM-07 | Co-op progression | In 2- and 4-player bot runs, every member is within one level of the solo profile with the same kill share at each act end (after MP-12) |
+| RT-10 | Story content without proposals | Campaign bot with every `veyrmarch.ff.lore_*` and `gk_lore` flag off: no string from the gameplay design §9A proposal list appears (UI text capture); every quest and boss completes |
 | PM-05 | Economy | Unspent crowns ≤ 3,000 at the epilogue in the all-content bot run; no act ends with < 30% of the act's shop wish-list affordable |
 
 ## 9. Controls tests (V4)
@@ -188,26 +192,33 @@ For each boss: **BT-<boss>-01..06**, where `<boss>` is one of `COOKIE`, `BOE`, `
 | CL-03 | Touch layout | Every control reachable and ≥ 44 px at 390×844 and 844×390; no overlap with HUD (bounding-box check) |
 | CL-04 | Gamepad | Standard mapping: every action and every menu reachable; focus visible; tested with a real pad on desktop and on Android Chrome |
 | CL-05 | Keyboard/mouse | Every action; rebinding persists |
-| CL-06 | Lock switching | Flick/swipe/Q-E selects the nearest foe in that direction |
+| CL-06 | Lock switching | Mouse wheel and Z/X (keyboard), a right-stick flick (pad) and a swipe on the lock button (touch) select the nearest foe in that direction, within 16 m |
+| CL-07 | Binding conflicts | A static test over the action map (IN-01): no two actions share a primary binding in the same context; no browser-reserved key is bound; every action has a binding on all three devices |
+| CL-08 | Combat-safe interact | With `combatT > 0`, a tap on interact next to an NPC does not open a dialogue; a 0.35 s hold does; revive and loot still work on a tap |
+| CL-09 | Pointer lock | On desktop, a click captures the pointer, the mouse turns the camera, LMB attacks; Esc releases. Without pointer lock, MMB-drag looks and LMB never turns the camera |
+| CL-10 | Classic controls | "Classic controls" restores the pre-V5 pad layout (A dodge, X attack); a one-time card explains the change |
+| CL-11 | Simultaneous inputs | Block + attack, roll during a charge, sprint + light, and pad + keyboard together behave as specified in gameplay design §13.2 |
 
 ## 10. Visual regression and screenshots (V4)
 
 | ID | Test | Pass criteria |
 | --- | --- | --- |
-| VR-01 | Benchmark scenes (graphics spec §8) | For every graphics PR: before/after screenshots at Low and High, 844×390 and 1280×720, attached; owner or reviewer approves |
+| VR-01 | Benchmark views (`Docs/perf/README.md` §4, §7) | For every graphics PR: before/after screenshots at Low and High, 844×390 and 1280×720, attached; owner or reviewer approves |
 | VR-02 | UI screens | Every screen at 390×844, 844×390, 1280×720, 1920×1080; pixel diff against the approved set with 2% tolerance; intentional changes re-approved |
+| VR-04 | Low tier looks intentional | Owner + two testers rate the Low screenshots of views 1–6 ≥ 3/5 against today's Low (graphics spec §4.5) |
 | VR-03 | Readability | Player silhouette check at 844×390 Low (owner review); boss tells visible at Low (frame captures) |
 
 ## 11. Performance tests (V4)
 
 | ID | Test | Pass criteria |
 | --- | --- | --- |
-| PF-01 | Headless counts | Benchmark scenes within the tier budgets (graphics spec §4.3) — counts only |
+| PF-01 | Counts (HEADLESS or DESKTOP) | Cold runs of all twelve views within the per-pass tier budgets (graphics spec §4.3), with the per-pass method of `Docs/perf/README.md` §3. Counts only |
 | PF-02 | Device frame times | Reference phones, each scene, 60 s: p95 ≤ 33.3 ms at the phone tiers; desktop p95 ≤ 16.7 ms at High |
-| PF-03 | Memory and zone lifecycle | Visit all zones twice; texture and geometry counts return to within 10% of the first visit (zone unloading, PERF-03); JS heap growth < 10% over 30 min |
-| PF-04 | Thermal | 20 min unplugged on each phone without the auto-downgrade dropping a tier |
+| PF-03 | Memory and zone lifecycle | The disposal run (`Docs/perf/README.md` §5): textures and geometries ≤ cold × 1.2; zero leaked non-adjacent-zone resources; shared resources intact; JS heap growth < 10% over 30 min |
+| PF-04 | Thermal | 30 min traversal unplugged on each phone at Low and Medium (README §6): no crash; p95 over the last 5 min within 20% of the first 5; record whether the auto step-down fired |
 | PF-05 | Load | Download before title ≤ 600 kB gzip; first playable ≤ 20 s on 4G (device) |
-| PF-06 | Shader compile | Programs per zone ≤ 12 world + effects; no frame > 100 ms on first entry to a zone (device) |
+| PF-06 | Shader compile | Programs after a cold start in Hearthfen ≤ 28 / 44 / 52 (Low / Medium / High, graphics spec §4.3); no `customProgramCacheKey` contains a number (PERF-04 unit test); no frame > 100 ms on first entry to a zone (DEVICE) |
+| PF-07 | Long session | 2 hours of mixed play (bot traversal plus combat) at Low: heap growth < 15%, no crash, no texture growth beyond PF-03's bound (HEADLESS for counts; DEVICE for stability) |
 
 ## 12. Accessibility tests (V4)
 
@@ -218,3 +229,22 @@ For each boss: **BT-<boss>-01..06**, where `<boss>` is one of `COOKIE`, `BOE`, `
 | AX-03 | Motion | Reduced-motion and camera-shake 0% honoured everywhere |
 | AX-04 | Subtitles | Every boss and story line subtitled |
 | AX-05 | Story difficulty | Story setting reduces damage taken by 35% and lengthens tells by 20% (unit + bot) |
+
+## 13. Audio and haptics tests (V5)
+
+| ID | Test | Pass criteria |
+| --- | --- | --- |
+| AU-T1 | Tell sounds | Every foe and boss attack in the tables has a distinct cue that starts within 50 ms of the tell (event log) |
+| AU-T2 | Footsteps by surface | Every surface returned by `surfaceAt` in every zone plays its footstep set; steps line up with `clips.json` `step` markers ± 1 frame |
+| AU-T3 | Impacts by material | Flesh, bone, wood, metal, shield and toy each have a set; the right set plays for each foe family |
+| AU-T4 | Mix | Dialogue is never masked: music and effects duck by ≥ 6 dB during lines; no clipping (peak meter) in a 10-minute combat capture |
+| AU-T5 | Haptics | Pad rumble and phone vibration fire on parry, heavy hit and being hit; the setting turns them off |
+| AU-H | Human | "I could tell what attacked me from sound alone" ≥ 4/5 in the boss sessions |
+
+## 14. Evidence rules (V5)
+
+1. **Automated evidence** proves correctness and repeatability: unit, harness, bot and count results. **Human evidence** proves enjoyment, clarity and feel: ratings, attempts and comments. A report **never** merges the two in one score. Each gate lists both separately.
+2. **Labels.** Every performance figure is labelled SIM, HEADLESS, DESKTOP or DEVICE (`Docs/perf/README.md` §1).
+3. **Screenshots** use the fixed views, tiers, viewports and determinism rules in `Docs/perf/README.md` §4 and §7. Any other screenshot is illustrative only.
+4. **Party sizes.** Every multiplayer-affecting test runs at n = 1, 2, 3 and 4, with solo as the control (MP design §13.3).
+5. **Missing evidence** is written `not run`. It is never left blank, and never estimated.

@@ -1,6 +1,6 @@
 # Veyrmarch multiplayer and co-op difficulty design
 
-Written 29 November 2026 from a reading of production commit `eb6ca56` (`devin/veyrmarch-overhaul`). **V4 (same day):** §4.3 damage authority corrected, §12 authority matrix added. **Revised after the owner's third review:**
+Written 29 November 2026 from a reading of production commit `eb6ca56` (`devin/veyrmarch-overhaul`). **V5 (same day): §13** re-verifies every RPC and event against the code, makes protected and client-trusted outcomes explicit (§13.2, which wins over §12), adds the 1–4 party-size rule, the honest release plan and the Chapter II inventory checklist. **V4:** §4.3 damage authority corrected, §12 authority matrix added. **Revised after the owner's third review:**
 
 - the trust model is now explicit (§2.0);
 - sender authority uses a server-written topic (§2.3 A6);
@@ -285,7 +285,7 @@ Each mechanic has a solo-safe fallback: at n = 1 it simply does not appear. Ever
 ### 4.6 Adds and composition
 
 - `adds[n-1]` extra minions join at each phase change. The types are chosen per boss (the court, the hounds, the toy soldiers).
-- **Normal packs.** When a pack aggroes, the runner counts the players within 30 m and asks the server for `vm_encounter_join` on the pack's encounter id. The response sets the pack's `n_locked`. Each extra player adds one foe from the zone's "support" list (a shield, a thrower or a shaman, the I-04 roles). Each foe's health is multiplied by `1 + 0.35 × (n − 1)` (provisional), and its damage by `dmg[n-1]`.
+- **Normal packs.** When a pack aggroes, the runner counts the players within 30 m and asks the server for `vm_encounter_join` on the pack's encounter id. The response sets the pack's `n_locked`. Each extra player adds one foe from the zone's "support" list (a shield, a thrower or a shaman, the EN-01 roles). Each foe's health is multiplied by `1 + 0.35 × (n − 1)` (provisional), and its damage by `dmg[n-1]`.
 - **Roaming elites.** Health × `hp[n-1]`, as for bosses, with their own threat table.
 
 ### 4.7 Death, downs and wipes in encounters
@@ -445,7 +445,7 @@ Only features that change how people play together:
 | Roles from weapons and Marks: shield users hold attention (threat ×3 on block), Still Hand parries, Ghoststep rescues (−20% revive time), Maker's Hands heals more | Each friend brings something different, without classes | Disciplines (D1), threat | MP-35 |
 | Two-key doors in each dungeon (two levers 20 m apart within 3 s) | Need to split up and talk | World flag rules with a co-op rule type | MP-36 |
 | The Long Night (wave defence of Hearthfen) scaled by party | Protect villagers, cover each other | E-06 world events | MP-37 |
-| One co-op-only optional boss: *the Twin Wardens* in the Kennels' sealed yard; two bosses linked by a chain that must die within 10 s of each other | Coordination, split pairs | Encounter system | MP-38 |
+| One co-op-only optional boss: *the Twin Wardens* in the Kennels' sealed yard; two bosses linked by a chain that must die within 10 s of each other | Coordination, split pairs | Encounter system | MP-38 (deferred) |
 | Shared mining walls and boss rematches | Progress together | §8 | MP-42, MP-44 |
 | Party frame with Marks and the revive pool | See what friends bring | U-06 | MP-39 |
 
@@ -467,7 +467,7 @@ The full campaign must be completable together. Requirements beyond the systems 
 | Communication without voice | Pings (look + tap: "here", "danger", "help"), the party frame, the boss bar's mechanic text, and distinct audio cues for co-op mechanics | CO-07 |
 | Late joiners in a finished world | See E2E Test E3 | CO-03 |
 
-## 12. Authority matrix (V4): what can be built where
+## 12. Authority matrix (V4): what can be built where (refined by §13.2 in V5, which wins where they differ)
 
 | Capability | Existing private-world architecture (now) | Needs stronger server authority (Stage A + B tasks) | Needs Stage C (host) | Testable without production? |
 | --- | --- | --- | --- | --- |
@@ -486,3 +486,158 @@ The full campaign must be completable together. Requirements beyond the systems 
 | Public matchmaking | Not allowed | Not allowed | Allowed only after Stage C passes SEC-01..18 against the host | — |
 
 **Production access.** None of the above needs the production database for development or tests. Production is touched only by the owner-approved rollouts: MP-10f (Chapter II content) and the migrations that ship each MP stage, each rehearsed on the test project first.
+
+## 13. V5 re-verification, honest limits and release plan
+
+Re-verified on 29 November 2026 against `eb6ca56` (production `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN`, unchanged since V4).
+
+### 13.1 What the client actually calls (code evidence)
+
+**RPCs called from the client** (`grep rpc("vm_…")` in `web/src`):
+
+| Area | RPCs |
+| --- | --- |
+| Session and travel | `vm_register`, `vm_profile`, `vm_heartbeat` (×2), `vm_travel`, `vm_rest` |
+| Combat and rewards | `vm_boss_hit`, `vm_boss_reset`, `vm_died`, `vm_loot`, `vm_use` |
+| Items and crafting | `vm_buy`, `vm_sell`, `vm_craft`, `vm_enchant`, `vm_equip` (×3), `vm_gather`, `vm_trade` |
+| Quests and flags | `vm_quest`, `vm_char_flag`, `vm_member_flag` |
+
+**Broadcast events on `vm-<worldId>`:**
+
+| Group | Events |
+| --- | --- |
+| Combat | `hit`, `hurt`, `kill`, `parry` |
+| Boss state | `bhp`, `bmax`, `breset` |
+| World | `bell`, `flag`, `node`, `wx` |
+| Players | `revive`, `say`, `hx`, `hz` |
+
+**Server checks confirmed in code:**
+
+- **`vm_heartbeat`.**
+  - Rejects movement faster than 9.5 m/s × Δt + 8 m.
+  - **Accepts the client's HP**, clamped to `max_hp`. This is the gap MP-06 closes with bounded persistence.
+- **`vm_loot`** (the normal-foe kill claim).
+  - Checks that the spawn exists in the caller's zone.
+  - Checks that the caller is within 70 m (+ speed slack).
+  - Checks the respawn: a spawn can be claimed once per 150 s **per world**.
+  - **It does not check that the caller damaged the foe.**
+- **`vm_boss_hit`.**
+  - Checks the caller is within the boss's reach.
+  - Checks the caller's member row is fresh (< 20 s).
+  - Throttles Ember to the cast rate.
+  - **Prices the damage itself** from the equipped weapon and level.
+- **`vm_boss_reset`** scales boss HP by the number of members within reach and fresh at the time of the reset.
+- **`vm_quest`.**
+  - Validates prerequisites, the hard level gate (CP-08 changes it for main quests) and each step.
+- **`vm_died`.**
+  - Records the death and restores HP server-side.
+- **Revive** is a broadcast `revive` event only; **no RPC validates it**.
+
+**Co-op progression finding (new in V5).**
+
+- **Only the player who claims the kill gets XP for a normal foe.** The runner sends `kill` to the last hitter, who calls `vm_loot`. A teammate's claim of the same spawn returns `dup` with 0 XP.
+- In a four-player party, each player therefore gets about a quarter of the solo foe XP.
+- Main-quest XP and boss XP still go to each member, through `vm_quest` and the boss kill path.
+- Against the quest map §5.1, a four-player party that kills half the foes falls about one level behind profile A by Act III. With CP-08 that no longer locks anything, but it shows in the level gap. **MP-12 must split normal-foe XP across eligible members** under the contribution rules in §5.2 and §2.3 B.
+
+### 13.2 Protected server outcomes versus client-trusted behaviour (explicit)
+
+**Rule for every document, test and release note.**
+
+- An outcome is **protected** only if a server function validates it with data the client cannot choose.
+- Everything else is **client-trusted**.
+- Neither Stage A nor Stage B is cheat-proof. Only Stage C (an authoritative host) moves combat simulation off the clients.
+
+| Outcome | Today | After Stage A | After Stage B | After Stage C |
+| --- | --- | --- | --- | --- |
+| Crowns and item ownership, buying, selling, crafting | **Protected** (server inventory) | Protected | Protected | Protected |
+| Quest step completion | **Partly protected.** Prerequisites and step order are checked; *whether the step really happened* is client-asserted | Same | Kill steps bound to validated kills (MP-11) | Protected |
+| Boss HP and boss damage *taken by the boss* | **Protected pricing.** The server sets the damage, but *whether the swing connected* is client-asserted | + rate limit per character | + swing-rate and reach-history checks | Protected |
+| Boss damage *received by players* | **Client-trusted** (the player's device applies it) | Same | Bounded HP persistence (MP-06): heals capped; damage still self-applied | Protected |
+| Normal-foe HP and death | **Client-trusted** (the zone runner simulates) | Runner lease and sequence numbers stop replay and spoofed runners; a dishonest *runner* can still decide | + plausibility (minimum time-to-kill per kind, MP-07) | Protected |
+| Normal-foe XP and loot | **Partly protected.** Position and respawn checked; **damage not checked**; last-hitter only | Same | Contribution-based eligibility (MP-11, MP-12); minimal-contribution leeching limited, **not eliminated** | Protected |
+| Player health | **Client-trusted**, clamped to max | Same | Bounded persistence: no free heals across saves; in-fight HP still client-simulated | Protected |
+| Movement | **Bounded** (9.5 m/s + 8 m) | Same | Same | Protected |
+| Revive | **Client-trusted** broadcast | Same | `vm_revive_*` validates distance, downed state and the revive pool (MP-12) | Protected |
+| Parry and stagger effects | **Client-trusted** broadcast | Sequence-numbered | `vm_parry` window check for boss parries (MP-32) | Protected |
+
+**Known dishonest-client capabilities that remain after Stage B, stated plainly:**
+
+1. A client that holds the zone-runner role can decide normal-foe deaths and timings within the plausibility bounds.
+2. A client can ignore damage applied to itself.
+3. A client can assert boss hits it did not visually land, at a plausible rate and within reach.
+4. A player can stand near a fight and contribute minimally while still meeting a low contribution threshold.
+
+**Therefore: private worlds with friends only until Stage C passes SEC-01..18.**
+
+### 13.3 Testing rule: party sizes 1, 2, 3 and 4
+
+Every multiplayer-affecting task runs its scenario at **n = 1 (solo, PGlite), 2, 3 and 4** on the local realm (MP-T0 harness). **Solo is the control.**
+
+| Comparison | Pass condition |
+| --- | --- |
+| Solo before vs after | Matching numbers within the CT-09 tolerance (±10% kill times; identical XP) |
+| n = 2, 3, 4 | Measured against MP-51's bands (§9) |
+
+A task that only tests n = 2 is not done. Matrix tests: `MULTIPLAYER_TEST_SPECIFICATION.md` §2 and E2E spec §4.
+
+### 13.4 Co-op encounters that reward cooperation (V5 additions, mapped to tasks)
+
+| Boss / content | Cooperation mechanic (works solo as well) | Task |
+| --- | --- | --- |
+| Cookie | Toy soldiers target the player furthest from Cookie, so one player can peel while another fights | MP-30, BS-02 |
+| Boe | The collar weak point (×1.5) is exposed on the side away from his facing. A flanking partner gets it; solo players get it after a pulse | BS-03, MP-31 |
+| Finlay | His guard faces one target, so a partner behind him gets an opening (×1.25, existing rule). He switches guard every 6 s at n ≥ 2 | BS-04, MP-31 |
+| Grave King | Two braziers can be broken in parallel. Courtiers prefer the player who stood on a niche. Mass-call courtiers split between players | BS-01, MP-33 |
+| Revive | A revive is a 3.0 s channel (4.0 s in boss fights, §6.1), and any hit on the rescuer cancels it. A third player covering the rescuer makes a revive possible under pressure | MP-12, CO-03 |
+| Normal groups | Attack tokens (I-02): at most 2 foes attack one player, so groups spread across the party | I-02 |
+
+### 13.5 Release plan (honest)
+
+| Release | Architecture | Who can play | Gate |
+| --- | --- | --- | --- |
+| **R0 (today)** | Client zone runner, public channel, server-priced boss damage, client-trusted HP and foes | Private worlds, invited friends | Already live; known limits listed in §13.2 |
+| **R1** | + Stage A (MP-01..05): private channels, receiver rules, sequence numbers, runner lease, server topic | Private worlds | SEC-01..08 pass on the local realm and on a **test** Supabase project (D9); MP-T4 soak |
+| **R2** | + Stage B (MP-06..15): validated RPCs, bounded HP, contribution rewards, validated revive | Private worlds; Chapter II online if D14 and MP-10f are approved | SEC-09..18 pass; MP-T5 soak (≥ 60 min, four players; test spec §5); MP release gate (backlog) |
+| **R3** | Stage C: an authoritative host (D10) | **Public matchmaking possible only now** | Host cost study (MP-30S), SEC-01..18 re-run against the host, a load test on a test project, owner approval of D10 |
+
+Public matchmaking is **never** enabled by private-world test results.
+
+### 13.6 Chapter II online: an unverified hypothesis
+
+**The claim.** "Chapter II is off online because the live realm may lack the Chapter II schema and seed rows."
+
+- **Source:** the comment beside `CHAPTER2_ONLINE = false` in `web/src/game/data/zones.ts`.
+- **Status:** **unverified.** Nobody has inventoried the live database, and V5 did not either: the production database stays read-only and untouched.
+
+**What must be checked** (MP-10a), on the production project, **read-only**: `select` statements only, run by the owner or with the owner's explicit approval, with the output saved to `Docs/programme/REALM_INVENTORY_<date>.md`.
+
+1. The `vm_*` tables and their columns, compared with `web/server/schema.sql`:
+
+   ```sql
+   select table_name, column_name, data_type
+   from information_schema.columns
+   where table_name like 'vm_%';
+   ```
+
+2. The `vm_*` functions and their argument lists:
+
+   ```sql
+   select p.proname, pg_get_function_arguments(p.oid)
+   from pg_proc p
+   where p.proname like 'vm_%';
+   ```
+
+   Diff the result against the list in §13.1 and the Chapter II functions.
+3. Row counts and ids for the Chapter II zones in `vm_mob_spawns`, `vm_nodes`, `vm_stations`, `vm_quests`, `vm_bosses` and `vm_flag_rules`, against `seed.sql`. The Chapter II zones are `mire`, `keep`, `waste` and `citadel`.
+4. The applied migration list, if one exists (`supabase_migrations.schema_migrations`).
+5. **The RLS state.** It must be checked that RLS is *on* (`select relname, relrowsecurity from pg_class where relname like 'vm_%'`). Policies are listed, not changed.
+
+**Record for each item:**
+
+- the query;
+- the row count;
+- the differences from the repository;
+- who ran it, and when.
+
+**Never on production:** writes, migrations, rehearsals or load tests. The rehearsal (MP-10b) runs on a **copy**: a test project restored from a backup, approved under D9.

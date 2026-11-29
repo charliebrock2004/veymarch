@@ -20,7 +20,7 @@ The game was opened in headless Chrome on the first day (see the AAA plan §2.5)
 | System | Class | Evidence | What it does to the player |
 | --- | --- | --- | --- |
 | Player movement | 2/6 | `Game.ts` `playerUpdate`: exponential acceleration (k = 1 − e^(−10dt) speeding up, −14 slowing), sprint drains stamina only in combat, water slows to 70%, circle collision (`env.col.resolve`, radius 0.42), height from `groundAt` | Responsive and simple. No jump, no slope response, no stairs or steps (height snaps to ground). The camera does step in on collision (`updateCamera` samples `env.col.hit` every 0.3 m) and respects interior ceilings. The bible lists jump |
-| Dodge / roll | 2 | 0.46 s action, 0.32 s invulnerability, 9 stamina, direction from stick or back-step; "Ghoststep" Mark lowers the cost; slow motion on a clean roll | Fair and readable. Same roll for every weapon and every armour weight |
+| Dodge / roll | 2 | 0.46 s action, 0.32 s invulnerability, 20 stamina (V5 correction; V3/V4 said 9), direction from stick or back-step; "Ghoststep" Mark lowers the cost; slow motion on a clean roll | Fair and readable. Same roll for every weapon and every armour weight |
 | Block / parry | 2 | Parry window 0.22 s (+ Still Hand Mark), staggers the attacker 1.3 s, hit-stop 120 ms; block cuts 70% with a shield, 40% without | Good foundation. No guard meter; no guard break on the player; parry works the same against everything except bosses' unparryable attacks |
 | Light/heavy/combo | 2/6 | `attack()`: 3-hit light chain, one heavy, one charge, stamina cost from the weapon. `resolveSwing()` hits every foe inside a radius-and-arc at **one instant** (`P.hitAt`) | Hits can land where the blade visibly is not. Every weapon family uses the same moveset; the family only changes arc and reach |
 | Weapon identity | 6 | 24 weapons, 8 families. Families differ by damage, range and stamina numbers only. Spear and mace exist only at iron tier, the axe at iron and grave-iron | A mace plays like a sword with different numbers. Players have no reason to switch families after the first good sword |
@@ -211,10 +211,10 @@ Every V3 finding was re-checked against the code, or by running it. Where V3 was
 
 | Topic | V3 said | V4 verified | Evidence |
 | --- | --- | --- | --- |
-| Movement speeds | Campaign §6.1 targets 2.2 / 5.2 / 7.0 m/s | Code: walk 4.2, sprint 6.4, cap 7 (`content.ts` `SPEEDS`); turn 12 rad/s; dodge 0.46 s with 0.32 s i-frames, 9 stamina; parry 0.22 s; stamina regen 32/s (10 while blocking). The V3 targets are withdrawn; tuning starts from the code (gameplay design §13.1) | `content.ts`, `Game.ts` `playerUpdate` |
+| Movement speeds | Campaign §6.1 targets 2.2 / 5.2 / 7.0 m/s | Code: run 4.2 (named `walk`), sprint 6.4 (`content.ts` `SPEEDS`; `cap 7` is unused — V5); turn 12 rad/s; dodge 0.46 s with 0.32 s i-frames, 20 stamina (V5 correction); parry 0.22 s; stamina regen 32/s (10 while blocking). The V3 targets are withdrawn; tuning starts from the code (gameplay design §13.1) | `content.ts`, `Game.ts` `playerUpdate` |
 | Camera collision | "None" (first audit) | Exists: boom 5.8 m outdoors (5.4 indoors, 7.2 portrait, 7.4 in boss fights) with 0.3 m collision stepping | `Game.ts` ≈ lines 2955–2996 |
 | Soulbreaker | "Opens nothing" | Opens `v_waste_ossuary` (solo only) | `data/mining.ts` |
-| XP route (§4) | ~11,900 XP after Finlay, gate "met with no slack" | Holds only with all side content. **Main quests with one clear of each zone (k = 1) give 10,237 XP after Finlay: 263 short of `q_wasteland`'s 10,500.** With half the foes, about 2,000 short. Act-end levels on the main path: 5 / 10 / 14 / 20; with all content: 6 / 11 / 16 / 21 | Simulation from data (quest map §5.1); CP-08, EC-07 |
+| XP route (§4) | ~11,900 XP after Finlay, gate "met with no slack" | Holds only with all side content. **Main quests with one clear of each zone (k = 1) give 10,237 XP after Finlay: 263 short of [**V5 correction:** this omitted the required `q_oath`; the real margin is +37 at k = 1, −760 at 75% and −1,438 at 50% (§11)] `q_wasteland`'s 10,500.** With half the foes, about 2,000 short. Act-end levels on the main path: 5 / 10 / 14 / 20; with all content: 6 / 11 / 16 / 21 | Simulation from data (quest map §5.1); CP-08, EC-07 |
 | Main path final level | "17–19" | 18–20 (k = 0.5–1) | Same |
 | Crowns | ~4,550 from quests and bosses | All content, cumulative by act: 340 / 1,804 / 3,902 / 7,706 | Same |
 | Renderer cost | "~250 calls, ~740k triangles" | Hearthfen square at Low, 1280×720: 254 / 779,425 / 36 programs. Medium: same geometry, 108 programs | `Docs/perf/BENCH_BASELINE_2026-11-29.md` |
@@ -232,3 +232,53 @@ Every V3 finding was re-checked against the code, or by running it. Where V3 was
 - Any human feel judgement.
 
 The V4 scores in §1 are unchanged, because no score depended on a corrected fact except movement. Movement stays at 2/6: its weakness is the lack of committed attack turning and walk control, not the speeds themselves.
+
+## 11. V5 re-verification and corrections (29 November 2026)
+
+**Repository state, re-checked.**
+
+| Item | State |
+| --- | --- |
+| Production | `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56` (Vercel) |
+| `devin/veyrmarch-overhaul` | `eb6ca56` |
+| `main` | `fac5197`, which fast-forwards into the overhaul branch |
+| Other branches | `claude/lucid-rubin-95ao1j` is an old ancestor and already contained in the overhaul branch |
+| PR #1 | Open, unchanged, head `eb6ca56` (GitHub API) |
+| Checks run here | `tsc --noEmit` clean; `npm test` 80 of 80 pass; `npm run build` succeeds (run in this session) |
+| CI | One workflow (`.github/workflows/ci.yml`) on `main` pushes and PRs only |
+
+**Corrections to V4 (each verified in code or by running it).**
+
+| V4 statement | Correct | Evidence |
+| --- | --- | --- |
+| Dodge costs 9 stamina | **20 stamina** (× talent and Mark modifiers), needs ≥ 12. The 9 is an unused `hitAt` argument | `Game.ts` ≈ line 3940 |
+| Run 4.2 is "walk"; cap 7 | 4.2 is the run speed under a misleading constant name. `SPEEDS.cap` is never read | `content.ts`; `grep` |
+| Touch dead zone 0.08 | 0.12 (touch), 0.18 (pad) | `ui/Controls.tsx`, `Game.ts` `PAD_DOWN` |
+| Keyboard: LMB/RMB attack, J journal | No RMB binding; LMB click = light only; J is attack | `Game.ts` `onKeyDown`, `Controls.tsx` |
+| `q_wasteland` 263 XP short on the main path | +37 with every foe killed once. V4 omitted the required `q_oath`. −760 at 75% and −1,438 at 50% of foes | `Docs/design/sim/` |
+| Boss expected levels L5/L10/L14/L20 | Fight-start levels L3/L8/L11/L16 (typical profile). V4 used act-end levels | Same |
+| EC-07 smooths Act IV | Changes no gate; withdrawn | Same |
+| Medium = Low counts | The Medium count method is unreliable for multi-pass frames | `Docs/perf/README.md` §3 |
+| G-13 "instance and merge foliage" | Foliage is already chunk-merged (`ChunkBatch`). The excess triangles are dense merged forest without LOD; the remaining calls are buildings, props and actors | `engine/kit.ts` |
+| Grave King naming is unapproved lore | The bible (§6.4, §22.5) approves the roll, the hesitation, the three phases and "naming graves reduces adds". Only the spoken lines, the dais-naming and the ending variant are proposals | `MASTER_GAME_DESIGN_BIBLE.md` |
+| Normal-foe XP in co-op | Only the last hitter gets it. A teammate's claim returns `dup` | `Game.ts` `claimKill`, `vm_loot` |
+
+**Measurable quality criteria.** The gate checks these; the evidence type is in brackets.
+
+| System | Criterion | Evidence |
+| --- | --- | --- |
+| Movement | Time to 95% speed ≤ 0.25 s; stop ≤ 0.15 s; foot slide < 5 cm | Automated |
+| Combat | 0 false hits in 200 swings per family (CT-01); family DPS within ±12% of the sword; ≥ 4/5 "more satisfying" (CB-08) | Automated and human, reported separately |
+| Enemies | Every attack tell ≥ 0.35 s with a sound; ≤ 2 attackers per player | Automated |
+| Bosses | Every phase check in gameplay design §13.6; "distinct from the others" ≥ 4/5; "I understood why I died" ≥ 4/5 | Automated and human |
+| Progression | No main-quest lock; act-end levels inside the quest map §5.1 bands ± 1 | Automated (bot + simulator) |
+| Controls | No binding conflicts (CL-07); every action on all three devices | Automated |
+| Performance | Per-pass budgets on every view (counts); p95 frame time on reference devices | HEADLESS / DESKTOP for counts; DEVICE for times |
+| Presentation | Low "looks intentional" ≥ 3/5; HUD has no overlaps at 390×844 and 844×390 | Human; automated |
+
+**Outstanding issues not fixed by planning.**
+
+1. No real-device measurement exists (D6).
+2. Medium and High counts are unmeasured.
+3. Multiplayer has not been run live.
+4. Human feel judgements do not exist yet.

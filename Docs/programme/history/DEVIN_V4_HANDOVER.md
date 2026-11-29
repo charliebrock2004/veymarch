@@ -1,3 +1,5 @@
+> **HISTORY — NOT ACTIVE.** Superseded by `Docs/programme/DEVIN_V5_HANDOVER.md`.
+
 # Veyrmarch V4 handover — start here
 
 Prepared 29 November 2026 against production `eb6ca56`: deployment `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN`, branch `devin/veyrmarch-overhaul`. **No game code, database, deployment, branch or setting was changed in preparing V4.** Every statement below is labelled either *measured* (run in this session) or *read* (from code or data). Nothing here is reported as implemented or tested unless it was.

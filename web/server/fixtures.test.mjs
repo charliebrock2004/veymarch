@@ -1,6 +1,6 @@
 // P0-11: saves captured from an earlier build (fixtures/e2e, written by scripts/e2e/capture.mjs) must load into
 // today's schema, read back unchanged, and carry on with the step they were on.
-//   node --experimental-strip-types --test server/save-compat.test.mjs
+//   node --experimental-strip-types --test server/fixtures.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
@@ -35,6 +35,10 @@ test("every checkpoint save loads, reads back the same, and continues", async ()
     const mem = fx.tables.vm_members.find((m) => m.character_id === char);
     const me = (await pg.query("select x, z, zone from vm_members where world_id = $1 and character_id = $2", [world, char])).rows[0];
     assert.deepEqual([me.x, me.z, me.zone], [mem.x, mem.z, mem.zone], f + ": position");
+    if (me.x !== null) {
+      const hb = await rpc("vm_heartbeat", { ...p, p_world: world, p_char: char, p_x: me.x, p_z: me.z, p_yaw: 0, p_dungeon: me.zone === "castle", p_zone: me.zone });
+      assert.ok(hb, f + ": heartbeat from where it stood");
+    }
     for (const g of fx.tables.vm_grants)
       assert.equal((await pg.query("select 1 from vm_grants where world_id = $1 and boss = $2 and character_id = $3", [g.world_id, g.boss, g.character_id])).rows.length, 1, f + ": boss grant " + g.boss);
     if (fx.next) {

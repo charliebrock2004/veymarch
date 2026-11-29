@@ -1,6 +1,6 @@
 # Quest, narrative and progression map
 
-Written 29 November 2026 from `eb6ca56`. **V4 (same day):** §5.1 adds a campaign simulation from the real data and reconciles the level and economy targets; §7.1 is replaced by the simulated figures; §10 sets the quest data and migration contract. Source data: `web/src/game/data/quests.ts` (mirrored in `vm_quests`), `items.ts`, `shops.ts`, `explore.ts`, `mining.ts`, `naming.ts`, `progression.ts`, `server/seed.sql` (loot, spawns, nodes, flag rules, shrines, stations), and the NPC files. Design intent is in `GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`. Items marked **[Proposal]** need owner approval (campaign design §9).
+Written 29 November 2026 from `eb6ca56`. **V5 (same day):** §5.1 is re-simulated with a reproducible script (`Docs/design/sim/`). It corrects V4's gate shortfall, withdraws EC-07 and sets the CP-08 values. §10 sets the quest data and migration contract. Source data: `web/src/game/data/quests.ts` (mirrored in `vm_quests`), `items.ts`, `shops.ts`, `explore.ts`, `mining.ts`, `naming.ts`, `progression.ts`, `server/seed.sql` (loot, spawns, nodes, flag rules, shrines, stations), and the NPC files. Design intent is in `GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`. Items marked **[Proposal]** need owner approval (campaign design §9).
 
 ## 1. World flags and unlock graph (as shipped)
 
@@ -90,7 +90,7 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 | C | "Finlay … never came out" | The Keep's guard still follows his last order; Voss's struck-out name |
 | D | Reach Keep; kill 3 black guards; climb; boss Finlay | Winch, armoury, crypt route (exists) with the **Black Knight's oath** side story in the crypt; boss |
 | I | Finlay's rite | Same, plus the broken ring arena |
-| X | "TO BE CONTINUED" (online: shut) | **[P1]** Finlay walks into the rain; the stair down opens (online after MP-10) |
+| X | "TO BE CONTINUED" (online: shut) | **[P1]** Finlay walks into the rain; the stair down opens (online after MP-10a..MP-10f) |
 | R | 1,200 XP, 400 crowns | Same |
 | A | `q_wasteland` | Same |
 
@@ -162,58 +162,80 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 
 ## 5. Character progression
 
-### 5.1 Campaign simulation (V4, from the shipped data)
+### 5.1 Campaign simulation (V5, from the shipped data; reproducible)
 
-**Method.** `web/scripts/sim/campaign.py` (to be committed as task EC-00; the run below was made today from a one-off copy) reads:
+**Method.** The model is `Docs/design/sim/` (README there). It reads `seed.sql`, `quests.ts`, `bosses.ts` and `progression.ts` at `eb6ca56` and is deterministic. The "main path" includes `q_oath`, which `q_causeway` requires.
 
-- `quests.ts` (XP, crowns);
-- `bosses.ts`;
-- `progression.ts` (`LEVEL_XP`, `MOB_XP`);
-- `seed.sql` (`vm_mob_spawns`, `vm_loot` expected coin = n × chance);
-- `explore.ts`/`mining.ts` coin in caches and walls.
+**Correction to V4.** V4 reported `q_wasteland` "263 XP short" on the main path with every foe killed once. That run left out `q_oath`'s 300 XP. With it, that profile clears the gate by **37 XP**. The real problem is profiles A and B (below).
 
-It assumes every spawn in an act's zones is killed `k` times. Respawns are ignored beyond `k`.
+**Levels at the start, middle and end of each act.** The middle is after the act's first zone and first main quest. Crowns count quests, bosses and foe loot only; caches, walls, bounties and sales are excluded.
 
-| Scenario | End of Act I | End of Act II | End of Act III | End of Act IV |
+| Profile | Act I start / mid / end | Act II | Act III | Act IV | XP at campaign end | Crowns (quests, bosses, foe loot) by act end |
+| --- | --- | --- | --- | --- | ---: | --- |
+| A. Main quests only, 50% of foes | L1 / L2 / L5 | L5 / L6 / L9 | L9 / L10 / L14 | L14 / L16 / L18 | 18,608 | 212 / 810 / 2,234 / 4,570 |
+| B. Main quests only, 75% of foes ("typical") | L1 / L2 / L5 | L5 / L7 / L10 | L10 / L11 / L14 | L14 / L17 / L19 | 20,459 | 223 / 833 / 2,339 / 4,944 |
+| C. Main quests only, every foe once | L1 / L3 / L6 | L6 / L7 / L10 | L10 / L11 / L15 | L15 / L18 / L20 | 22,429 | 234 / 864 / 2,472 / 5,346 |
+| D. Normal: every foe once + 6 side quests | L1 / L3 / L6 | L6 / L7 / L11 | L11 / L12 / L15 | L15 / L18 / L20 | 23,969 | 290 / 1,159 / 2,927 / 5,800 |
+| E. Completionist: all side quests + half the respawns again | L1 / L3 / L6 | L6 / L8 / L12 | L12 / L13 / L16 | L16 / L19 / L22 | 28,163 | 319 / 1,349 / 3,190 / 6,749 |
+
+**XP available when each gated main quest is offered**, against today's **hard** gate. The figure in brackets is the margin.
+
+| Profile | q_collar (L5 = 800) | q_causeway (L8 = 2,310) | q_keep (L11 = 4,900) | q_wasteland (L15 = 10,500) |
 | --- | --- | --- | --- | --- |
-| Main quests only, each zone cleared once (k = 1) | 1,033 XP · L5 · 174 cr | 4,031 · L10 · 744 | 10,237 · L14 · 2,352 | 22,129 · L20 · 5,226 |
-| Main only, half of foes (k = 0.5) | 882 · L5 · 152 | 3,230 · L9 · 642 | 8,534 · L13 · 2,046 | 18,080 · L18 · 4,383 |
-| Main + all sides + finds, k = 1 | 1,323 · L6 · 340 | 5,741 · L11 · 1,804 | 12,447 · L16 · 3,902 | 25,539 · L21 · 7,706 |
-| Main + sides + finds, k = 2 | 1,626 · L6 · 384 | 7,342 · L12 · 2,009 | 15,854 · L17 · 4,514 | 33,638 · L23 · 9,391 |
+| A. Main quests only | 1,658 (+858) | 3,676 (+1,366) | 4,812 (-88) | 9,062 (-1,438) |
+| B. Main quests only | 1,819 (+1,019) | 3,986 (+1,676) | 5,268 (+368) | 9,740 (-760) |
+| C. Main quests only | 2,015 (+1,215) | 4,331 (+2,021) | 5,807 (+907) | 10,537 (+37) |
+| D. Normal | 2,245 (+1,445) | 5,371 (+3,061) | 6,847 (+1,947) | 12,077 (+1,577) |
+| E. Completionist | 2,644 (+1,844) | 6,270 (+3,960) | 8,134 (+3,234) | 13,364 (+2,864) |
 
-XP per full clear by zone:
+**Level at the start of each boss fight.** Boss tuning uses these figures (gameplay design §13.6). V4's L5/L10/L14/L20 were act-end levels.
 
-| Zone | XP | Zone | XP |
-| --- | --- | --- | --- |
-| over | 216 | mire | 776 |
-| castle | 87 | keep | 1,030 |
-| kingdom | 482 | waste | 3,414 |
-| hunt | 380 | citadel | 1,278 |
-| kennel | 436 | | |
+| Profile | Cookie | Boe | Finlay | Grave King |
+| --- | --- | --- | --- | --- |
+| A. Main quests only | L2 (232 XP) | L7 (2,066 XP) | L11 (5,328 XP) | L15 (11,408 XP) |
+| B. Main quests only | L3 (307 XP) | L8 (2,431 XP) | L11 (6,040 XP) | L16 (13,259 XP) |
+| C. Main quests only | L3 (383 XP) | L8 (2,831 XP) | L12 (6,837 XP) | L17 (15,229 XP) |
+| D. Normal | L4 (613 XP) | L9 (3,871 XP) | L13 (8,377 XP) | L18 (16,769 XP) |
+| E. Completionist | L4 (771 XP) | L10 (4,770 XP) | L14 (9,664 XP) | L19 (20,963 XP) |
 
-Crowns are cumulative.
+**Findings.**
 
-**What this shows.**
+1. **Grinding is forced today** on two main-path profiles.
+   - A player who kills half the foes is **1,438 XP short** of `q_wasteland`. That is about 20 skeletons, waiting through 150 s respawns.
+   - The same player is **88 XP short** of `q_keep`.
+   - The typical profile (B) is **760 XP short** of `q_wasteland`.
+2. **EC-07 (V4: Wasteland foe XP −20%, `q_wasteland` 3,000 → 3,200) changes no gate.** All Wasteland XP arrives after the gate is checked. It lowers end-of-campaign XP by 164–765 and moves only the completionist from L22 to L21. **V5 withdraws EC-07**; the ID is retired.
+3. **Act pacing is even without it.** Each act adds 4–6 levels on every profile. The completionist ends at L22, so levels 23–25 remain for the endgame (EG-05).
 
-1. **The hard gate on `q_wasteland` (level 15, i.e. 10,500 XP) blocks the main path.** With main quests and one clear of every zone, the player has 10,237 XP after Finlay: 263 short. With half the foes, about 2,000 short. That is forced grinding, exactly what the owner forbids. `q_keep` (level 11, 4,900 XP) is reached only because the Mire clear and `q_causeway` land just before it (about 5,500).
-2. **Act IV is a cliff.** The Wasteland alone gives 3,414 XP per clear, more than all of Acts I–II together. Players arrive at level 14–16 and leave at 20–21.
-3. **Crowns pile up late.** 3,800 crowns arrive in Act IV with nothing to buy there.
-4. **The V3 level bands** (I 5–6 · II 10–12 · III 14–16 · IV 19–21) match the "all content, k = 1" row. The V3 claim that the main path alone ends at "17–19" was too low: it ends at **18–20**.
+**V5 decision (CP-08).**
 
-**Reconciled targets** (replace §5 "Levels" where they differ):
+- Main-quest level fields become **recommendations**. The server stops refusing main quests; side quests keep their hard gates.
+- The recommended levels change: `q_keep` 11 → **10** (3,900 XP) and `q_wasteland` 15 → **14** (8,840 XP), so profile A sees no warning.
+- With these values the simulator shows **every profile at or above every recommendation** (A: `q_keep` 4,812 ≥ 3,900; `q_wasteland` 9,062 ≥ 8,840).
+- No XP value changes, so act-end levels are exactly the table above.
 
-| Target | Value | How it is achieved |
+**Existing saves.**
+
+- No earned XP is touched.
+- A character refused `q_keep` or `q_wasteland` today can start it at once after CP-08.
+- Characters past either quest are unaffected.
+- Quest progress keys (`s`, `b`, `done`) are unchanged.
+- This is checked against the E2E-02 fixtures by E2E-04 (Test B).
+
+**Reconciled targets** (these replace §5 "Levels" where they differ):
+
+| Target | Value | How |
 | --- | --- | --- |
-| No main-quest level lock | Level fields become **recommendations** (CP-08) | Server `vm_quest` start check: main quests warn, never refuse |
-| Act end levels, main path, k = 0.5–1 | I 5 · II 9–10 · III 13–14 · IV 18–20 | Unchanged data (simulation) |
-| Act end levels, all content | I 6 · II 11–12 · III 16–17 · IV 21–23 | Unchanged data |
-| Smoother Act IV | Wasteland foe XP −20% (`MOB_XP` skeleton 72 → 58, zombie 80 → 64, ghost 96 → 77, necromancer 150 → 120, undead knight 140 → 112); `q_wasteland` reward 3,000 → 3,200; Hunts and the side stories add ~1,500 in Acts II–III | `progression.ts` + seed (EC-07). **Saves:** XP already earned is never reduced; only future kills change |
-| Levels 21–25 | Endgame content (Hunts, Rematches, Ossuary): about 14k–17k XP needed beyond the campaign | Endgame tasks EG-* |
-| Crowns | Unspent at the epilogue ≤ 3,000 (all content) | Sinks in §7.2 absorb about 4,700 (reforging four uniques to grave iron ≈ 3,000 per unique path; the chapel shop) |
+| No main-quest level lock | Recommendations only | CP-08 (server `vm_quest` start check skips `main` quests) |
+| Act-end level, typical main path (profile B) | I 5 · II 10 · III 14 · IV 19 | Unchanged data |
+| Act-end level, completionist (profile E) | I 6 · II 12 · III 16 · IV 22 | Unchanged data |
+| Levels 23–25 | Endgame content only | EG-05 |
+| Co-op | Party members get XP for normal foes only via MP-12. Today only the last hitter gets it, so a 4-player party levels slower than this table. The MP-12 split must keep each member within one level of the solo profile at every act end | MP-12, E2E Test C/D |
+| Crowns | Unspent at the epilogue ≤ 3,000 (all content) | Sinks in §7.2; verified by EC-00 |
 
-Re-run the simulation after every change to quests, foes, loot or prices (EC-00 in CI prints the table).
+Re-run the simulator after every change to quests, foes, loot or prices. EC-00 prints the table in CI, and the PR shows the before and after.
 
-**Levels.** Keep the cap (25) and the curve (`LEVEL_XP`). Change the **level gates** on `q_keep` (11) and `q_wasteland` (15) from hard requirements to **recommendations**: the quest is offered with a warning. This removes the grind bottleneck (audit §4) without touching any saved level. Targets: see the reconciled table in §5.1 (main path 18–20, all content 21–23 before the Wasteland XP smoothing; levels 21–25 from endgame content).
+**Levels.** Keep the cap (25) and the curve (`LEVEL_XP`). Change the **level gates** on main quests from hard requirements to **recommendations** (V5: `q_keep` recommended 10, `q_wasteland` 14; §5.1): the quest is offered with a warning. This removes the grind bottleneck (audit §4) without touching any saved level. Targets: the reconciled table in §5.1.
 
 **Level value.** Each level keeps +9 HP / +3 stamina / +3% power, and adds one **Discipline point** (D1).
 
@@ -257,7 +279,7 @@ Keep Keen, Heavy, Balanced, Sturdy, of the Fleet. Add a crown cost to enchanting
 
 ### 7.1 Crown flows
 
-Superseded by the simulation in §5.1. Cumulative, all content, k = 1: Act I 340, Act II 1,804, Act III 3,902, Act IV 7,706 crowns. Coin in caches and walls by act: 95 / 415 / 330 / 630.
+See §5.1 (V5): the crowns from quests, bosses and foe loot by act end. Coin in caches and walls by act, from V4's count: 95 / 415 / 330 / 630. EC-00 adds caches, walls and bounties to the CI simulator.
 
 ### 7.2 Sinks to add
 
@@ -288,7 +310,7 @@ Selling stays at 30% of value.
 | Iron | Forest after Cookie; Kingdom quarries | Iron gear, steel | II | Requires Cookie's Pickaxe |
 | Coal | Kingdom outcrops, Wenna's market | Steel, ember shards | II | — |
 | Steel | Crafted; Holt, Liss | Steel gear, houndhide coat, modifiers | II–III | — |
-| Wheat, meat, marigold | Kingdom, Hunt | Food, draughts | II | Food gives short buffs (cooking, R-06) |
+| Wheat, meat, marigold | Kingdom, Hunt | Food, draughts | II | Food gives short buffs (cooking, R-06 (deferred)) |
 | Hound hide | Black wolves, kennel hounds | Houndhide set | II | — |
 | Boe's Fang | Boe | Fangbreaker | II | — |
 | Rotcap, widowsveil | Mire | Rot Tonic (cures rot), greater draughts | III | Rot gives rotcap a purpose |

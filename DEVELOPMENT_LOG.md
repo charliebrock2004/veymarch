@@ -232,3 +232,56 @@
   - Medium uses 108 shader programs against 36 at Low.
   - `Game.ts` makes 32 `Math.random` calls (T-00).
   - V3 material counts were mentions, not constructions.
+
+## 2026-11-29 — V5: complete planning package (documentation only)
+
+- **Inspected.**
+  - The supplied archive. The loose files are older drafts; the nested V4 zip equals commit `8444c3b`; the bundle needs the base history.
+  - The repository: `eb6ca56` on `devin/veyrmarch-overhaul`, `main` `fac5197`, PR #1 open and unchanged.
+  - Vercel production: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+- **Run in this session.**
+  - `tsc --noEmit`: clean.
+  - `npm test`: 80 of 80 pass.
+  - `npm run build`: OK.
+  - The campaign simulator (`Docs/design/sim/`): reproducible.
+  - The backlog generator checks: 239 active tasks, no errors.
+- **Not run.** No device, no Medium/High benchmark, no live multiplayer, no live database query.
+- **New documents.**
+  - `Docs/perf/README.md` (benchmark package)
+  - `Docs/design/sim/` (simulator and results)
+  - `Docs/programme/backlog-src/` (backlog data and checks)
+  - `DEVIN_V5_HANDOVER.md`
+  - `V5_PACKAGE_CONSISTENCY_REPORT.md`
+- **Rewritten.** The plan (V5) and the backlog (generated). V4 copies were moved to `Docs/programme/history/`.
+- **Revised.**
+  - Graphics spec: per-pass budgets, materials, Low tier, NPCs, environments, assets, KayKit migration.
+  - Gameplay design: §13 V5, with movement, the controls map, combat validation and bosses; §9A story approval.
+  - Quest map: §5.1 re-simulated.
+  - MP design: §13 trust table, release plan and Chapter II checklist.
+  - E2E spec, audit §11, mandate.
+- **Corrections found.**
+  - Roll costs 20 stamina, not 9.
+  - `SPEEDS.cap` is unused.
+  - V4's "263 XP short" omitted `q_oath`. The real figures are +37 / −760 / −1,438 by profile.
+  - EC-07 changes no gate, and is withdrawn.
+  - Boss fight-start levels are L3 / L8 / L11 / L16.
+  - Medium benchmark counts are unreliable.
+  - Foliage is already chunk-batched.
+  - Numeric shader cache keys multiply programs.
+  - Normal-foe XP goes to the last hitter only in co-op.
+  - The Grave King naming pay-off is approved in the bible.
+
+## 2026-11-29 — Stage 0 implementation so far, and the V5 hand-over
+
+- **Done on `feature/P0-07-ci-and-playwright` (PR #2, not merged, not deployed).**
+  - CI on `devin/**` and `feature/**`, with the asset check, the decision check and a browser smoke test.
+  - A local Playwright harness (`web/scripts/lib/harness.mjs`), `bench.mjs`, `smoke.mjs`.
+  - Asset register and third-party notices; fonts served from the origin.
+  - Seeded `rng()` with `?seed=N` and a combat log hook.
+  - Performance overlay in Settings > Developer and `__veyr.perfLog`.
+  - 38 save checkpoints captured from this build and a test that loads and continues each one.
+  - `DECISIONS.md` with D1–D21 open.
+- **V5.** The V5 `Docs/` tree replaced the V4 one. The backlog gained a verified status table (§A.5). The mapping of earlier work is in `Docs/programme/V5_RECONCILIATION.md`.
+- **Tested.** `tsc`, `npm test`, `npm run build`; `tour`, `boss`, `play`, `lock`, `smoke` under SwiftShader.
+- **Not tested / not passing.** `qa.mjs` and `bossfight.mjs` ran out of time under SwiftShader. No real device. No multiplayer session. Bench figures are HEADLESS counts only.
+- **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.

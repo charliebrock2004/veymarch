@@ -2,6 +2,12 @@
 
 **What this is.** Renderer counts (draw calls, triangles, geometries, textures, shader programs) for six fixed views. They were measured with headless Chrome using SwiftShader (software WebGL) against `vite preview` of `eb6ca56`.
 
+**V5 review of this baseline** (method: `README.md` in this folder).
+
+1. All views ran in **one session in sequence**, so this is a *traversal* run. Draw calls and triangles per view are valid. Textures and programs for views 2–6 include earlier zones and are not cold figures.
+2. The **Medium** table is **suspect**. It matches Low exactly, although Medium enables shadows, MSAA and post. The hook reads `renderer.info` after a multi-pass frame with `autoReset` on, so which pass it reports is unknown. Do not quote its calls and triangles until BENCH-01's per-pass method re-measures them. The **programs** column is likely valid: `info.programs` is a list of compiled programs and is not reset per render. Its cause still needs attribution, because shadows, post and MSAA all add variants.
+3. Label: **HEADLESS**. No frame time here is evidence.
+
 **What this is not.** It is not a frame-time measurement. The fps column is SwiftShader throughput on a cloud CPU and is recorded only so nobody mistakes it for device performance. **No conclusion about phone or desktop frame rate may be drawn from this file.** Real-device frame times come from P0-09 (blocked on D6).
 
 ## How it was run

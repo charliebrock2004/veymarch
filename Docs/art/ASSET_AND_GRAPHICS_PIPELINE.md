@@ -1,6 +1,6 @@
 # Veyrmarch graphics implementation specification
 
-**V4, 29 November 2026.** Replaces the V1–V3 versions of this file (history in git). Built against production commit `eb6ca56`, re-verified today. Authority for look: `Docs/art/ART_DIRECTION_BIBLE.md`. This document turns that bible into implementation: visual identity per region and actor, the rendering architecture and its quality tiers, the animation system, effects, the asset briefs, and the benchmark that proves each step. Task IDs refer to `Docs/programme/TRANSFORMATION_BACKLOG.md` (V4).
+**V5, 29 November 2026.** Replaces V1–V4 (history in git). V5 corrects the measurement method, adds the per-pass budgets, the material architecture, the Low-tier design, NPC variety, environment briefs and asset production routes. Built against production commit `eb6ca56`, re-verified today. Authority for look: `Docs/art/ART_DIRECTION_BIBLE.md`. This document turns that bible into implementation: visual identity per region and actor, the rendering architecture and its quality tiers, the animation system, effects, the asset briefs, and the benchmark that proves each step. Task IDs refer to `Docs/programme/TRANSFORMATION_BACKLOG.md` (V4).
 
 **Labels used throughout.** *Measured* = observed in this repository on 29 November 2026, with the method stated. *Target* = a starting goal to validate. *Unverified* = assumed and must be measured by Devin.
 
@@ -19,8 +19,12 @@
 | Benchmark (Medium, 1280×720) | Same calls and triangles as Low; **108 shader programs** (Low 36), rising to 127 after six zones. High and the other viewports were not completed under SwiftShader | `Docs/perf/BENCH_BASELINE_2026-11-29.md` |
 | Zone memory | Textures rise from 292 to 785 and programs only grow across zone visits; no unload path exists | PERF-03 |
 | Frame times | **Not measured.** Headless SwiftShader runs at 1–3 fps and says nothing about phones | — |
+| **V5 finding: batching already exists** | Foliage and clutter are already merged per material into 64 m chunks with distance culling (`engine/kit.ts` `ChunkBatch`, used by `overworld.ts`, `mire.ts`, `kingdom.ts` and `hunt.ts`). Repeated props use `Scatter` (instancing) and `Batch` (merging). The triangle excess is therefore mostly **dense merged forest with no LOD**, not unbatched trees. The remaining draw calls are mainly **unbatched buildings, props, actors and effects** | Code reading; BENCH-02 must confirm the split |
+| **V5 finding: shader variants** | `customProgramCacheKey` embeds numeric parameters: `windy${strength}_${from}_${scale}`, `windyBaked${strength}`, `…|paint${amount}` and `…|water2|${flow}|${sc}|${murk}|…` (`engine/kit.ts` ≈ lines 109, 131, 195 and 811). **Every distinct value compiles a new program.** There are also 7 `ShaderMaterial`s (sky, two particle systems, two effects, the seal) and four built-in material types × skinning × map / vertex-colour variants | Code reading; PERF-04 |
+| **V5 finding: the tiers in code** | **Low:** no shadows, no post, no MSAA, pixel ratio 1.0, draw distance 95 m, grass 0. **Medium:** one 1024 shadow map with radius 34, lite post, MSAA, pixel ratio 1.5, 150 m, grass 40. **High:** 4096 shadow map with radius 55, full post, pixel ratio 2.0, 200 m, grass 60. An automatic step-down runs when fps < 24. **No Ultra tier exists** | `Game.ts` ≈ lines 263–296, 3626, 3662, 3836 |
+| **V5 finding: Medium and High counts are not trustworthy** | Medium reported **exactly** Low's 254 calls and 779,425 triangles, although Medium enables a shadow pass, MSAA and post-processing. `__veyr.perf()` reads `renderer.info.render` once after the frame. `info.autoReset` is on, and a post-processed frame makes several `renderer.render` calls (`engine/post.ts` ≈ line 142). The reading therefore depends on which render reset the counter last. Which part of the frame the 254 represents is **unknown**. **Low counts are valid**: one render call, no shadows, no post. BENCH-01 instruments each pass (`Docs/perf/README.md` §3) before any Medium or High count is quoted | Code reading of `Game.ts` ≈ line 5325 and `engine/post.ts` ≈ line 142; the anomaly in the V4 baseline |
 
-The two conflicting V3 figures are both right about different scenes. 254 calls / 779k triangles is the Hearthfen square at Low. 119 / 303k was the cold-open Kingsroad spawn. From now on only the named benchmark scenes in §8 are quoted.
+The two conflicting V3 figures are both right about different scenes. 254 calls / 779k triangles is the Hearthfen square at Low. 119 / 303k was the cold-open Kingsroad spawn. From now on only the named benchmark views in `Docs/perf/README.md` are quoted.
 
 ## 1. Visual identity
 
@@ -112,7 +116,7 @@ Each region: one signature colour, one material dressing, one weather, one landm
 | Proportions | 7–7.5 heads; height 1.78 m (male base) / 1.68 m (female base); hands 1.1× real scale (bible "slightly larger hands") |
 | Body variants | Two base bodies (the creator's `body` 0–2 maps to them plus a broad build blend shape) |
 | Polygons | LOD0 14–16k triangles (body + head + default clothes); LOD1 6k; LOD2 2.5k (beyond 25 m) |
-| Head | Separate mesh with three face presets and blend shapes for blink and jaw (N-07); hair as mesh cards (six styles) with a shaved option (exists in code) |
+| Head | Separate mesh with three face presets and blend shapes for blink and jaw (N-07 (deferred)); hair as mesh cards (six styles) with a shaved option (exists in code) |
 | Textures | One 2048 atlas (High) / 1024 (Medium) / 512 (Low): albedo, normal, ORM (occlusion-roughness-metal). Skin tone and hair colour by shader parameters, not by textures |
 | Skeleton | **Use the KayKit joint names and hierarchy** (`root, hips, spine, chest, head, upperarm.l …, handslot.l/.r, upperleg.l …, toes.r`) so every existing KayKit clip retargets with zero renaming. Add `neck`, `clavicle.l/.r`, `jaw`, `cloak.1–3`, `back_slot`, `hip_slot.l/.r`. Drop the IK control bones from the export (runtime IK is code) |
 | Equipment | Modular skinned meshes per slot (head, chest, hands, legs, feet, cloak), each weighted to the same skeleton; body parts under armour hidden by a per-slot mask to avoid clipping |
@@ -124,6 +128,41 @@ Each region: one signature colour, one material dressing, one weather, one landm
 | Variants required | Two bodies × three faces × six hair styles; armour sets: leather, iron, steel, houndhide, Black Knight, grave iron; cloak |
 | Acceptance | At 844×390 Low, the player's shoulders, weapon and cloak read in a back view at the default camera (5.8 m); A/B screenshot against today's model approved by the owner |
 | Cost | **Not approved.** Indicative effort 60–120 artist hours for the base and rig, 15–30 hours per armour set; the owner obtains quotes (D5) |
+
+### 2.1 Player character: what makes it look better in play (V5 additions)
+
+| Area | Requirement | How it is checked |
+| --- | --- | --- |
+| Silhouette | <ul><li>Shoulders 1.25× hip width, read in back view at 5.8 m.</li><li>Every chest piece changes the shoulder line (pauldron, fur trim, leather collar).</li><li>The equipped weapon is always visible, in the hand or on the back or hip socket.</li></ul> | VR-02 back-view screenshot per armour set at 844×390 Low; three testers name the set from the silhouette (≥ 4/6 sets) |
+| Head and face | <ul><li>Separate head mesh at 3–4k triangles of LOD0's budget.</li><li>Eyes with a separate wet layer only on High.</li><li>Blend shapes `blink`, `jaw_open`, `brow_down`.</li><li>Three face presets per body.</li></ul> | Creator screenshots of each preset at 1280×720 High |
+| Hands | 1.1× scale (bible); four-finger curl pose for the grip, two for the off-hand. The weapon grip must be within 1 cm of the palm's centre | Unit: the distance between the `handslot.r` socket and the palm landmark after export, ≤ 1 cm |
+| Cloth and armour | <ul><li>Layering order skin → underlayer → armour → cloak.</li><li>Each slot hides the body regions it covers through a per-slot mask (no clipping).</li><li>A cloak uses 3 bones (`cloak.1–3`), with spring motion in N-04.</li></ul> | Clip check: 20 poses per set, no skin pixels visible through armour (render test) |
+| Materials | <ul><li>Leather roughness 0.6–0.75, metal 0.3–0.45 with metalness 1 on plate.</li><li>Cloth 0.85.</li><li>A painted macro pass in the albedo, so it never looks like raw scan.</li></ul> | Material reference sheet (§1.2) per set |
+| Motion | Natural speeds as §5.4; turn-in-place and starts/stops (N-01); directional reactions (N-03) | N-01 foot-slide test; the CB-08 human feel check |
+| LOD | <ul><li>LOD0 at 0–12 m; LOD1 at 12–25 m; LOD2 beyond 25 m.</li><li>Remote players in co-op use LOD1 by default.</li><li>The local player never drops below LOD1.</li></ul> | BENCH counts with four players |
+| Equipment visibility | <ul><li>Every one of the 6 armour sets and 6 weapon families changes the model.</li><li>Today the KayKit adventurer swaps bodies and grafts limbs from the 5 adventurer GLBs (`engine/models.ts` `dressAdventurer`); this stays the fallback until A-03 lands.</li></ul> | Screenshot per set and family |
+
+### 2.2 NPC variety (V5)
+
+Today named NPCs and crowds reuse the five KayKit adventurer bodies with colour changes. V5 makes important characters memorable and crowds varied, without a model per villager.
+
+| Tier | Who | Construction | Budget |
+| --- | --- | --- | --- |
+| **Named, story-critical** | Tanic, Mara, Elspeth, Voss, Phem, Caldus, Finlay (out of armour), Odo | Base body + **unique head** + one **unique costume piece** (Tanic's too-fine workshop coat; Caldus's last-rites stole) + a signature prop | 10–14k triangles; 1024 atlas |
+| **Named, minor** | The remaining shipped named NPCs | Base body + one of 8 heads + a costume from the regional kit + a role prop | 8–10k triangles; shared regional atlas |
+| **Crowd** | Unnamed villagers, guards, priests | Base body + randomised head (8) × hair (6) × regional costume (3 per region) × palette (4) × role prop | 6–8k triangles (LOD1 of the base); shared atlas |
+
+**Rules.**
+
+1. No two named NPCs in the same zone share both head and costume. A unit test checks the NPC tables.
+2. Each region has its own costume set:
+   - Hearthfen: aprons and work clothes;
+   - Harrenvale: blue and gold tabards;
+   - Drear: waxed coats with bells;
+   - Wasteland priests: last-rites stoles.
+3. The **one prop per role** silhouette rule (§1.4) holds for every crowd member.
+
+**Until the new base exists (D4/D5):** Devin can produce the variety on the KayKit bodies through head swaps (the 5 GLBs), the palette and prop attachment. That is task A-24 (P2), and it needs no commission.
 
 ## 3. Environments
 
@@ -155,32 +194,68 @@ Keep the zone builders and their procedural *placement* (`world/zones/*.ts`, `wo
 
 Each landmark in §1.3 is a single authored glTF (3–8k triangles) with an impostor (two octahedral views baked to a 512 atlas) for the horizon (G-14). Each zone shows the next zone's landmark impostor at the right bearing.
 
+### 3.5 Environment briefs by category (V5)
+
+**The rule that governs every brief.** A piece of dressing earns its place only if it does at least one of these:
+
+- improves **readability**: paths, cover, danger;
+- tells a **story** of the place;
+- **guides** the player: landmarks, light, colour leading lines;
+- **rewards** looking.
+
+Generic filler (random barrels, scattered crates) is removed rather than added. G-13 and EX-01 reviews reject it.
+
+| Category | Construction and budget | Region identity (from §1.3) | Low behaviour | Acceptance |
+| --- | --- | --- | --- | --- |
+| **Forests and foliage** | <ul><li>Hero trees: 3 species per region at 1.5–2.5k triangles with cards, plus `ChunkBatch` LOD (G-12a).</li><li>Understorey in clusters of 5–12, never uniform scatter.</li><li>Clearings every 40–60 m for combat space.</li></ul> | <ul><li>Giant Forest: giant oaks with root bridges.</li><li>Blackwood: vertical pines and frost fern.</li><li>Mire: willows and reeds.</li><li>Waste: dead trees only.</li></ul> | Draw distance 100 m, impostors beyond | Forest-edge benchmark view inside budget; three clearings visible from the forest path |
+| **Villages and settlements** | <ul><li>Kit buildings (A-20).</li><li>Every building has a door, a light and one story prop (beehive, laundry, forge).</li><li>Streets 4–6 m wide for co-op.</li></ul> | <ul><li>Hearthfen: half-timber and thatch.</li><li>Harrenvale: pale stone and banners.</li><li>Drear: stilt houses and bells.</li></ul> | Merged per chunk (G-13) | Hearthfen square view ≤ 120 calls at Low |
+| **Buildings and interiors** | Interior dressing kit (A-23); every interior has one visible light source (window or hearth) and one readable exit | Kennels: straw and runs; Keep: armoury racks; Citadel: roll-hall carvings | Emissive in place of lights | Screenshot set per interior; light-source check |
+| **Castles and ruins** | Castle kit and ruins kit; ruins show **why** they fell (scorch, collapse direction) | Cookie's nursery-over-stone; Keep brutal squares; Citadel spires | Same meshes, LOD1 beyond 40 m | Silhouette screenshots from the approach |
+| **Terrain and ground** | Splat terrain (G-10): four layers, triplanar on slopes, macro tint, paths painted from road splines | Mud (Mire), ash (Waste), straw (Kennels) as the fourth layer | Same splat, no normal maps | No visible tiling at 30 m (screenshot review) |
+| **Rivers and water** | Existing water shader with flow and depth tint; banks with reeds or stones; knee-deep water slows (RG-03) | Mire: black water; Wasteland: still, dead river | No glitter, opaque edge | Water readable as shallow or deep in screenshots |
+| **Rocks and cliffs** | Rock set (A-21) with triplanar; cliffs bound zones visibly | Grey granite (Hearthfen); wet slate (Keep); bone-white (Waste) | LOD1 beyond 30 m | No floating rocks (ground-contact test) |
+| **Paths and roads** | Painted into the splat; edge stones or ruts; signposts at junctions | Kingsroad cobbles near Harrenvale; boardwalks in the Mire | Same | Every main-quest destination reachable by a visible path (E2E route check) |
+| **Props and landmarks** | Props atlas; one landmark per region (§1.3), visible from the region entrance | Bell tower, castle, cathedral, Keep, Citadel | Impostor at distance | The landmark is visible in the region-entry screenshot |
+| **Graves, dungeons, arenas** | Grave set (5) with shipped inscriptions (`data/naming.ts`); arenas round or oval with clear edges and no camera traps | Grave King court with six niches and two braziers (BS-01); Finlay's broken ring | Same geometry | Boss camera never clips the arena wall (BT-*-06) |
+| **Lighting, fog, atmosphere** | IBL per zone (G-01); height fog per region; time of day as shipped | Honey dusk (Hearthfen); grey rain (Keep); flat white (Waste) | Fog and grade only | Screenshots at four hours per region |
+| **Weather and effects** | Weather state machine (G-15): clear, overcast, rain, fog, ash | Keep: always rain; Waste: ash fall | Particles near the camera only | Weather cost ≤ 1 ms on desktop (headless counts plus device) |
+
 ## 4. Rendering architecture
 
-### 4.1 Implementation order
+### 4.1 Implementation order (V5)
 
 The order is fixed: each step depends on the previous one being measured.
 
-1. **Benchmark harness (BENCH-01, §8).** Nothing changes visually until the baseline exists.
-2. **Culling fix for skinned models (P0-12)** and **draw-call reduction** (G-13: instancing and merging static zone geometry). These buy back budget first.
-3. **Image-based lighting (G-01).** Required for PBR to look right.
-4. **Material unification (G-02).** One standard material factory with the painted chunk, behind a flag per zone.
-5. **Cascaded shadows (G-03)** and the **Medium post** (G-04).
-6. **Splat terrain (G-10)** and **grass ring (G-11)**.
-7. **LODs and impostors (G-12, G-14)** as kit assets arrive.
-8. **Atmosphere (G-05)**, **weather (G-15)**, **interior light plans (G-16)**.
-9. **KTX2** (A-10) as soon as the first image textures ship. It is a pipeline step, not a look change.
+1. **BENCH-01** (measurement corrected, all tiers and viewports) → **BENCH-02** (attribution by pass and builder). Nothing visual changes before both are filed.
+2. **Budget recovery.**
+   - **P0-12:** skinned-actor culling.
+   - **PERF-03:** zone lifecycle.
+   - **PERF-04:** program-key hygiene.
+   - **G-13:** merge village buildings and props per material per chunk.
+   - **G-12a:** LOD on the existing procedural forest chunks.
+
+   These buy budget back; the target is that every Low view is inside its budget (§4.3) *before* step 3.
+3. **G-01:** IBL / PMREM (the precondition for PBR looking right).
+4. **G-02:** material unification through the factory (§4.4), one zone per PR behind a flag.
+5. **G-03:** shadows (CSM on Medium and High, blob shadows on Low) and **G-04** (post by tier).
+6. **G-10:** splat terrain, and **G-11:** the grass ring.
+7. **G-12b:** LODs for kit assets as they arrive, and **G-14:** impostors.
+8. **G-05:** atmosphere; **G-15:** weather; **G-16:** interior light plans.
+9. **A-10:** KTX2, as soon as the first image textures ship. It is a pipeline step, not a look change.
+10. **G-17:** Ultra (desktop extras), last and optional.
 
 ### 4.2 Features, cost, fallback, test
 
 Costs are **targets** until measured on the reference phones (P0-09).
 
-| Feature | What it does | Low | Medium | High | Ultra | Expected cost (to verify) | Test |
+**Tiers (V5).** Three tiers ship: Low, Medium and High. **Ultra** is an optional desktop tier (G-17, P2) built last. It is never required by the game-complete gate, and no other task may depend on it. The bible's four-tier list stands, with Ultra later.
+
+| Feature | What it does | Low | Medium | High | Ultra (G-17) | Expected cost (to verify) | Test |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tone mapping | ACES filmic (exists) | ✓ | ✓ | ✓ | ✓ | ~0 | Screenshot compare |
 | Colour grade | LUT per region and hour | ✓ (folded into the output pass) | ✓ | ✓ | ✓ | < 0.3 ms on phone | Grade screenshot set |
 | IBL / PMREM | Sky to cube, environment lighting | 32 px, per zone | 64 px, per hour | 128 px | 256 px | Regeneration 2–6 ms, amortised over 10 frames | Frame spike log |
-| PBR materials | Standard material + painted chunk | ✓ (no normal maps) | Normal maps on heroes | Normal + ORM everywhere | Same | Shader count must not rise; ≤ 12 world programs | `renderer.info.programs` |
+| PBR materials | Standard material + painted chunk | ✓ (no normal maps) | Normal maps on heroes | Normal + ORM everywhere | Same | Programs within the §4.3 targets (28 / 44 / 52 at a cold Hearthfen start) | `renderer.info.programs` |
 | Shadows | Directional | Blob decals under actors | CSM 2 cascades @1024 | CSM 3 @2048 | CSM 4 @4096 | Medium: +1 shadow pass ≈ +40–60% of opaque draw calls | Draw-call delta |
 | Ambient occlusion | Contact darkening | Baked vertex AO only | Baked | Baked + GTAO/N8AO half res | Full res | 1.5–3 ms High desktop | Frame log |
 | Bloom | Glow on emissives | — | Half-res, 3 mips | Full chain | Same | 0.8–1.5 ms Medium phone | Device |
@@ -203,22 +278,102 @@ Costs are **targets** until measured on the reference phones (P0-09).
 
 None of these are justified on phones at this scale.
 
-### 4.3 Budgets (unchanged from V3, now set against measurements)
+### 4.3 Budgets per tier and per render pass (V5)
 
-| Budget | Low (phone) | Medium (phone) | High (desktop) | Measured today, Hearthfen square | Gap at Low |
-| --- | --- | --- | --- | --- | --- |
-| Draw calls | ≤ 120 | ≤ 180 | ≤ 400 | 254 (Low) | −53% needed |
-| Triangles | ≤ 250k | ≤ 450k | ≤ 1.5M | 779k (Low) | −68% needed |
-| Frame time | p95 ≤ 33.3 ms | p95 ≤ 33.3 ms | p95 ≤ 16.7 ms | Not measured | — |
+The totals are unchanged from V3 and are **not** weakened. V5 splits them by pass, so it is visible whether shadows and post can fit. All counts are per frame, measured with the corrected method (`Docs/perf/README.md` §3).
 
-The budgets are **not** weakened to fit the new graphics. The reductions come from:
+| Budget | Low (phone) | Medium (phone) | High (desktop) | Ultra (desktop, optional G-17) |
+| --- | --- | --- | --- | --- |
+| Main pass draw calls | ≤ 115 | ≤ 115 | ≤ 250 | ≤ 300 |
+| Shadow pass draw calls | 0 (blob decals are in the main pass) | ≤ 55 (2 cascades, casters only, distance 40 m) | ≤ 130 (3 cascades) | ≤ 180 (4 cascades) |
+| Post and UI full-screen passes | ≤ 5 | ≤ 10 | ≤ 20 | ≤ 25 |
+| **Total draw calls** | **≤ 120** | **≤ 180** | **≤ 400** | ≤ 505 |
+| Main pass triangles | **≤ 250k** | ≤ 450k | ≤ 1.5M | ≤ 2.5M |
+| Shadow pass triangles | 0 | ≤ 150k | ≤ 600k | ≤ 1M |
+| Shader programs, cold start in Hearthfen | ≤ 28 | ≤ 44 | ≤ 52 | ≤ 60 |
+| Textures, single zone, cold | ≤ 300 | ≤ 320 | ≤ 340 | — |
+| Texture growth after six zones and a return | ≤ +20% over cold (PERF-03) | Same | Same | Same |
+| Frame time (real device only) | p95 ≤ 33.3 ms | p95 ≤ 33.3 ms | p95 ≤ 16.7 ms | p95 ≤ 16.7 ms |
+| Measured today (Hearthfen square, Low, 1280×720) | 254 calls / 779k tris / 36 programs / 292 textures | Not validly measured | Not measured | Does not exist |
 
-1. Re-enabling culling on skinned actors.
-2. Merging and instancing static village geometry.
-3. Grass density by tier.
-4. LODs on trees and buildings.
+**Can the features fit?** Medium adds a shadow pass. In three.js that pass re-draws every shadow-casting mesh once per cascade. Fitting 55 shadow calls needs three things:
 
-Devin must log `__veyr.heavy(20)` for each benchmark scene first and attribute the gap before choosing which to do (BENCH-02).
+1. Only actors, buildings and big rocks cast.
+2. Foliage chunks cast only within 40 m.
+3. Merged chunks cast as one call each.
+
+So the main-pass reduction from step 2 of §4.1 is a **precondition** for G-03, not a nice-to-have. If BENCH-02 shows the main pass cannot reach 115 at Medium after the recovery tasks, the response is **not** to raise the budget. It is to:
+
+- cut the Medium shadow distance (40 → 25 m);
+- drop the second cascade;
+- or take Medium's shadows to blob shadows plus a single cascade for actors only.
+
+Whichever is chosen is recorded in the stage report.
+
+**Shader programs.** The program targets are measurable, because `renderer.info.programs` lists every compiled `WebGLProgram` with its cache key. They are achievable if PERF-04 removes the per-value cache keys and G-02 folds the four material types into the factory's few bases. They are still **targets until BENCH-02 attributes the 36 / 108**. If the attribution shows a floor above the target (for example, three.js compiling depth variants for every custom-chunk material), Devin files the evidence and the owner decides. The target never changes silently.
+
+### 4.4 Material architecture (V5; G-02 and PERF-04)
+
+**One factory, few bases, parameters as uniforms.** `web/src/game/engine/materials.ts` becomes the only place that constructs world materials. Zone builders ask for a material by *role*.
+
+```ts
+// engine/materials.ts (target interface; G-02)
+type Role = "stone" | "plaster" | "timber" | "thatch" | "slate" | "metal" | "cloth" | "foliage" | "bark"
+          | "ground" | "water" | "skin" | "emissive" | "toy" | "bone";
+type Look = { tint?: number; roughness?: number; paint?: number; wet?: number; wind?: WindParams; atlasTile?: number };
+function mat(role: Role, look?: Look): THREE.Material;   // cached by (role, feature flags), never by numeric look values
+```
+
+**Bases.** Each base is one `MeshStandardMaterial` program per feature combination. Numeric looks (tint, roughness, paint amount, wind strength, water flow) are **per-instance attributes or uniforms**, so they never form part of `customProgramCacheKey`.
+
+| Base | Features | Used by |
+| --- | --- | --- |
+| `world` | Painted chunk; vertex colour; atlas map | Buildings, props, rocks |
+| `world+wind` | `world` + sway, driven by a vertex attribute | Foliage, cloth, banners |
+| `terrain` | Splat with four layers and triplanar on slopes | Ground |
+| `water` | Water chunk with flow uniforms | Water |
+| `actor` | Skinned `MeshStandardMaterial` + rim chunk (from `engine/rig.ts` `rimPatch`) | Player, NPCs, foes |
+| `unlit` | `MeshBasicMaterial` | UI-in-world, decals |
+
+**Rules (enforced by a unit test in PERF-04).**
+
+1. No `customProgramCacheKey` may contain a number.
+2. No zone file calls `new THREE.Mesh*Material` directly; `grep` in CI fails the build.
+3. Each base's program count, read from `renderer.info.programs` after warm-up, is reported in the BENCH output.
+4. Material *instances* are cached by role and look, so two cottages with the same look share one material.
+5. Texture atlases are per kit (trim sheet, props, foliage, weapons), so merging per material is possible (G-13).
+
+### 4.5 Making Low attractive, not an emergency fallback (V5)
+
+Low is the tier most players on phones will see. **Its look is designed, not subtracted.**
+
+| Low technique | Purpose | Cost |
+| --- | --- | --- |
+| Baked vertex AO on every kit piece and chunk (exists as `aoTint`; extend it to kit assets) | Grounds objects without SSAO | 0 at runtime |
+| Blob shadow decals under every actor and large prop (pooled) | Contact and readability | 1 merged call |
+| Rim light chunk on characters (exists: `rimPatch`) | Silhouettes read against busy ground | 0 |
+| Colour grade folded into the tone-mapping output pass (no composer) | Keeps each region's palette (`ZONE_GRADES`) | ≈ 0 |
+| Height fog (exists: `installHeightFog`) tuned per region | Depth and atmosphere at 95–100 m | 0 |
+| Landmark impostors at the horizon (G-14) | Sense of place beyond the draw distance | 1–2 calls |
+| Ground texture variation (splat macro tint) in place of grass | Fields don't look bare | 0 |
+| Emissive flicker in place of lights (fire, lanterns) | Night still reads | 0 |
+| Boss tells, decals and red-tell flashes identical to High | Gameplay never depends on tier | — |
+
+**Acceptance (VR-01 Low set).**
+
+- The owner and two testers rate the Low screenshots of all six benchmark views at ≥ 3/5 for "looks intentional", against today's Low.
+- No view looks flat-shaded or unlit.
+
+### 4.6 Sources of draw calls (to attribute in BENCH-02)
+
+| Source | Today | V5 treatment |
+| --- | --- | --- |
+| Procedural buildings in `overworld.ts` and zone builders (many meshes per building) | Not merged | G-13: merge per material per 32 m chunk; instance repeated whole buildings |
+| Props (barrels, fences, graves) | Some `Scatter` instancing | G-13: every repeated prop instanced through `Scatter` |
+| Foliage and clutter | `ChunkBatch`: one call per material per 64 m chunk | G-12a: two LOD levels per chunk (full, 35% decimated) + impostor cards beyond 120 m |
+| Actors (players, foes, NPCs) | Culling disabled on skinned glTF meshes | P0-12: precomputed bounds |
+| Effects (particles, decals, glows) | Several systems | One call per system (exists); count them in BENCH-02 |
+| Water, sky, terrain | 1–4 calls | Unchanged |
 
 ## 5. Animation system
 
@@ -256,7 +411,7 @@ Sidecar `clips.json` beside each model (glTF has no standard event track, and Bl
                      "trail": [0.15, 0.32], "step": [0.0, 0.2, 0.35], "sfx": { "swing": 0.16 } } }
 ```
 
-`tools/assets/export_markers.py` writes it from Blender pose markers. For KayKit clips the file is authored once by hand. One accessor (`engine/anim/markers.ts`) serves gameplay (the hit window), effects (the trail), audio (swing) and footsteps (`step`). **Gameplay reads damage windows only from here**, so animation and hits cannot disagree (K-01).
+`tools/assets/export_markers.py` writes it from Blender pose markers. For KayKit clips the file is authored once by hand. One accessor (`engine/anim/markers.ts`) serves gameplay (the hit window), effects (the trail), audio (swing) and footsteps (`step`). **Gameplay reads damage windows only from here**, so animation and hits cannot disagree (CB-01).
 
 ### 5.4 Blending architecture
 
@@ -264,19 +419,50 @@ Sidecar `clips.json` beside each model (glTF has no standard event track, and Bl
 
 | Module | Role |
 | --- | --- |
-| `Locomotion` | 1D blend by speed (idle, walk 2.2, run 5.2, sprint 7.0 m/s); start, stop and 180° turn clips; 2D strafe blend under lock |
+| `Locomotion` | 1D blend by actual speed at the controller's nodes: idle < 0.3, walk 1.6, run 4.2, sprint 6.4 m/s (gameplay design §13.1 is the single source); clip playback rate = node speed ÷ the clip's measured `speed` in `clips.json`, clamped 0.8–1.25; start, stop and 180° turn clips; 2D strafe blend under lock |
 | `ActionSlot` | One full-body action at a time with cross-fade-in 0.08 s and out 0.15 s; its normalised time drives the markers |
 | `UpperLayer` | Additive upper-body clips: drink, cast, block-while-moving |
 | `FootIK` | Two-bone IK per leg from `groundAt`, ±25 cm, blended out during actions |
 | `LookAt` | Head and chest toward the lock target or dialogue partner, clamped 60° |
 
-### 5.5 Migration from today's code
+### 5.5 Migration from today's code, with the existing KayKit models (V5)
 
-1. Wrap `ModelActor.pose()` behind the new `ActionSlot` API. Behaviour is identical, verified by harness frame captures (N-00).
-2. Move the player to `Locomotion` + `ActionSlot` with KayKit clips (N-01).
-3. Move humanoid foes (N-03).
-4. Quadrupeds (N-06).
-5. The procedural `Poser` stays for Cookie, the rocking horse and fallback.
+**What exists** (GLB inspection, 29 November).
+
+- The five adventurer bodies share one 41-joint skeleton. `adv_knight.glb` carries the 18 shared clips:
+  - attacks: `1H_Melee_Attack_Chop`, `…_Slice_Diagonal`, `…_Slice_Horizontal`, `…_Stab`, `2H_Melee_Attack_Chop`;
+  - defence and movement: `Blocking`, `Dodge_Forward`, `Idle`, `Walking_A`, `Running_A`;
+  - reactions: `Hit_A`, `Death_A`;
+  - other: `Cheer`, `Interact`, `Sit_Floor_Idle`, `Spellcast_Shoot`, `Unarmed_Melee_Attack_Punch_A/B`.
+- The four skeleton GLBs share the same 41 joints with 13 clips (adding `Idle_Combat`, `Spellcast_Raise` and `Walking_D_Skeletons`).
+- The five Quaternius animals each have their own rig (38–51 joints) and 7 clips (`Walk`, `Gallop`, `Attack` or `Attack_Headbutt`, `Idle_HitReact_Left`, `Death`, `Eating`, `Idle`).
+
+**Steps.**
+
+1. **N-00:** wrap `ModelActor.pose()` behind `ActionSlot`. Behaviour is identical, proven by seeded frame captures.
+2. **N-02:** hand-author `clips.json` for the 18 adventurer clips and 13 skeleton clips.
+   - Markers: `windup_end`, `active`, `cancel_from`, `trail`, `step`, `sfx`. Natural `speed` for the locomotion clips.
+   - Gameplay reads hit windows only from these files from then on (CB-01).
+   - **Rule: a clip whose visible contact falls outside its `active` window fails CT-02**, so a weapon can never visibly hit outside its collision window.
+3. **N-01:** `Locomotion` on `Idle` / `Walking_A` / `Running_A` at the node speeds in §5.4. Sprint plays `Running_A` at `6.4 / speed(Running_A)`. Strafe under lock-on uses `Walking_A` with procedural hip yaw until strafe clips exist.
+4. **CB-02:** family movesets map onto the existing attack clips.
+   - **Sword:** `Slice_Horizontal`, `Slice_Diagonal`, `Chop`.
+   - **Mace:** `2H_Chop` for the heavy and `Chop` for the light.
+   - **Spear:** `Stab`.
+
+   Timing is distinguished by playback rate, from `swingScale` today. Each family's `clips.json` entry declares its own windows.
+5. **N-03:** directional reactions, as additive offsets on `Hit_A` (front/back/left/right) and as a procedural stagger and knockdown, until A-01's clip list delivers real clips.
+6. **N-06:** quadrupeds keep their Quaternius rigs. A `clips.json` per animal gives `Attack` its windows, and the wolf `Gallop` gets a natural speed.
+7. **Bosses.**
+   - **Cookie** and the rocking horse keep the procedural `Poser`.
+   - **Finlay** already wears the knight body (commit `d194a0d`), so his tables move to `clips.json` timing in BS-04.
+   - **The Grave King** uses `skeleton_warrior.glb` as placeholder until A-08, with timing from `bossTables.ts`, since Poser-driven attacks have no clips.
+
+**One timing source.** The shared contract is `engine/anim/markers.ts` (CB-00).
+
+- `hitWindow(clip)`, `trail(clip)`, `sfxAt(clip)` and `steps(clip)` all read `clips.json`, falling back to the action's `hitAt` when a clip has no entry.
+- Gameplay (CB-01), the trail (F-01), audio (CB-07, AU-02) and footsteps (AU-01) all call this module, so they cannot disagree.
+- Procedural bosses expose the same interface from their tables.
 
 ### 5.6 Required clip list (minimum viable set, per humanoid)
 
@@ -349,49 +535,61 @@ Priority is visible gain per cost. **No commission is approved** (D5).
 - Names per art bible §28.
 - One row in `Docs/art/ASSET_REGISTER.csv`, giving source, licence, author, date, tool, and AI assistance (yes/no and how it was cleaned).
 
-## 8. Benchmark and screenshot procedure (BENCH)
+### 7.1 Production route, dependencies and acceptance per asset (V5)
 
-**Scenes.** The six fixed views used today:
+**Routes.**
 
-| Scene | Zone | Local x, z | Facing (yaw) | Hour |
-| --- | --- | --- | --- | --- |
-| `hearthfen_square` | `over` | 1.5, −16 | 3.3 | 10 |
-| `forest_edge` | `over` | −4, 72 | 0.1 | 13 |
-| `harrenvale` | `kingdom` | 0, 0 | 0.5 | 15 |
-| `mire` | `mire` | 0, 0 | 0.4 | 14 |
-| `keep` | `keep` | 0, 40 | 0 | 12 |
-| `waste` | `waste` | 0, 0 | 0.3 | 13 |
+| Route | Meaning | Approval |
+| --- | --- | --- |
+| **D** | Devin can make it in code, procedurally or in Blender, or by assembling CC0 sources | None needed |
+| **P** | Purchase of an existing licensed pack | Owner approval (D5) |
+| **C** | Commission from an artist | Owner approval (D5) |
 
-Four more are added for V4 targets:
+**Every asset** also gets:
 
-- the castle nursery arena;
-- the Kennels;
-- the Citadel throne;
-- the cold-open Kingsroad.
+- an `ASSET_REGISTER.csv` row (P0-04);
+- an `npm run assets:check` pass, covering licence, budgets and export;
+- a before/after screenshot at the six benchmark views where it appears.
 
-**Settings.** Each scene at Low, Medium and High. Viewports:
+| # | Asset | Route (and fallback) | Geometry and LOD | Textures and material | Rig and clips | Export | Depends on | Integration path | Acceptance (beyond the common checks) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Player base + rig | **C** (fallback: KayKit bodies with A-24 variety) | 15k / 6k / 2.5k at 0 / 12 / 25 m | 2048 / 1024 / 512 atlas; albedo, normal, ORM; skin and hair as uniforms; `actor` base | 41 KayKit joints + neck, clavicle, jaw, cloak.1–3, back_slot, hip_slot.l; clip list §5.6 | glb, +Y up, metres, one skin, clips separate | D4, D5, A-01 | `engine/models.ts` `ModelActor`; `play/gear.ts` `syncGear` | §2.1 checks; foot-slide < 5 cm; grip within 1 cm |
+| 2 | Building kit + trim sheet | **D**: Blender over CC0 trims (P if quality is short) | 300–1,500 a piece; LOD1 at 40 m | 2048 trim + 1024 sets; `world` base | — | glb, meshopt, KTX2 | A-10, A-11 | `cottage()` and similar builder calls keep their signatures (§3.1); G-13 merge | Hearthfen square ≤ 120 calls at Low; VR-01 approval |
+| 3 | Terrain layer sets | **D**: ambientCG / Poly Haven CC0, graded | — | 1024 per layer (albedo, normal, ORM); `terrain` base | — | KTX2 | A-10 | `engine/terrain.ts` (G-10) | No visible tiling at 30 m; ≤ 1 extra program |
+| 4 | Trees and plants | **D**: Blender + CC0 bark and leaf textures | 1.5–2.5k + cards; chunk LOD | 2048 foliage atlas; `world+wind` | Wind weights in vertex colour | glb | A-11 | `engine/kit.ts` `treeGeo` replaced by kit meshes in `ChunkBatch` | Forest-edge view ≤ 250k triangles at Low |
+| 5 | Rocks and cliffs | **D**: Blender sculpt + decimate, triplanar | 300–1,000 | 1024 + triplanar | — | glb | A-11 | `rockGeo` replaced | No floating rocks (ground-contact test) |
+| 6 | Armour sets on the new base | **C** (fallback: KayKit grafts as today) | 2–5k a piece | 1024 a set | Skinned to #1 | glb | #1 | `gear.ts` | §2.1 clipping test, 20 poses |
+| 7 | Weapons per family and tier | **D**: Blender, 6 families × 5 metals sharing heads and hafts | 800–2,500 | Shared 1024 weapon atlas; metal colour by uniform | Grip point matches `handslot` | glb | A-11 | `play/weapons.ts` `weaponModel` | Grip ≤ 1 cm; family readable at 30 px (three testers) |
+| 8 | Grave King + arena kit | Arena **D**; King **C** (fallback: `skeleton_warrior.glb` + crown and cloak attachments) | King 18–22k; arena pieces 500–3,000 | 2048 | Humanoid skeleton; throne idle, sit-to-stand, sweep, kneel command, throw and catch, retreat, death | glb | BS-01 (placeholder first) | `bosses/graveking.ts`, `zones/citadel.ts` | BT-GRAVEKING set; owner VR approval |
+| 9 | Finlay | **C** (fallback: shipped knight body) | 16–20k | 2048 | Humanoid; helm on and off | glb | A-01 | `bosses/finlay.ts` | BT-FINLAY set |
+| 10 | Boe | **C** (fallback: shipped) | 12–15k | 2048 | Quadruped + wing bones | glb | N-06 | `bosses/boe.ts` | BT-BOE set |
+| 11 | Cookie | **C** (fallback: shipped procedural) | 12–15k | 2048 | Own rig with Poser | glb | — | `boss.ts` | BT-COOKIE set |
+| 12 | Foe hero meshes | **D** for edits of the KayKit and Quaternius bases (tabards, weeds, chains); **C** for new bodies | 3–8k | 1024 | Shared humanoid or quadruped | glb | A-01 | `play/mobs.ts` | Each family distinguishable at 30 px |
+| 13 | Props, interiors, region specials | **D** | 100–3,000 | Props atlas | — | glb | A-11 | Zone builders | §3.5 dressing rule review |
+| 14 | Landmark impostors | **D**: baked from the landmark meshes | 512 octahedral atlas | — | — | KTX2 | #2, G-12b | `zones/*` (G-14) | Landmark visible on region entry |
+| 15 | Hunt elites, courtiers, toy soldiers | **D**: reuse plus attachments | Reuse | Existing | Existing | glb | EN-01 | mobs, bosses | Silhouette distinct from base foes |
 
-- 390×844 portrait;
-- 844×390 landscape;
-- 1280×720;
-- 1920×1080.
+**Priority for visible gain.** The order is:
 
-Device pixel ratio 1 headless.
+1. #2 (buildings);
+2. #3 (terrain);
+3. #4 (trees);
+4. #7 (weapons);
+5. #8 arena;
+6. #5 (rocks);
+7. #13 (props);
+8. #14 (impostors);
+9. #15 (Hunt elites, courtiers, toy soldiers).
 
-**Procedure** (`web/scripts/bench.mjs`, BENCH-01):
+These are all route **D**, so they need no spending, and they cover the whole visible world. The **C** items (#1, #6, #8 King, #9–#12) follow only if D5 is approved; each has a shipped fallback, so nothing is blocked.
 
-1. Fresh single-player character with `god` on.
-2. For each scene: `setHour`, `loadZone`, `teleport`, `face`, then wait for 10 frames.
-3. Record `__veyr.perf()` (calls, triangles, geometries, textures, programs) and `__veyr.heavy(20)`.
-4. Take a screenshot with the HUD hidden.
-5. Save JSON plus PNGs under `Docs/perf/bench/<date>-<commit>/`.
+## 8. Benchmark and screenshot procedure
 
-**What counts.**
+**Moved in V5** to the single benchmark package, `Docs/perf/README.md`. It covers tiers, the twelve views, viewports, cold, warm, traversal and disposal runs, per-pass counting, memory, real-device frame times and screenshot comparison.
 
-- **Headless** results are valid for counts and screenshots only.
-- **Device** runs use the same scenes through a `?bench=1` URL on the reference phones, with a 60 s `perfLog` per scene for frame-time percentiles.
+This section previously defined the procedure. It is kept only as a pointer, so the two cannot disagree.
 
-**Rule.** Every graphics PR attaches the before/after JSON and screenshots for the scenes it touches, at Low and High, at 844×390 and 1280×720.
+**Rule.** Every graphics PR attaches the before/after BENCH JSON and screenshots for the views it touches: Low and High, at 844×390 and 1280×720. Counts follow the README §3 method. Frame-time claims need the device method in README §6.
 
 ## 9. Pipeline steps (unchanged in substance)
 
