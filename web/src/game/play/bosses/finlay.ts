@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
+import { Pressure } from "../../data/bosstune.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
@@ -244,6 +245,8 @@ export class Finlay implements Boss {
   decal: Decal | null = null;
   /** seconds in phase 3 since the last rite ended */
   riteClock = 0;
+  /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts): the Grave King has his own */
+  private tide: Pressure<PlayerState>;
   private riteQ: { q: PlayerState; at: number }[] = [];
   private riteEl = 0;
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
@@ -260,6 +263,7 @@ export class Finlay implements Boss {
   private greeting: string;
   constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string } = {}) {
     this.def = def;
+    this.tide = new Pressure<PlayerState>(def.id);
     this.greeting = o.greeting ?? "You're late.";
     this.phaseNames = o.phases ?? ["", "The captain", "Helm off", "The rite"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
@@ -321,6 +325,7 @@ export class Finlay implements Boss {
 
   reset() {
     this.clearFight();
+    this.tide.reset();
     this.hp = this.max;
     this.st = "dormant";
     this.phaseN = 1;
@@ -469,6 +474,12 @@ export class Finlay implements Boss {
     this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : 0x000000);
     this.plateMat.emissiveIntensity = 0.7;
     if (this.puppet) return this.puppetUpdate(dt);
+    // not during his own rite: one set of circles at a time
+    if (this.fighting && this.st !== "intro" && this.st !== "rite") {
+      for (const h of this.tide.step(dt, this.phaseN, this.foes(), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
     // took over a fight whose last blow landed while this client was a puppet
     if (this.fighting && this.hp <= 0) this.beginDeath();
     if (this.st === "dormant") {
@@ -665,7 +676,7 @@ export class Finlay implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, dmg, this.x, this.z, { ...o, src: "finlay" });
+      this.env.hurt(q, Math.round(dmg * (this.tide.tune()?.dmg ?? 1)), this.x, this.z, { ...o, src: "finlay" });
       any = true;
     }
     return any;
@@ -688,7 +699,7 @@ export class Finlay implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35;
+    this.cd = (t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1);
     this.go("stalk", 0);
   }
 

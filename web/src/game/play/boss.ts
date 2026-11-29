@@ -4,7 +4,8 @@ import type { Decal } from "../engine/fx";
 import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, type Rig } from "../engine/rig";
 import { COOKIE_HP } from "../content";
 import { BOSSES } from "../data/bosses.ts";
-import type { Boss } from "./bossapi";
+import { Pressure } from "../data/bosstune.ts";
+import type { Boss, BossEnv } from "./bossapi";
 import { DUN } from "../world/layout";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -52,6 +53,8 @@ export class Cookie implements Boss {
   st: St = "dormant";
   t = 0;
   dur = 1;
+  /** how hard it fights for this many fighters, and its pressure attack (data/bosstune.ts) */
+  private press = new Pressure<PlayerState>("cookie");
   phaseN = 1;
   coat = 0;
   armature = 0;
@@ -97,7 +100,7 @@ export class Cookie implements Boss {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(private env: Env, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
+  constructor(private env: BossEnv, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
     this.rig = buildCookie();
     this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
     this.rig.mesh.material = this.mat;
@@ -146,6 +149,7 @@ export class Cookie implements Boss {
 
   reset() {
     this.clearFight();
+    this.press.reset();
     this.hp = this.max;
     this.st = "dormant";
     this.phaseN = 1;
@@ -223,7 +227,7 @@ export class Cookie implements Boss {
       if (!again && this.hitSet.has(q)) continue;
       if (!test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, dmg, sx, sz, { ...o, src: "cookie" });
+      this.env.hurt(q, Math.round(dmg * (this.press.tune()?.dmg ?? 1)), sx, sz, { ...o, src: "cookie" });
       any = true;
     }
     return any;
@@ -574,6 +578,11 @@ export class Cookie implements Boss {
   /** Per-frame; `inArena` is whether the player stands in the courtyard. */
   update(dt: number, inArena: boolean) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.fighting && this.st !== "intro") {
+      for (const h of this.press.step(dt, this.phaseN, this.foes(), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
     // took over a fight whose last blow landed while this client was a puppet
     if (this.fighting && this.hp <= 0) this.beginDeath();
     const env = this.env;
@@ -1063,7 +1072,7 @@ export class Cookie implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = t + (this.phaseN === 1 ? 0.6 : this.phaseN === 2 ? 0.4 : 0.3) + rng() * 0.4;
+    this.cd = (t + (this.phaseN === 1 ? 0.6 : this.phaseN === 2 ? 0.4 : 0.3) + rng() * 0.4) * (this.press.tune()?.pace ?? 1);
     this.go(this.onBox ? "perch" : "waddle", this.onBox ? 0.3 : 0);
   }
 }
