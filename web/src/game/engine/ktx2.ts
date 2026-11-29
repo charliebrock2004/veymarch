@@ -50,7 +50,11 @@ export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoade
       const embedded = () => parser.loadTextureImage(index, def.extensions?.EXT_texture_webp?.source ?? def.source ?? 0, parser.textureLoader);
       let plain: Promise<THREE.Texture> | null = null;
       return loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then(
-        (tex) => {
+        (shared) => {
+          // two models asking for one file at the same moment are handed the same texture: take a copy (same GPU
+          // upload) so each model keeps its own sampler settings and its own image for repainting
+          const tex = shared.clone();
+          tex.needsUpdate = true;
           tex.name = def.name ?? "";
           tex.magFilter = (FILTER[sampler.magFilter ?? 9729] ?? THREE.LinearFilter) as THREE.MagnificationTextureFilter;
           // a compressed texture cannot have mips generated on the GPU: use them only if the file carries them
@@ -79,15 +83,15 @@ export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoade
  * RGBA8 (with a mip chain where one is generated) or the sum of the compressed mip levels. Render targets are not counted.
  */
 export function sceneTextureStats(renderer: THREE.WebGLRenderer, scene: THREE.Object3D) {
-  const seen = new Set<THREE.Texture>();
+  const seen = new Set<THREE.Texture["source"]>(); // copies of a texture share one upload
   const out = { count: 0, bytes: 0, compressed: 0, compressedBytes: 0, canvas1k: 0, compressedSizes: [] as number[] };
   scene.traverse((o) => {
     const mats = (o as THREE.Mesh).material;
     for (const m of mats ? (Array.isArray(mats) ? mats : [mats]) : []) for (const v of Object.values(m)) {
       const tex = v as THREE.Texture | null;
-      if (!tex?.isTexture || seen.has(tex)) continue;
-      seen.add(tex);
+      if (!tex?.isTexture || seen.has(tex.source)) continue;
       if (!(renderer.properties.get(tex) as { __webglTexture?: unknown }).__webglTexture) continue;
+      seen.add(tex.source);
       const c = tex as THREE.CompressedTexture, img = (tex.image ?? {}) as { width?: number; height?: number };
       const w = img.width ?? 0, h = img.height ?? 0;
       const bytes = c.isCompressedTexture ? c.mipmaps.reduce((s, mip) => s + ((mip.data as ArrayBufferView | null)?.byteLength ?? 0), 0) : Math.round(w * h * 4 * (tex.generateMipmaps ? 4 / 3 : 1));
