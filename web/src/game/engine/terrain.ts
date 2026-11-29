@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "./tag";
 import { clamp, distToPolyline, fbm, lerp, smoothstep } from "./noise";
 import { detailTex } from "./textures";
 import { painted } from "./kit";
@@ -186,6 +187,7 @@ export function buildTerrain(): Terrain {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "terrain";
+  tag(mesh, "terrain");
 
   const grid = (arr: Float32Array, x: number, z: number) => {
     const fx = clamp((x - BOUNDS.minX) / STEP, 0, nx - 1.0001);
@@ -270,6 +272,7 @@ export function buildFieldTerrain(o: { ox: number; bounds: { minX: number; maxX:
   const mesh = new THREE.Mesh(geo, painted(new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex() }), 0.85));
   mesh.receiveShadow = true;
   mesh.name = "terrain";
+  tag(mesh, "terrain");
   const grid = (arr: Float32Array, wx: number, z: number) => {
     const fx = clamp((wx - o.ox - B.minX) / step, 0, nx - 1.0001);
     const fz = clamp((z - B.minZ) / step, 0, nz - 1.0001);

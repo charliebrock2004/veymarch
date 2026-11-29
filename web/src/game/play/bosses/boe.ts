@@ -6,6 +6,7 @@ import { ZONES } from "../../data/zones.ts";
 import { LINES } from "../../content";
 import { Poser, rimmed, type Rig } from "../../engine/rig";
 import type { Decal } from "../../engine/fx";
+import { tag as tagCat } from "../../engine/tag";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
 import type { Mob } from "../mobs";
@@ -116,7 +117,7 @@ class DogBuilder {
     mesh.bind(new THREE.Skeleton(this.list));
     mesh.castShadow = true;
     mesh.frustumCulled = false;
-    const group = new THREE.Group();
+    const group = tagCat(new THREE.Group(), "actor");
     group.add(mesh);
     const rest: Record<string, THREE.Vector3> = {};
     for (const b of this.list) rest[b.name] = b.position.clone();
@@ -280,7 +281,7 @@ function buildCollar() {
   geo.rotateX(0.5);
   geo.translate(0, 0.035, 0.025);
   const mat = rimmed(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff2410, emissiveIntensity: 0 }));
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = tagCat(new THREE.Mesh(geo, mat), "actor");
   mesh.castShadow = true;
   return { mesh, mat };
 }

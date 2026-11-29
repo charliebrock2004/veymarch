@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "./tag";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -53,7 +54,7 @@ export class ModelActor {
   /** `headScale` shrinks a stock model's oversized head toward the game's own proportions; `tint` mutes its colours. */
   constructor(private tpl: ModelTemplate, scale: number, private headScale = 1, tint = 0xffffff, anim?: ModelTemplate) {
     if (anim) this.tpl = { scene: tpl.scene, clips: anim.clips };
-    this.root = cloneSkinned(tpl.scene);
+    this.root = tag(cloneSkinned(tpl.scene), "actor");
     this.root.scale.setScalar(scale);
     this.mixer = new THREE.AnimationMixer(this.root);
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();

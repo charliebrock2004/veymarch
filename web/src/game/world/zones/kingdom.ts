@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { watery, ChunkBatch, Batch, Scatter, boxUV, bushGeo, flowerGeo, grassGeo, logGeo, prep, rockGeo, stumpGeo, tint, treeGeo, wheatGeo, type Cullable, type TreeKind } from "../../engine/kit";
 import { clamp, distToPolyline, fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
@@ -1307,7 +1308,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   {
     const g = new THREE.PlaneGeometry(700, 340, 1, 1);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, waterMat);
+    const m = tag(new THREE.Mesh(g, waterMat), "water");
     m.position.set(W(0), WL, -104 - 170);
     m.renderOrder = 2;
     m.receiveShadow = true;
@@ -1363,7 +1364,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
     parts.push(tint(mtn, 0xc8ccd4));
     const far = mergeGeometries(parts.map((g) => prep(g)), false);
     if (far) {
-      const m = new THREE.Mesh(far, M.flat);
+      const m = tag(new THREE.Mesh(far, M.flat), "sky");
       m.frustumCulled = false;
       root.add(m);
     }
@@ -1375,6 +1376,7 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   const scatters: Cullable[] = [];
   const forest = new ChunkBatch(96, 170);
   const clutter = new ChunkBatch(64, 110);
+  clutter.cat = "prop";
   const wheatSet = new Scatter([{ geo: wheatGeo(), mat: M.wheat }], 64, 130);
   const grassSets = [0, 1].map((i) => new Scatter([{ geo: grassGeo(i + 41, 14, 0.36), mat: M.grass }], 48, 55));
   const meadow = new Scatter([{ geo: grassGeo(49, 16, 0.2, 1.15), mat: M.grass }], 48, 45);
