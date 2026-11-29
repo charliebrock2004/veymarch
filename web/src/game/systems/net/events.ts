@@ -21,6 +21,14 @@ export class Seq {
   dup = 0;
   private last = new Map<string, number>();
   private seen = new Map<string, { set: Set<number>; order: number[] }>();
+  /** Senders whose history is never dropped to make room (the players present in the world). */
+  keep: (from: string) => boolean = () => false;
+
+  private evict(m: Map<string, unknown>) {
+    let out: string | undefined;
+    for (const k of m.keys()) if (!this.keep(k)) { out = k; break; }
+    m.delete(out ?? m.keys().next().value!);
+  }
 
   /** True when the bundle should be applied. A sender that sends no counter (an older client) is let through. */
   bundle(from: string, q: unknown): boolean {
@@ -30,8 +38,8 @@ export class Seq {
       this.stale++;
       return false;
     }
-    // a world holds four players: more senders than that are made up, and the oldest is forgotten
-    if (last === undefined && this.last.size >= Seq.SENDERS) this.forget(this.last.keys().next().value!);
+    // a world holds four players: more senders than that are made up, and the oldest made-up one is forgotten
+    if (last === undefined && this.last.size >= Seq.SENDERS) this.evict(this.last);
     this.last.set(from, q);
     return true;
   }
@@ -41,7 +49,7 @@ export class Seq {
     if (typeof i !== "number" || !Number.isFinite(i)) return true;
     let s = this.seen.get(from);
     if (!s) {
-      if (this.seen.size >= Seq.SENDERS) this.seen.delete(this.seen.keys().next().value!);
+      if (this.seen.size >= Seq.SENDERS) this.evict(this.seen);
       this.seen.set(from, (s = { set: new Set(), order: [] }));
     }
     if (s.set.has(i)) {

@@ -108,6 +108,7 @@ export class Room {
       this.elect();
       this.onPeers();
     });
+    this.seq.keep = (c) => this.peers.has(c);
     this.ch.onMessage((raw) => {
       let b = raw as Bundle;
       if (!b || typeof b.c !== "string" || b.c === this.cid) return;

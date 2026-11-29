@@ -234,4 +234,10 @@ test("MP-02 made-up senders do not grow the replay cache without limit", () => {
   for (let i = 0; i < 1000; i++) { s.bundle("x" + i, 1); s.event("x" + i, 1); }
   const sizes = s as unknown as { last: Map<string, number>; seen: Map<string, unknown> };
   assert.ok(sizes.last.size <= Seq.SENDERS && sizes.seen.size <= Seq.SENDERS);
+  // and they do not push out the history of a player who is present
+  const k = new Seq();
+  k.keep = (c) => c === "a";
+  k.bundle("a", 5); k.event("a", 7);
+  for (let i = 0; i < 1000; i++) { k.bundle("x" + i, 1); k.event("x" + i, 1); }
+  assert.deepEqual([k.bundle("a", 5), k.event("a", 7)], [false, false]);
 });
