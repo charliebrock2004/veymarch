@@ -1,6 +1,7 @@
 // Keeps what the game has already loaded so it opens with no connection. Single-player saves live on
 // the device already; this only covers the files. Shared worlds still need the network.
-const CACHE = "veyrmarch-v2";
+// The name stays the same between releases: a new name would drop the kept page before a new one is saved.
+const CACHE = "veyrmarch-v1";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -8,6 +9,9 @@ self.addEventListener("activate", (e) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // fonts used to come from another host; those copies are no longer read
+      .then(() => caches.open(CACHE))
+      .then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => new URL(r.url).origin !== self.location.origin).map((r) => c.delete(r)))))
       .then(() => self.clients.claim()),
   );
 });
