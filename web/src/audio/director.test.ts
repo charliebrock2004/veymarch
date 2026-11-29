@@ -257,6 +257,15 @@ test("battle music is heard indoors too, and gives the scene back to the synthes
   assert.deepEqual(run(scene({ indoor: true, zone: "castle" }), 12), { cue: null, track: null, synth: true });
 });
 
+test("a brush with a foe under a synthesised theme does not start the battle piece", () => {
+  const { d, run } = rig();
+  d.unlock();
+  run(scene({ indoor: true, zone: "castle" }), 5);
+  assert.deepEqual(run(scene({ indoor: true, zone: "castle", combat: 1 }), 1), { cue: null, track: null, synth: true });
+  assert.deepEqual(run(scene({ indoor: true, zone: "castle" }), 12), { cue: null, track: null, synth: true });
+  assert.equal(d.starts[WAR] ?? 0, 0);
+});
+
 test("the Grave King's piece is his alone: at once on his introduction, held through phases and death, gone when he falls", () => {
   const { tape, d, run } = rig();
   d.unlock();

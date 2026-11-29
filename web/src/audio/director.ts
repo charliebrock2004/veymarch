@@ -177,8 +177,9 @@ export class Director {
       this.want = id;
       this.wantSince = now;
     }
-    // a boss fight takes the music at once; anything else has to hold for a moment first
-    const settle = this.cur && !scene.boss ? this.settleSec : 0;
+    // a boss fight takes the music at once; anything else has to hold for a moment first. Battle music
+    // waits even where no recording is playing (a dungeon's synthesised theme), so a brush with a foe does not start it
+    const settle = !scene.boss && (this.cur || cue?.when.combatMin !== undefined) ? this.settleSec : 0;
     if (id !== this.active && now - this.wantSince < settle) return this.state();
     if (!cue) {
       this.park(scene.boss ? 0.6 : this.crossfadeSec);
