@@ -57,6 +57,7 @@ jobs:
           node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
           node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
           node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
+          node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:

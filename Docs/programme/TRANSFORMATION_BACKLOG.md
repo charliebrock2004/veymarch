@@ -270,6 +270,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-03a | partial | PR #1 comment | Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
 | Q-01 | partial | PR #2 | Checklist and pull request template written. Missing: its first use, in the next release pull request |
 | U-01 | partial | feature/U-01-design-tokens | Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280×720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390×844, 844×390, 1280×720 and 1920×1080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD ≤ 1 ms measurement |
+| U-20 | partial | feature/U-20-phone-layout | Behind `veyrmarch.ff.u20` (off). `ui-layout.mjs` (in CI) stands by a cache with the prompt, a hint and the objective up and compares bounding boxes with notch insets: on today's layout it finds 4 overlaps at 390×844 and 4 at 844×390; with the flag on, none, and every box is inside the safe area, at both phone sizes and at 1280×720 and 1920×1080. Missing: a layout grid (these are targeted rules), the zone title and banner still cross the objective in portrait while they show, boss bar and party list not measured, VR-02 pixel diff, a real phone and pad pass, the HUD ≤ 1 ms measurement |
 
 # Part B — Task cards
 
@@ -1474,6 +1475,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | U-20 / UI / 1 |
+| Status | **partial** (feature/U-20-phone-layout): Behind `veyrmarch.ff.u20` (off). `ui-layout.mjs` (in CI) stands by a cache with the prompt, a hint and the objective up and compares bounding boxes with notch insets: on today's layout it finds 4 overlaps at 390×844 and 4 at 844×390; with the flag on, none, and every box is inside the safe area, at both phone sizes and at 1280×720 and 1920×1080. Missing: a layout grid (these are targeted rules), the zone title and banner still cross the objective in portrait while they show, boss bar and party list not measured, VR-02 pixel diff, a real phone and pad pass, the HUD ≤ 1 ms measurement |
 | Priority | P0 |
 | Player-visible outcome | Nothing overlaps on a phone |
 | Existing problem | The vitals panel, hint banner and interact prompt overlap the objective and action cluster at 390×844/844×390 |

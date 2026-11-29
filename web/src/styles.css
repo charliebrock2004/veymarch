@@ -2371,8 +2371,8 @@ input {
 
 .vm-perfhud {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 4px);
-  left: calc(env(safe-area-inset-left, 0px) + 4px);
+  top: calc(var(--sat) + 4px);
+  left: calc(var(--sal) + 4px);
   z-index: 50;
   margin: 0;
   padding: 4px 6px;
@@ -2448,4 +2448,37 @@ html.vm-sheet-page body {
 .vm-sheet code {
   font-size: var(--fs-caption);
   color: var(--c-text-dim);
+}
+
+/* ---- U-20: phone layout, behind veyrmarch.ff.u20. Checked by scripts/ui-layout.mjs ---- */
+/* landscape phone: the objective keeps clear of the vitals, hints drop below them, and the prompt
+   sits between the minimap and the block button */
+@media (orientation: landscape) and (max-height: 460px) {
+  html[data-ff~="u20"] .vm-top {
+    width: min(320px, calc(100vw - 2 * (230px + max(var(--sal), var(--sar)))));
+  }
+  html[data-ff~="u20"] .vm-tip {
+    top: calc(112px + var(--sat));
+  }
+  html[data-ff~="u20"] .vm-prompt {
+    bottom: 150px;
+    max-width: 180px;
+  }
+}
+/* portrait phone: the resting stick clears the lock and bandage buttons; the turn-your-phone note
+   and hints stack above the prompt */
+@media (orientation: portrait) and (max-width: 460px) {
+  html[data-ff~="u20"] .vm-stick-ghost {
+    left: calc(70px + var(--sal));
+  }
+  html[data-ff~="u20"] .vm-rotate {
+    bottom: calc(286px + var(--sab));
+  }
+  html[data-ff~="u20"] .vm-tip {
+    bottom: calc(336px + var(--sab));
+  }
+  html[data-ff~="u20"] .vm-toast {
+    top: calc(240px + var(--sat));
+    bottom: auto;
+  }
 }
