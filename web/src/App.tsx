@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
+import { chartPoint, type Chart } from "./game/data/chart";
 import { Controls } from "./ui/Controls";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -385,7 +386,7 @@ function Compass({ hud }: { hud: Hud }) {
 const RADAR_COLOR: Record<string, string> = { m: "#d8473a", e: "#ff8a3a", b: "#ff3a2a", a: "#b9a98a", n: "#e7c35a", s: "#7fc4e8", p: "#c9b8ff", f: "#7fe08a", o: "#ffd66a" };
 
 /** A round minimap that turns with the camera: foes, people, shrines, roads out and the goal. */
-function Minimap({ hud }: { hud: Hud }) {
+function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const radar = hud.radar;
   useEffect(() => {
@@ -449,7 +450,7 @@ function Minimap({ hud }: { hud: Hud }) {
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;
-  return <canvas ref={ref} className="vm-minimap" aria-label="Minimap" />;
+  return <canvas ref={ref} className="vm-minimap" role="button" tabIndex={-1} aria-label="Minimap. Open the map" onClick={onOpen} />;
 }
 
 function Bar({ v, max, kind }: { v: number; max: number; kind: string }) {
@@ -462,7 +463,7 @@ function Bar({ v, max, kind }: { v: number; max: number; kind: string }) {
 
 function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   const [toast, setToast] = useState("");
-  const [title, setTitle] = useState<{ a: string; b: string; at: number } | null>(null);
+  const [title, setTitle] = useState<{ a: string; b: string; at: number; boss: boolean } | null>(null);
   useEffect(() => {
     if (!hud.toast) return;
     setToast(hud.toast);
@@ -471,10 +472,10 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
   }, [hud.toastId, hud.toast]);
   useEffect(() => {
     if (!hud.placeAt) return;
-    setTitle({ a: hud.place, b: hud.placeSub, at: hud.placeAt });
-    const t = setTimeout(() => setTitle(null), 3600);
+    setTitle({ a: hud.place, b: hud.placeSub, at: hud.placeAt, boss: hud.placeBoss });
+    const t = setTimeout(() => setTitle(null), hud.placeBoss ? 3600 : 4200);
     return () => clearTimeout(t);
-  }, [hud.placeAt, hud.place, hud.placeSub]);
+  }, [hud.placeAt, hud.place, hud.placeSub, hud.placeBoss]);
   const [hint, setHint] = useState(() => {
     try {
       return localStorage.getItem("veyrmarch.hint") !== "1";
@@ -540,6 +541,12 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>{hud.objectiveSub}</span>
               </div>
             )}
+            {title && !title.boss && title.a && (
+              <div className="vm-place" key={title.at} role="status">
+                <b>{title.a}</b>
+                {title.b && <span>{title.b}</span>}
+              </div>
+            )}
           </div>
         )}
         <div className="vm-topright">
@@ -555,7 +562,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="menu" size={24} />
           </button>
         </div>
-        {!hud.boss && <Minimap hud={hud} />}
+        {!hud.boss && <Minimap hud={hud} onOpen={() => api.map()} />}
       </div>
       {hud.tip && hud.mode === "play" && (
         <div className="vm-tip" key={hud.tip.at}>
@@ -568,7 +575,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           “{hud.bossLine.text}”
         </div>
       )}
-      {title && (
+      {title && title.boss && (
         <div className="vm-region" key={title.at}>
           <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} />
           <div>{title.a}</div>
@@ -885,6 +892,109 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   );
 }
 
+const CHART_COLOR = { shrine: "#7fd0e0", way: "#c9b58a", goal: "#f0c350", ally: "#8fd18a" } as const;
+const CHART_KEY = { shrine: "Shrine found", way: "Way on", goal: "Objective", ally: "Companion" } as const;
+
+/** The land the player stands in: its bounds, the ways out, shrines found, the objective, companions and the player. */
+function ChartView({ c }: { c: Chart }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    const g = cv?.getContext("2d");
+    if (!cv || !g) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = cv.clientWidth || 300;
+    const h = cv.clientHeight || 220;
+    cv.width = w * dpr;
+    cv.height = h * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const b = c.bounds;
+    const at = (x: number, z: number) => chartPoint(b, x, z, w, h, 22);
+    const [x0, y0] = at(b.maxX, b.maxZ);
+    const [x1, y1] = at(b.minX, b.minZ);
+    g.fillStyle = "rgba(231,220,200,0.07)";
+    g.strokeStyle = "rgba(215,164,65,0.45)";
+    g.lineWidth = 1;
+    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0);
+    // a 50 m grid, to give distance a scale
+    g.strokeStyle = "rgba(231,220,200,0.06)";
+    g.beginPath();
+    for (let x = Math.ceil(b.minX / 50) * 50; x <= b.maxX; x += 50) { const [px] = at(x, 0); g.moveTo(px, y0); g.lineTo(px, y1); }
+    for (let z = Math.ceil(b.minZ / 50) * 50; z <= b.maxZ; z += 50) { const [, py] = at(0, z); g.moveTo(x0, py); g.lineTo(x1, py); }
+    g.stroke();
+    g.font = "bold 10px Georgia, serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "rgba(231,220,200,0.6)";
+    g.fillText("N", w / 2, y0 - 10);
+    g.fillText("S", w / 2, y1 + 10);
+    g.fillText("E", x0 - 10, h / 2);
+    g.fillText("W", x1 + 10, h / 2);
+    g.font = "10px Georgia, serif";
+    for (const m of c.marks) {
+      const [px, py] = at(m.x, m.z);
+      g.fillStyle = CHART_COLOR[m.k];
+      g.beginPath();
+      if (m.k === "goal") { g.moveTo(px, py - 6); g.lineTo(px + 5, py); g.lineTo(px, py + 6); g.lineTo(px - 5, py); g.closePath(); }
+      else if (m.k === "ally") g.arc(px, py, 4, 0, Math.PI * 2);
+      else g.rect(px - 3.5, py - 3.5, 7, 7);
+      g.fill();
+      if (m.k !== "goal") {
+        const left = px > w / 2;
+        g.textAlign = left ? "right" : "left";
+        g.fillStyle = "rgba(231,220,200,0.82)";
+        const label = m.label.length > 26 ? m.label.slice(0, 25) + "…" : m.label;
+        g.fillText(label, px + (left ? -8 : 8), py < y0 + 10 ? py + 11 : py);
+      }
+    }
+    // the player: an arrow along the way they face (yaw 0 is north; +x is to the left)
+    const [mx, my] = at(c.me.x, c.me.z);
+    g.save();
+    g.translate(mx, my);
+    g.rotate(-c.me.yaw);
+    g.fillStyle = "#f4ead8";
+    g.strokeStyle = "#14110e";
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(0, -8);
+    g.lineTo(6, 6);
+    g.lineTo(0, 2.5);
+    g.lineTo(-6, 6);
+    g.closePath();
+    g.stroke();
+    g.fill();
+    g.restore();
+  }, [c]);
+  const kinds = [...new Set(c.marks.map((m) => m.k))];
+  const goal = c.marks.find((m) => m.k === "goal");
+  return (
+    <div className="vm-chart">
+      <h3 className="vm-chart-name">{c.name}</h3>
+      <canvas ref={ref} className="vm-chart-cv" role="img" aria-label={`Map of ${c.name}. You are marked with an arrow. ${c.marks.map((m) => `${CHART_KEY[m.k]}: ${m.label}`).join(". ")}`} />
+      <div className="vm-chart-key">
+        <span><i className="me" />You</span>
+        {kinds.map((k) => (
+          <span key={k}><i style={{ background: CHART_COLOR[k] }} className={k} />{CHART_KEY[k]}</span>
+        ))}
+      </div>
+      {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
+      {c.goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {c.goalElsewhere}</p>}
+      {c.alliesElsewhere.map((a) => (
+        <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>
+      ))}
+      <ol className="vm-lands">
+        {c.lands.map((l) => (
+          <li key={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
+            {l.visited ? l.name : "Not yet reached"}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
   const zones = [...new Set(m.shrines.map((s) => s.zoneName))];
@@ -892,13 +1002,15 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
     <div className="vm-panel-screen">
       <div className="vm-panel wide">
         <div className="vm-panel-head">
-          <h2>Shrines</h2>
+          <h2>Map</h2>
           <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
         <p className="vm-sub">{m.here ? "Rested. Travel to any shrine you have found, or close to stay." : "Rest at a shrine to travel."}</p>
         <div className="vm-journal vm-scroll">
+          <ChartView c={m.chart} />
+          <h3 className="vm-chart-name">Shrines</h3>
           {zones.map((zn) => (
             <div key={zn}>
               <h3 className="vm-zone-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(20,17,14,.92) 0%, rgba(20,17,14,.35) 60%, rgba(20,17,14,.1)), url(/art/zone-${m.shrines.find((x) => x.zoneName === zn)!.zone}.webp)` }}>

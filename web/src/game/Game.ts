@@ -24,6 +24,7 @@ import { buildSky } from "./engine/sky";
 import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
+import { chartOf, type Chart } from "./data/chart";
 import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -107,6 +108,8 @@ export type Hud = {
   place: string;
   placeSub: string;
   placeAt: number;
+  /** the title belongs to a boss's entrance (shown large); otherwise it is a quiet location notice */
+  placeBoss: boolean;
   toast: string;
   toastId: number;
   talk: { name: string; role: string; text: string; more: boolean; trades: { id: string; label: string; ok: boolean }[]; shop: string | null } | null;
@@ -121,7 +124,7 @@ export type Hud = {
   banner: { title: string; sub: string; at: number } | null;
   journal: JournalEntry[];
   /** shrines for fast travel: open while resting at one */
-  map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[] } | null;
+  map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[]; chart: Chart } | null;
   shop: { id: string; name: string; buys: boolean; stock: { id: string; name: string; price: number; ok: boolean }[]; sell: { uid: string; id: string; name: string; count: number; price: number }[] } | null;
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
   /** the boss line on screen (Finlay speaks) */
@@ -184,6 +187,8 @@ export type GameApi = {
   buy: (item: string, n: number) => void;
   sell: (uid: string, n: number) => void;
   journal: () => void;
+  /** opens the map from play (travel still needs a shrine) */
+  map: () => void;
   learn: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
@@ -559,6 +564,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let placeName = "";
   let placeSub = "";
   let placeAt = 0;
+  let placeBoss = false;
+  /** when each region's notice was last shown: stepping back and forth over a boundary does not repeat it */
+  const placeShown = new Map<string, number>();
+  const PLACE_AGAIN_MS = 90000;
   let region: string | null = null;
   let talk: Hud["talk"] = null;
   let talkQueue: string[] = [];
@@ -1196,7 +1205,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
-      place: placeName, placeSub, placeAt, toast, toastId, talk,
+      place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
       items: items.filter((s) => ITEMS[s.def] && ITEMS[s.def].kind !== "coin").map((s) => {
@@ -2104,7 +2113,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       here: mapHere,
       shrines: SHRINES.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: discovered.has(sh.id), here: sh.id === mapHere })),
+      chart: chart(),
     };
+  }
+
+  function chart(): Chart {
+    const obj = objective();
+    const now = performance.now();
+    const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
+    return chartOf({
+      zone: P.zone,
+      me: { x: P.x, z: P.z, yaw: P.yaw },
+      shrines: discovered,
+      visited: codex.z,
+      objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text } : null,
+      allies,
+    });
   }
 
   /** Fast travel: the server checks you stand at a shrine you know and moves you to another. */
@@ -3540,6 +3564,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         introBoss = zb;
         audio.bell(0.2, 523);
         placeAt = performance.now();
+        placeBoss = true;
         placeName = zb.def.name;
         placeSub = zb.def.title;
       }
@@ -3804,8 +3829,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             revealT = 3.2;
           }
           region = reg;
-          [placeName, placeSub] = regionTitle(reg);
-          placeAt = performance.now();
+          const shown = placeShown.get(reg);
+          if (shown === undefined || performance.now() - shown > PLACE_AGAIN_MS) {
+            [placeName, placeSub] = regionTitle(reg);
+            placeAt = performance.now();
+            placeBoss = false;
+          }
+          placeShown.set(reg, performance.now());
           push();
         }
         if (P.zone === "over" && world && Math.hypot(P.x - GATE.x, P.z) < 15 && gateOpen(seals) && !flags.gate && !gateOpening) startGate();
@@ -3891,6 +3921,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (e.code === "KeyI" || e.code === "Tab") {
       e.preventDefault();
       press("bag");
+    }
+    if (e.code === "KeyM") {
+      if (mode === "play") openMap(null);
+      else if (mode === "map") press("close");
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyT" || e.code === "KeyR") press("lock");
@@ -5038,6 +5072,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.reward();
       push();
     },
+    map() {
+      if (mode === "play") openMap(null);
+    },
     journal() {
       if (mode === "play" || mode === "pause") {
         mode = "journal";
@@ -5205,6 +5242,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         beginPlay();
         if (coldDue) startCold();
         placeAt = performance.now();
+        placeBoss = false;
         setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);
       });
     },
