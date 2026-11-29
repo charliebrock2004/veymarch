@@ -5553,7 +5553,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             const pr = props.get(mat);
             for (const prog of pr.programs ? pr.programs.values() : pr.currentProgram ? [pr.currentProgram] : []) {
               const u = users.get(prog) ?? new Map<string, number>();
-              const k = (mat.userData.ctor ? mat.userData.ctor + ":" : "") + mat.type + (mat.name ? ":" + mat.name : "");
+              // the patch function that built the material shows in its own cache key (`windy…`, `paint…`): that is the constructor
+              const made = mat.customProgramCacheKey();
+              const k = mat.type + (mat.name ? ":" + mat.name : "") + (made ? " <" + made + ">" : "");
               u.set(k, (u.get(k) ?? 0) + 1);
               users.set(prog, u);
             }
