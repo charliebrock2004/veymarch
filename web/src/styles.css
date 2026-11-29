@@ -2015,8 +2015,8 @@ input {
     height: 88px;
   }
 }
-/* a landscape screen this short brings the interaction prompt up to the minimap: the prompt takes the tap */
-@media (orientation: landscape) and (max-height: 400px) {
+/* on a short landscape screen (the small-minimap sizes) the interaction prompt can reach the minimap: the prompt takes the tap */
+@media (orientation: landscape) and (max-height: 460px) {
   .vm-minimap.is-prompt { pointer-events: none; }
 }
 .vm-tip {
