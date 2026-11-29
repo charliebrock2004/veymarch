@@ -7358,7 +7358,7 @@
   "MP-T0": [
    "done",
    "PR #5",
-   "CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in 10 min 26 s for the whole job (limit 15; the three CI runs so far took 12 min 48 s, 14 min 24 s and 10 min 26 s, and `--deadline 12` now reports any scenario not started by 12 minutes as not run); `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification \u00a72.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null"
+   "CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in one job of 10 min 26 s to 14 min 24 s over four CI runs (limit 15). `--deadline 12` reports a scenario not started by 12 minutes as not run; on one of the four runs that left MPT-22 not run; `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification \u00a72.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null"
   ],
   "MP-T1": [
    "done",
