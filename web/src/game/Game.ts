@@ -5419,6 +5419,45 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (mode === "play") nearestInteract();
       press("interact");
     },
+    // ---- MP-T0 multiplayer test hooks (web/scripts/mp/driver.mjs); read-only apart from forge()
+    /** room status, runner, peers. `lease`, `q`, `stale` and `snapAge` are null: today's protocol has no lease, sequence numbers or stale-drop counter. Message counters are taken by the driver from the socket. */
+    net: () => {
+      const o = online;
+      if (!o) return null;
+      const now = Date.now();
+      return {
+        cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: null, stale: null, snapAge: null,
+        peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: null })),
+        world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags },
+      };
+    },
+    /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
+    encounter: (id: string) => {
+      const b = bosses.get(id);
+      return online ? { server: online.boss[id] ?? null, n_locked: null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
+    },
+    /** render-light mode for several software-rendered clients on one machine: draws one frame in `every`; simulation and networking still run every frame */
+    renderMin: (every = 12) => {
+      const r = renderer as unknown as { render: (...a: unknown[]) => void; __min?: number };
+      if (r.__min === undefined) {
+        const draw = r.render.bind(renderer);
+        r.render = (...a: unknown[]) => void (frameN % (r.__min || 1) === 0 && draw(...a));
+      }
+      r.__min = Math.max(1, every);
+    },
+    // test builds only (`vite` dev, or a build with VITE_MP_TEST=1): the production bundle must not carry it (web/scripts/mp/forge.test.mjs)
+    ...(import.meta.env.DEV || import.meta.env.VITE_MP_TEST === "1"
+      ? {
+          /** injects a raw event, or with `{ raw: bundle }` a raw bundle, as this client: for the security scenarios */
+          forge: (ev: Ev | { raw: Record<string, unknown> }) => {
+            if (!online) return "mp-forge: offline";
+            const raw = (ev as { raw?: Record<string, unknown> }).raw;
+            if (raw) (online.room as unknown as { send: (b: unknown) => void }).send({ c: online.room.cid, z: online.room.zone, ...raw });
+            else online.room.event(ev as Ev, true);
+            return "mp-forge: sent";
+          },
+        }
+      : {}),
   };
   const origHurt = hurtPlayer;
   env.hurtPlayer = (d, sx, sz, o) => ((P as { god?: boolean }).god ? false : origHurt(d, sx, sz, o));

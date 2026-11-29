@@ -17,9 +17,9 @@ Supplied by the project owner in `Veyrmarch new.zip`, made with ElevenLabs. Kept
 | `Veyrmarch Chronicle.mp3` | `5a5eaef54a40ed423f3a6631687545ae6b54445952ae052dd04e134cc0063f4d` | MP3, stereo, 44.1 kHz, 192 kbps | 348.03 s (5:48) |
 | `The Forgotten Kingdom.mp3` | `f8fb16f68cd040f5dc262045e4346880b9ef9378057cdc4f37fad4499eca3a12` | MP3, stereo, 44.1 kHz, 192 kbps | 155.04 s (2:35) |
 
-### Rights (open)
+### Rights
 
-The asset gate (`Docs/art/ASSET_GATE.md`, rule `rights`) fails these four delivery files. They are registered with `web_delivery_ok` = `unknown` because the repository holds no record of the ElevenLabs plan and terms under which the owner made them, and the gate accepts only `yes` (CC0, written for the project, or commissioned with full rights) or `confirmed` with the licensor's written confirmation on file. No exception was added: the gate forbids one for a new asset. To pass, the owner supplies that evidence (for example the ElevenLabs account plan at the time of generation and the terms granting commercial use), it is committed, and the rows are changed to `confirmed` with `rights_evidence` naming the file.
+The four delivery files are registered with `web_delivery_ok` = `confirmed` and `rights_evidence` = `Docs/audio/RIGHTS_ELEVENLABS.md`. That file records the owner's ElevenLabs Starter receipt (18 October to 18 November 2026), the owner's statement that both tracks were generated in that period, and the clauses of ElevenLabs' Music Terms that permit commercial use of Starter output in an Indie Game. It also lists what is the owner's word only and the conditions that come with the licence (no music streaming distribution, no music library, Indie Game revenue limits).
 
 ## Measurements
 
