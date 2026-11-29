@@ -16,6 +16,18 @@ test("the full output, with caches, walls and bounties in crowns, equals the sna
   assert.equal(fullReport(data), readFileSync(join(WEB_ROOT, "scripts/sim/campaign.snapshot.md"), "utf8"));
 });
 
+test("--corrected changes only what the two corrections reach, and equals its snapshot", () => {
+  const corrected = fullReport(data, true);
+  assert.equal(corrected, readFileSync(join(WEB_ROOT, "scripts/sim/campaign.corrected.snapshot.md"), "utf8"));
+  const a = fullReport(data).split("\n"), b = corrected.split("\n");
+  assert.equal(a.length, b.length);
+  // the gate table (lines 9 to 15) is untouched: both gate foes are already paid for, or not yet met, at every gate
+  for (let i = 8; i < 15; i++) assert.equal(a[i], b[i]);
+  // profiles C to E kill every foe, so only the Act IV midpoint moves for them
+  for (const i of [4, 5, 6]) assert.notEqual(a[i], b[i]);
+  for (const i of [20, 21, 22, 26, 27, 28, 34, 35, 36]) assert.equal(a[i], b[i]);
+});
+
 test("caches, walls and bounties only add crowns", () => {
   const cells = (line) => line.split("|").map((c) => c.trim());
   const nums = (cell) => cell.split(" / ").map((n) => Number(n.replaceAll(",", "")));

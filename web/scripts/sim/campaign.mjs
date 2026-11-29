@@ -3,6 +3,7 @@
 // import it. Run from anywhere:
 //   node web/scripts/sim/campaign.mjs                  the reference tables, then crowns with caches, walls and bounties
 //   node web/scripts/sim/campaign.mjs --reference      only the part that must equal Docs/design/sim/RESULTS_2026-11-29.md
+//   node web/scripts/sim/campaign.mjs --corrected      the same tables with two faults of the reference model put right
 //   node web/scripts/sim/campaign.mjs --before <ref>   also run the data at git <ref> and print what changed
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -38,9 +39,10 @@ export async function loadData(webRoot = WEB_ROOT) {
   const [q, p, b, ex, mi] = await Promise.all([ts("quests.ts"), ts("progression.ts"), ts("bosses.ts"), ts("explore.ts"), ts("mining.ts")]);
   const cacheZone = Object.fromEntries(rows(sql, "vm_cache_spots").filter((t) => t.length >= 2).map((t) => [t[0], t[1]]));
   return {
-    spawns: rows(sql, "vm_mob_spawns").filter((t) => t.length >= 5).map((t) => ({ kind: t[1], respawns: t[3] === "true", zone: t[4] })),
+    spawns: rows(sql, "vm_mob_spawns").filter((t) => t.length >= 5).map((t) => ({ key: t[0], kind: t[1], respawns: t[3] === "true", zone: t[4] })),
     mobXp: Object.fromEntries(rows(sql, "vm_mob_kinds").filter((t) => t.length >= 2).map((t) => [t[0], Math.trunc(t[1])])),
     loot: rows(sql, "vm_loot").filter((t) => t.length >= 4),
+    flagMobs: Object.fromEntries(rows(sql, "vm_world_flag_rules").filter((t) => t[1] !== "null").map((t) => [t[0], t[1]])),
     realmCaches: rows(sql, "vm_caches").filter((t) => t[1] === "coin_crown").map((t) => ({ zone: cacheZone[t[0]], crowns: t[2] })),
     quests: byId(Object.values(q.QUESTS)),
     bosses: byId(Object.values(b.BOSSES)),
@@ -80,6 +82,16 @@ export const PROFILES = [
 const EC07_MOB = { skeleton: 58, zombie: 64, ghost: 77, necromancer: 120, undead_knight: 112 };
 const EC07_QUEST = { q_wasteland: 3200 };
 
+/**
+ * `--corrected` puts right two faults of the reference model. The default output keeps both, because it must equal
+ * the filed results.
+ *  1. The act midpoint credits the act's first main quest. In Act IV that is `q_wasteland`, whose last step is the
+ *     Grave King, so its reward is not paid by the midpoint. Corrected: a quest with a boss step is not credited there.
+ *  2. The Kennelmaster and the Grave Confessor are counted at the profile's share k, but `vm_world_flag_rules` needs
+ *     each dead to open the gate to its act's boss (`kennel_gate`, `citadel_gate`). Corrected: each is one kill.
+ */
+const BOSS_GATES = ["kennel_gate", "citadel_gate"];
+
 /** Python's round(): halves go to the even neighbour. */
 function round(x) {
   const f = Math.floor(x);
@@ -90,12 +102,16 @@ const num = (n) => (Object.is(n, -0) ? 0 : n).toLocaleString("en-US");
 const signed = (n) => (n < 0 ? "-" : "+") + num(Math.abs(n));
 const short = (label) => label.split(":")[0].split(",")[0];
 
-export function model(data, mobXp = data.mobXp, questXp = {}) {
+export function model(data, mobXp = data.mobXp, questXp = {}, corrected = false) {
   const { spawns, quests: Q, bosses: BOSS, LEVEL_XP } = data;
   const crownEv = {};
   for (const [kind, item, n, chance] of data.loot) if (item === "coin_crown") crownEv[kind] = n * chance;
   const xpOf = (kind) => mobXp[kind] ?? 0;
-  const count = (kind) => spawns.reduce((a, s) => a + (s.kind === kind ? 1 : 0), 0);
+  const required = new Set(corrected ? BOSS_GATES.map((f) => data.flagMobs[f]).filter(Boolean) : []);
+  /** expected kills of one spawn; a required foe is killed at least once */
+  const kills = (s, p) => { const n = p.k + (s.respawns ? p.reclear : 0); return required.has(s.key) ? Math.max(1, n) : n; };
+  /** first-pass kills of a kind, against which a quest's kill step is counted */
+  const have = (kind, p) => spawns.reduce((a, s) => a + (s.kind !== kind ? 0 : required.has(s.key) ? 1 : p.k), 0);
 
   function levelOf(xp) {
     let l = 1;
@@ -107,7 +123,7 @@ export function model(data, mobXp = data.mobXp, questXp = {}) {
     let xp = 0, cr = 0;
     for (const s of spawns) {
       if (s.zone !== z) continue;
-      const n = p.k + (s.respawns ? p.reclear : 0);
+      const n = kills(s, p);
       xp += n * xpOf(s.kind); cr += n * (crownEv[s.kind] ?? 0);
     }
     return { xp, cr };
@@ -117,7 +133,7 @@ export function model(data, mobXp = data.mobXp, questXp = {}) {
     let xp = 0, cr = 0;
     for (const st of Q[qid].steps) {
       if (st.k !== "kill") continue;
-      const need = Math.max(0, st.n - count(st.kind) * p.k);
+      const need = Math.max(0, st.n - have(st.kind, p));
       xp += need * xpOf(st.kind); cr += need * (crownEv[st.kind] ?? 0);
     }
     return { xp, cr };
@@ -162,7 +178,9 @@ export function model(data, mobXp = data.mobXp, questXp = {}) {
   function mids(p) {
     let xp = 0;
     return ACTS.map((a) => {
-      const mid = xp + zoneGain(a.zones[0], p).xp + Q[a.mains[0]].rewards.xp;
+      const first = Q[a.mains[0]];
+      const paid = !(corrected && first.steps.some((st) => st.k === "boss"));
+      const mid = xp + zoneGain(a.zones[0], p).xp + (paid ? first.rewards.xp : 0);
       for (const z of a.zones) xp += zoneGain(z, p).xp;
       for (const qid of [...a.mains, ...a.sides.filter((s) => p.sides.has(s))]) xp += Q[qid].rewards.xp + extraKills(qid, p).xp;
       for (const b of a.bosses) xp += BOSS[b].xp;
@@ -210,8 +228,8 @@ export function model(data, mobXp = data.mobXp, questXp = {}) {
         const zonesSoFar = ACTS.slice(0, i + 1).flatMap((x) => x.zones);
         for (const b of data.bounties) {
           if (paid.has(b.id) || b.level > base[i].endLevel + 2) continue;
-          const kills = spawns.reduce((s, sp) => s + (zonesSoFar.includes(sp.zone) && b.kinds.includes(sp.kind) ? p.k + (sp.respawns ? p.reclear : 0) : 0), 0);
-          if (kills >= b.n) { paid.add(b.id); bounties += b.crowns; }
+          const done = spawns.reduce((s, sp) => s + (zonesSoFar.includes(sp.zone) && b.kinds.includes(sp.kind) ? kills(sp, p) : 0), 0);
+          if (done >= b.n) { paid.add(b.id); bounties += b.crowns; }
         }
       }
       return { act: a.act, caches: finds + realm, walls, bounties };
@@ -223,9 +241,9 @@ export function model(data, mobXp = data.mobXp, questXp = {}) {
 // ---- report (report.py) ----------------------------------------------------------------------------------------
 
 /** The text of Docs/design/sim/RESULTS_2026-11-29.md, from the data. */
-export function referenceReport(data) {
-  const m = model(data);
-  const ec = model(data, { ...data.mobXp, ...EC07_MOB }, EC07_QUEST);
+export function referenceReport(data, corrected = false) {
+  const m = model(data, data.mobXp, {}, corrected);
+  const ec = model(data, { ...data.mobXp, ...EC07_MOB }, EC07_QUEST, corrected);
   const L = [];
   L.push("| Profile | Act I start / mid / end | Act II | Act III | Act IV | XP at campaign end | Crowns (quests, bosses, foe loot) by act end |");
   L.push("| --- | --- | --- | --- | --- | ---: | --- |");
@@ -251,8 +269,8 @@ export function referenceReport(data) {
 }
 
 /** EC-00 addition: crowns by act end with caches, walls and bounties added. */
-export function crownsReport(data) {
-  const m = model(data);
+export function crownsReport(data, corrected = false) {
+  const m = model(data, data.mobXp, {}, corrected);
   const L = [];
   L.push("| Profile | Quests, bosses, foe loot | Caches | Walls | Bounties | All crowns by act end |");
   L.push("| --- | --- | --- | --- | --- | --- |");
@@ -266,19 +284,19 @@ export function crownsReport(data) {
   return L.join("\n") + "\n";
 }
 
-export const fullReport = (data) => referenceReport(data) + "\n" + crownsReport(data);
+export const fullReport = (data, corrected = false) => referenceReport(data, corrected) + "\n" + crownsReport(data, corrected);
 
 // ---- command line ----------------------------------------------------------------------------------------------
 
 /** The report for the data files as they are at a git ref. */
-function reportAt(ref) {
+function reportAt(ref, flags) {
   const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
   const dir = mkdtempSync(join(tmpdir(), "veyr-sim-"));
   try {
     const tar = execFileSync("git", ["archive", ref, "web/server/seed.sql", "web/src/game/data"], { cwd: repo, maxBuffer: 1 << 28 });
     execFileSync("tar", ["-x", "-C", dir], { input: tar });
     // a child process: the same module paths would otherwise resolve to the copies already imported
-    const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "--root", join(dir, "web")], { encoding: "utf8" });
+    const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "--root", join(dir, "web"), ...flags], { encoding: "utf8" });
     if (r.status !== 0) throw new Error(`simulator failed on ${ref}:\n${r.stderr}`);
     return r.stdout;
   } finally {
@@ -294,10 +312,11 @@ async function main(argv) {
     process.exit(r.status ?? 1);
   }
   const data = await loadData(arg("--root") ? resolve(arg("--root")) : WEB_ROOT);
-  const after = argv.includes("--reference") ? referenceReport(data) : fullReport(data);
+  const corrected = argv.includes("--corrected");
+  const after = argv.includes("--reference") ? referenceReport(data, corrected) : fullReport(data, corrected);
   const ref = arg("--before");
   if (!ref) return void process.stdout.write(after);
-  const before = reportAt(ref);
+  const before = reportAt(ref, argv.filter((a) => a === "--corrected" || a === "--reference"));
   console.log(`## Campaign simulator: before (${ref})\n\n${before}`);
   console.log(`## Campaign simulator: after (working tree)\n\n${after}`);
   const a = before.split("\n"), b = after.split("\n");
