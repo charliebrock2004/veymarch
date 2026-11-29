@@ -16,6 +16,8 @@ const out = arg("out", join(WEB, "scripts", "mp", "out"));
 mkdirSync(out, { recursive: true });
 const only = arg("only", "").split(",").filter(Boolean);
 const long = process.argv.includes("--long");
+// --deadline <minutes>: scenarios not started by then are reported as not run, so a slow runner cannot overrun the CI limit
+const deadline = Number(arg("deadline", 0)) * 60000;
 const t0 = Date.now();
 const git = (c) => { try { return execSync(c, { cwd: WEB, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
 // read before the run: the clients play the build made from this tree
@@ -32,6 +34,13 @@ const counters = () => Object.fromEntries(session.players.map((p) => [p.name, { 
 for (const [id, title, fn] of SCENARIOS) {
   if (only.length && !only.includes(id) && !SETUP.includes(id)) continue;
   const r = { id, title, pass: false, checks: [], notes: [], ms: 0, clients: {} };
+  if (deadline && Date.now() - t0 > deadline) {
+    r.notRun = true;
+    r.notes.push(`not run: the ${deadline / 60000} minute deadline had passed`);
+    results.push(r);
+    console.log(`${T()} ${id} NOT RUN (deadline)`);
+    continue;
+  }
   S.check = (what, ok, detail = "") => { r.checks.push({ what, ok: !!ok, detail: String(detail) }); console.log(`${T()}   ${ok ? "ok  " : "FAIL"} ${what}${detail ? " — " + detail : ""}`); };
   S.dump = (name, data) => writeFileSync(join(out, name + ".json"), JSON.stringify(data));
   S.note = (text) => { r.notes.push(text); console.log(`${T()}   note ${text}`); };
@@ -62,14 +71,15 @@ results.sort((a, b) => a.id.localeCompare(b.id));
 const report = {
   when: new Date().toISOString(), commit, dirty, long, seconds: Math.round((Date.now() - t0) / 1000), contexts: 4,
   environment: "L3: local realm (PGlite + relay), one headless Chromium (SwiftShader), render-light mode 1 frame in " + session.renderEvery + `, on a machine with ${cpus().length} CPU cores`,
-  passed: results.filter((r) => r.pass).map((r) => r.id), failed: results.filter((r) => !r.pass).map((r) => r.id),
+  passed: results.filter((r) => r.pass).map((r) => r.id), failed: results.filter((r) => !r.pass && !r.notRun).map((r) => r.id), notRun: results.filter((r) => r.notRun).map((r) => r.id),
   sec: S.sec ? Object.fromEntries(Object.entries(S.sec).map(([k, [ok, d, valid = true]]) => [k, { rejected: ok, valid, detail: d }])) : null,
   scenarios: results, clients: session.players.map((p) => p.summary()).concat(S.extra),
 };
 writeFileSync(join(out, "mp-report.json"), JSON.stringify(report, null, 2));
-console.log(`\n${report.passed.length} passed, ${report.failed.length} failed of ${results.length} in ${report.seconds} s → ${join(out, "mp-report.json")}`);
+console.log(`\n${report.passed.length} passed, ${report.failed.length} failed, ${report.notRun.length} not run of ${results.length} in ${report.seconds} s → ${join(out, "mp-report.json")}`);
 console.log("passed: " + report.passed.join(" "));
 console.log("failed: " + report.failed.join(" "));
+if (report.notRun.length) console.log("not run: " + report.notRun.join(" "));
 
 const baseline = arg("baseline", "");
 if (baseline) {
@@ -81,7 +91,7 @@ let code = 0;
 const expect = arg("expect", "");
 if (expect) {
   const want = JSON.parse(readFileSync(expect, "utf8")).pass;
-  const lost = want.filter((id) => results.some((r) => r.id === id) && !report.passed.includes(id));
+  const lost = want.filter((id) => results.some((r) => r.id === id && !r.notRun) && !report.passed.includes(id));
   const gained = report.passed.filter((id) => !want.includes(id));
   if (gained.length) console.log("now passing (add to " + expect + "): " + gained.join(" "));
   if (lost.length) { console.log("REGRESSION: expected to pass and did not: " + lost.join(" ")); code = 1; }

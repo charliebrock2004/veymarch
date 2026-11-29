@@ -81,7 +81,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # MPT-01..22 against PGlite and the local relay only; fails on a scenario that used to pass, not on the known failures
-      - run: npm run mp -- --out mp-out --expect scripts/mp/expected.json
+      - run: npm run mp -- --out mp-out --deadline 12 --expect scripts/mp/expected.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

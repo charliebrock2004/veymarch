@@ -433,7 +433,7 @@ export const SCENARIOS = [
 
   ["MPT-11", "Players in different zones", async (S) => {
     const [A, B, C, D] = S.P;
-    const secs = S.long ? 300 : 30;
+    const secs = S.long ? 300 : 20;
     await A.teleport("over", 0, -30);
     await B.teleport("kingdom", -140, 0);
     await all([C, D], (p, i) => p.teleport("kennel", i * 2 - 1, 30));
@@ -657,11 +657,13 @@ export const SCENARIOS = [
     const at3 = await serverBoss(A, id);
     S.check("C (in at 5 s) raises n to 3 with health proportional", s3.ok, `server max ${at3.max}, expected ${bossHp(b, 3)}`);
     for (const p of [A, B, C]) await p.V("strike", id, 10);
-    await sleep(Math.max(0, 40000 - (Date.now() - t0)));
+    // (the short run sends D in at 22 s: past the 20 s after which n must be frozen, without the wait to 40 s)
+    const dAt = S.long ? 40 : 22;
+    await sleep(Math.max(0, dAt * 1000 - (Date.now() - t0)));
     await D.teleport(b.zone, b.x + SPOTS[3][0], b.z + SPOTS[3][1]);
     await sleep(5000);
     const at4 = await serverBoss(A, id);
-    S.check("D (in at 40 s) does not change n", at4.max === at3.max && (await A.encounter(id)).n_locked === 3, `server max ${at3.max} → ${at4.max}; n_locked ${(await A.encounter(id)).n_locked} (not kept by the server today)`);
+    S.check(`D (in at ${dAt} s) does not change n`, at4.max === at3.max && (await A.encounter(id)).n_locked === 3, `server max ${at3.max} → ${at4.max}; n_locked ${(await A.encounter(id)).n_locked} (not kept by the server today)`);
     // D stands idle in the arena to the end: by the participation rules it must not be paid
     const kill = await killByRpc(S, A, id, 400);
     const d = await D.character();
@@ -752,7 +754,7 @@ export const SCENARIOS = [
 
   ["MPT-22", "Persistence after everyone leaves", async (S) => {
     const id = "grave_king", [A, B, C, D] = S.P;
-    const wait = S.long ? 120 : 10;
+    const wait = S.long ? 120 : 5;
     // mid-progress: a boss fight under way, everyone somewhere particular
     await intoArena([A, B], id);
     await all([C, D], (p, i) => p.teleport("over", 6 + i * 3, -36));

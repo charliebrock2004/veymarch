@@ -7,15 +7,15 @@ export function markdown(r) {
   L.push(`# Multiplayer baseline, ${date}`, "");
   L.push(`Task MP-T1. Scenarios MPT-01…MPT-22 of \`Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md\` §3, run by \`web/scripts/mp/run.mjs\` against commit \`${r.commit}\`${r.dirty ? " (with uncommitted changes)" : ""}. Generated from \`mp-report.json\` by \`web/scripts/mp/baseline.mjs\`; do not edit by hand, run it again.`, "");
   L.push(`- **Environment:** ${r.environment}. Four contexts, each with its own device key and character.`);
-  L.push(`- **Run:** ${r.long ? "long (the specification's own durations: 5 min in three zones for MPT-11, 2 min away for MPT-22)" : "short (MPT-11 plays 30 s instead of 5 min and MPT-22 waits 10 s instead of 2 min; both are marked failed for that reason alone if nothing else fails)"}; ${r.seconds} s in all.`);
-  L.push(`- **Result:** ${r.passed.length} pass, ${r.failed.length} fail.`);
+  L.push(`- **Run:** ${r.long ? "long (the specification's own durations: 5 min in three zones for MPT-11, 2 min away for MPT-22)" : "short (MPT-11 plays 20 s instead of 5 min, MPT-22 waits 5 s instead of 2 min and MPT-16's last player walks in at 22 s instead of 40 s; both are marked failed for that reason alone if nothing else fails)"}; ${r.seconds} s in all.`);
+  L.push(`- **Result:** ${r.passed.length} pass, ${r.failed.length} fail${r.notRun?.length ? `, ${r.notRun.length} not run (${r.notRun.join(", ")})` : ""}.`);
   L.push("- **How to read it.** Every pass criterion in the specification is one check, and a scenario passes only when all of its checks pass. A criterion today's code gives no way to observe (a server lease, `n_locked`, a revive pool) is a failed check that says so. Failures are recorded here, not fixed (MP-T1).");
   L.push("- **Evidence label: HEADLESS** (`Docs/perf/README.md` §1). The clients are software-rendered and share one machine, so the time limits here (join, takeover, convergence) are measured under more load than a player's device has; a time-limit failure is a reading to repeat at L4, not a frame-rate claim. Time limits carry 0.5 s of slack for the driver's own polling; the observed time is always printed.");
   L.push("- **Scene setting.** Positions are set with the local realm's `/dev/place` helper and bosses are felled for set-up with realm calls and a weapon from `/dev/give`; where a scenario does that, its notes say so.");
   L.push("- **Repeatability.** The time-limited checks move with the machine: a slower runner fails limits this one meets. The CI gate (`web/scripts/mp/expected.json`) therefore holds only scenarios without tight limits.");
   L.push("- **Layer.** L3 only. Scenarios the specification also lists for L1, L2 or L4 are not covered by this file for those layers.", "");
   L.push("## Results", "", "| ID | Scenario | Result | Checks passed | Time |", "| --- | --- | --- | --- | --- |");
-  for (const s of r.scenarios) L.push(`| ${s.id} | ${esc(s.title)} | **${s.pass ? "pass" : "fail"}** | ${s.checks.filter((c) => c.ok).length} of ${s.checks.length} | ${(s.ms / 1000).toFixed(0)} s |`);
+  for (const s of r.scenarios) L.push(`| ${s.id} | ${esc(s.title)} | **${s.notRun ? "not run" : s.pass ? "pass" : "fail"}** | ${s.checks.filter((c) => c.ok).length} of ${s.checks.length} | ${(s.ms / 1000).toFixed(0)} s |`);
   L.push("", `**Failing list:** ${r.failed.join(", ") || "none"}.`, "", `**Passing list:** ${r.passed.join(", ") || "none"}.`, "");
   if (r.sec) {
     L.push("## Security assertions (MPT-20, §4)", "", "Recorded as they stand today. \"Today fails\" is the expected result before Stage A/B.", "", "| Forgery | Today | Observed |", "| --- | --- | --- |");
@@ -24,7 +24,7 @@ export function markdown(r) {
   }
   L.push("## Every check", "");
   for (const s of r.scenarios) {
-    L.push(`### ${s.id} ${s.title}: ${s.pass ? "pass" : "fail"}`, "");
+    L.push(`### ${s.id} ${s.title}: ${s.notRun ? "not run" : s.pass ? "pass" : "fail"}`, "");
     L.push("| | Criterion | Observed |", "| --- | --- | --- |");
     for (const c of s.checks) L.push(`| ${c.ok ? "pass" : "**fail**"} | ${esc(c.what)} | ${esc(c.detail)} |`);
     for (const n of s.notes) L.push("", `Note: ${esc(n)}`);
