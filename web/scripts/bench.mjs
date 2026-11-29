@@ -67,6 +67,7 @@ async function read(h, label) {
 }
 async function start() {
   const h = await open({ url, width: W, height: H, quality: tier, gpu, seed, query: `?bench=1&freeze=1&seed=${seed}&tier=${tier}` });
+  h.page.setDefaultTimeout(Number(arg("wait", "45")) * 60000); // High at a large viewport on SwiftShader needs more than the harness's ten minutes for 40 frames
   await h.enter("Bench");
   await h.V("god", true);
   await h.page.addStyleTag({ content: ".vm-hud,.vm-toast,.vm-region,.vm-hint,.vm-touch,.vm-perf,.vm-cluster,.vm-stick,.vm-top,.vm-topright,.vm-banner,.vm-objective{opacity:0!important}" });

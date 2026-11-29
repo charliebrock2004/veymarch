@@ -3559,7 +3559,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (zb.st === "intro" && lastBossSt !== "intro") {
         introSeen = true;
-        introCam = INTRO_CAM;
+        introCam = FREEZE ? 0 : INTRO_CAM; // a frozen view keeps its own camera
         introBoss = zb;
         audio.bell(0.2, 523);
         placeAt = performance.now();
@@ -5208,7 +5208,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       } else {
         // first time in this world: wake by the bell, a step apart from whoever is already here
-        coldDue = realm.solo && c.level <= 1 && !flags.talked && codex.falls === 0 && Object.keys(codex.k).length === 0;
+        coldDue = !BENCH && realm.solo && c.level <= 1 && !flags.talked && codex.falls === 0 && Object.keys(codex.k).length === 0;
         const others = w.members.filter((m) => m.online && m.character_id !== c.id).length;
         const a = others * 2.1 + 0.6;
         P.x = SPAWN.x + (others ? Math.cos(a) * 2.2 : 0);
