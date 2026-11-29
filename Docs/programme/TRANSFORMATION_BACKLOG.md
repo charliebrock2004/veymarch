@@ -261,7 +261,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-07 | done | PR #2 | CI ran on the `feature/` push |
 | P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
-| E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo "save to file" exports driven through the browser |
+| E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
 | CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
@@ -508,7 +508,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | E2E-02 / QA / 0 |
-| Status | **partial** (PR #2): 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo "save to file" exports driven through the browser |
+| Status | **partial** (PR #2): 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
 | Priority | P0 |
 | Player-visible outcome | Existing players never lose progress |
 | Existing problem | Upcoming gameplay, quest and SQL changes can strand in-progress saves; no fixtures exist from the current build |

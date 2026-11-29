@@ -7323,7 +7323,7 @@
   "E2E-02": [
    "partial",
    "PR #2",
-   "38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo \"save to file\" exports driven through the browser"
+   "38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own \"Save to file\" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there"
   ],
   "P0-11": [
    "done",
