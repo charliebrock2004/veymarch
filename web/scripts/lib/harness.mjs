@@ -46,7 +46,7 @@ export async function open({ url, width = 1280, height = 720, quality = "low", g
     await click("^Single Player");
     for (let i = 0; i < 300 && !(await inPlay()); i++) {
       if (await page.$(".vm-creator")) { await page.fill(".vm-creator input", name).catch(() => {}); await click("^(Create|Wake in Hearthfen)$"); }
-      else await click("^(Continue|New Character|New World|Create)");
+      else (await click("^(Continue|Play)$")) || (await click("^(New Character|New World|Create)"));
       await page.waitForTimeout(1500);
     }
     if (!(await inPlay())) throw new Error("never reached play");

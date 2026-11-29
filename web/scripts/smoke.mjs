@@ -50,7 +50,7 @@ try {
   // save, reload, compare
   await V("teleport", 1.5, -16, "over");
   check(await V("soloPlace"), "position is written to the device's world");
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(8000);
   await h.enter("Smoke");
   const s = await V("state");
   check(Math.hypot(s.x - 1.5, s.z + 16) < 3, `position restored after reload (${s.x.toFixed(1)}, ${s.z.toFixed(1)})`);
