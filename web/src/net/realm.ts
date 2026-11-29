@@ -79,6 +79,8 @@ export type WorldJson = {
 };
 
 export type EnterJson = {
+  /** MP-10: the chapters this realm's database holds; absent from a database older than the capability, which reads as 1 */
+  content?: number;
   world: WorldJson;
   character: CharacterJson;
   member: { x: number | null; z: number | null; yaw: number; dungeon: boolean; zone?: string; flags: Record<string, boolean> };
@@ -86,7 +88,7 @@ export type EnterJson = {
 
 export type Profile = { characters: CharacterJson[]; worlds: WorldCard[] };
 
-export type HeartbeatJson = { ok: boolean; hour: number; day: number; flags: Record<string, boolean>; boss: Record<string, BossJson | undefined>; now: string; online: number };
+export type HeartbeatJson = { ok: boolean; hour: number; day: number; flags: Record<string, boolean>; boss: Record<string, BossJson | undefined>; now: string; online: number; content?: number };
 
 const KEY = "veyrmarch.player";
 

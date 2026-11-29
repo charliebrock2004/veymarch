@@ -1260,3 +1260,29 @@ test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could 
   assert.equal(r.ok, false);
   assert.deepEqual(await where(), at);
 });
+
+// ------------------------------------------------------------------ MP-10: the content capability
+test("the realm reports which chapters its database holds (MP-10)", async () => {
+  const { entered, args } = await setup("Chapters");
+  assert.equal(entered.content, 2, "schema + seed: entering reports Chapter II");
+  const beat = () => call("vm_heartbeat", { ...args, p_x: 1.5, p_z: -22, p_yaw: 0, p_zone: "over", p_hp: 100, p_play: 1 });
+  assert.equal((await beat()).content, 2, "and so does every heartbeat");
+
+  // a realm whose content tables stop short of Chapter II (a database seeded before it) answers 1
+  const old = await openDb();
+  const p = await (async () => { const secret = "old-" + Math.random().toString(36).slice(2).padEnd(20, "x"); return { p_player: await old.rpc("vm_register", { p_secret: secret }), p_secret: secret }; })();
+  const c = await old.rpc("vm_create_character", { ...p, p_name: "Before", p_look: {} });
+  const w = await old.rpc("vm_create_world", { ...p, p_name: "Before" });
+  for (const gone of ["delete from vm_quests where id = 'q_wasteland'", "delete from vm_bosses where id = 'grave_king'", "delete from vm_portals where to_zone = 'waste' or from_zone in ('waste','citadel')"]) {
+    const fresh = await openDb();
+    await fresh.exec(gone);
+    assert.equal((await fresh.pg.query("select vm_content() as v")).rows[0].v, 1, gone);
+  }
+  await old.exec("delete from vm_quests where id = 'q_wasteland'");
+  assert.equal((await old.rpc("vm_enter", { ...p, p_world: w.id, p_char: c.id })).content, 1);
+  // running the seed again brings the content back, and the capability with it
+  await old.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+  assert.equal((await old.rpc("vm_enter", { ...p, p_world: w.id, p_char: c.id })).content, 2);
+  // the capability is not part of the client API
+  assert.equal((await old.pg.query("select has_function_privilege('public', 'vm_content()', 'execute') as v")).rows[0].v, false);
+});

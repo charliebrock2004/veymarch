@@ -24,7 +24,7 @@ import { buildSky } from "./engine/sky";
 import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
-import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
@@ -622,6 +622,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     runner: boolean;
     lastBeat: number;
     names: Set<string>;
+    /** MP-10: the chapters the realm says its database holds (enter and every heartbeat); 1 when it does not say */
+    content: number;
   };
   let online: Online | null = null;
   /** changes with every new action, so other screens restart a repeated swing */
@@ -2152,7 +2154,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  const chapterShut = (p: PortalDef) => !!p.chapter && !!online && !CHAPTER2_ONLINE;
+  const chapterShut = (p: PortalDef) => !!p.chapter && !!online && online.content < p.chapter;
   const portalOpen = (p: PortalDef) => !chapterShut(p) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
@@ -4440,6 +4442,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           // the server's pool is the truth: a lost "bhp" message cannot leave the runner's boss healthier
           if (!b.puppet && b.fighting && st.hp < b.hp) b.hp = st.hp;
         }
+        if (typeof h.content === "number") o.content = h.content;
         o.room.aloneHint = h.online <= 1;
       })
       .catch(() => {
@@ -4821,7 +4824,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
       // the last road of this chapter ends here
-      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE)) {
+      if (id === "q_wasteland" || (id === "q_keep" && online && online.content < 2)) {
         ending = id === "q_wasteland" ? "graveking" : "finlay";
         setTimeout(() => {
           if (mode === "play" || mode === "reward") {
@@ -5197,7 +5200,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
-        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0,
+        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, content: typeof e.content === "number" ? e.content : 1,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
       };
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);

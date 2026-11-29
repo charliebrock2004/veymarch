@@ -257,6 +257,17 @@ create or replace function vm_cfg(p_key text) returns jsonb language sql stable 
   select value from vm_config where key = p_key
 $$;
 
+-- MP-10: which chapters this realm's content tables hold. Clients open the Chapter II roads only when
+-- this answers 2 or more; a client that gets no answer (a database from before this function) reads 1.
+-- It is read from the rows themselves, so it cannot say 2 before the seed has been run.
+create or replace function vm_content() returns int language sql stable security definer set search_path = public as $$
+  select case when exists (select 1 from vm_zones where id = 'waste') and exists (select 1 from vm_zones where id = 'citadel')
+               and exists (select 1 from vm_portals where from_zone = 'keep' and to_zone = 'waste')
+               and exists (select 1 from vm_bosses where id = 'grave_king')
+               and exists (select 1 from vm_quests where id = 'q_wasteland')
+              then 2 else 1 end
+$$;
+
 create or replace function vm_items_json(p_char uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('uid', uid, 'def', def, 'count', count, 'equipped', equipped, 'mod', mod) order by length(uid), uid), '[]'::jsonb)
@@ -512,6 +523,7 @@ begin
   update vm_worlds set updated_at = now() where id = p_world;
   perform vm_tick(p_world);
   return jsonb_build_object(
+    'content', vm_content(),
     'world', vm_world_json(p_world),
     'character', vm_char_json(p_char),
     'member', (select jsonb_build_object('x', x, 'z', z, 'yaw', yaw, 'zone', zone, 'dungeon', dungeon, 'flags', flags)
@@ -776,7 +788,7 @@ begin
     where id = p_char;
   select * into v_w from vm_worlds where id = p_world;
   return jsonb_build_object('ok', v_ok, 'zone', case when v_ok then v_zone else v_m.zone end,
-    'hour', v_w.hour, 'day', v_w.day, 'flags', v_w.flags, 'boss', v_w.boss, 'now', now(),
+    'hour', v_w.hour, 'day', v_w.day, 'flags', v_w.flags, 'boss', v_w.boss, 'now', now(), 'content', vm_content(),
     'online', (select count(*) from vm_members where world_id = p_world and last_seen > now() - interval '40 seconds'));
 end $$;
 
