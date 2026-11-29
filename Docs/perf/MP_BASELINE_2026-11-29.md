@@ -13,30 +13,30 @@ Task MP-T1. Scenarios MPT-01…MPT-22 of `Docs/programme/MULTIPLAYER_TEST_SPECIF
 
 ## Results
 
-| ID | Scenario | Result | Checks passed | Time |
-| --- | --- | --- | --- | --- |
-| MPT-01 | Two players create and join | **pass** | 5 of 5 | 39 s |
-| MPT-02 | Three players | **pass** | 3 of 3 | 12 s |
-| MPT-03 | Four players and the cap | **pass** | 3 of 3 | 10 s |
-| MPT-04 | Everyone sees everyone | **pass** | 3 of 3 | 23 s |
-| MPT-05 | Shared enemy encounter | **fail** | 5 of 6 | 15 s |
-| MPT-06 | Shared boss damage and health | **pass** | 6 of 6 | 38 s |
-| MPT-07 | Difficulty scaling 1–4 | **fail** | 5 of 8 | 39 s |
-| MPT-08 | Different players on the same foe | **fail** | 3 of 4 | 7 s |
-| MPT-09 | Personal rewards | **fail** | 2 of 5 | 12 s |
-| MPT-10 | Shared progression and gates | **fail** | 3 of 4 | 20 s |
-| MPT-11 | Players in different zones | **fail** | 2 of 3 | 309 s |
-| MPT-12 | Entering and leaving zones | **pass** | 4 of 4 | 7 s |
-| MPT-13 | Disconnect and reconnect | **fail** | 5 of 6 | 14 s |
-| MPT-14 | Runner takeover | **fail** | 4 of 5 | 40 s |
-| MPT-15 | Reconnect during a boss fight | **fail** | 4 of 5 | 18 s |
-| MPT-16 | Join during a boss fight | **fail** | 1 of 4 | 53 s |
-| MPT-17 | Death during a boss fight | **fail** | 2 of 5 | 50 s |
-| MPT-18 | Successful revive | **fail** | 2 of 7 | 3 s |
-| MPT-19 | Interrupted revive | **fail** | 4 of 5 | 4 s |
-| MPT-20 | Spoofing damage or rewards | **fail** | 0 of 7 | 46 s |
-| MPT-21 | Several players claim the same reward | **fail** | 1 of 3 | 5 s |
-| MPT-22 | Persistence after everyone leaves | **fail** | 8 of 9 | 142 s |
+| ID | Scenario | Result | Checks passed | Time | Issue |
+| --- | --- | --- | --- | --- | --- |
+| MPT-01 | Two players create and join | **pass** | 5 of 5 | 39 s |  |
+| MPT-02 | Three players | **pass** | 3 of 3 | 12 s |  |
+| MPT-03 | Four players and the cap | **pass** | 3 of 3 | 10 s |  |
+| MPT-04 | Everyone sees everyone | **pass** | 3 of 3 | 23 s |  |
+| MPT-05 | Shared enemy encounter | **fail** | 5 of 6 | 15 s | [#12](https://github.com/charliebrock2004/veymarch/issues/12) |
+| MPT-06 | Shared boss damage and health | **pass** | 6 of 6 | 38 s |  |
+| MPT-07 | Difficulty scaling 1–4 | **fail** | 5 of 8 | 39 s | [#13](https://github.com/charliebrock2004/veymarch/issues/13) |
+| MPT-08 | Different players on the same foe | **fail** | 3 of 4 | 7 s | [#14](https://github.com/charliebrock2004/veymarch/issues/14) |
+| MPT-09 | Personal rewards | **fail** | 2 of 5 | 12 s | [#15](https://github.com/charliebrock2004/veymarch/issues/15) |
+| MPT-10 | Shared progression and gates | **fail** | 3 of 4 | 20 s | [#16](https://github.com/charliebrock2004/veymarch/issues/16) |
+| MPT-11 | Players in different zones | **fail** | 2 of 3 | 309 s | [#17](https://github.com/charliebrock2004/veymarch/issues/17) |
+| MPT-12 | Entering and leaving zones | **pass** | 4 of 4 | 7 s |  |
+| MPT-13 | Disconnect and reconnect | **fail** | 5 of 6 | 14 s | [#18](https://github.com/charliebrock2004/veymarch/issues/18) |
+| MPT-14 | Runner takeover | **fail** | 4 of 5 | 40 s | [#19](https://github.com/charliebrock2004/veymarch/issues/19) |
+| MPT-15 | Reconnect during a boss fight | **fail** | 4 of 5 | 18 s | [#20](https://github.com/charliebrock2004/veymarch/issues/20) |
+| MPT-16 | Join during a boss fight | **fail** | 1 of 4 | 53 s | [#21](https://github.com/charliebrock2004/veymarch/issues/21) |
+| MPT-17 | Death during a boss fight | **fail** | 2 of 5 | 50 s | [#22](https://github.com/charliebrock2004/veymarch/issues/22) |
+| MPT-18 | Successful revive | **fail** | 2 of 7 | 3 s | [#23](https://github.com/charliebrock2004/veymarch/issues/23) |
+| MPT-19 | Interrupted revive | **fail** | 4 of 5 | 4 s | [#24](https://github.com/charliebrock2004/veymarch/issues/24) |
+| MPT-20 | Spoofing damage or rewards | **fail** | 0 of 7 | 46 s | [#25](https://github.com/charliebrock2004/veymarch/issues/25) |
+| MPT-21 | Several players claim the same reward | **fail** | 1 of 3 | 5 s | [#26](https://github.com/charliebrock2004/veymarch/issues/26) |
+| MPT-22 | Persistence after everyone leaves | **fail** | 8 of 9 | 142 s | [#27](https://github.com/charliebrock2004/veymarch/issues/27) |
 
 **Failing list:** MPT-05, MPT-07, MPT-08, MPT-09, MPT-10, MPT-11, MPT-13, MPT-14, MPT-15, MPT-16, MPT-17, MPT-18, MPT-19, MPT-20, MPT-21, MPT-22.
 
@@ -96,6 +96,8 @@ Not exercised at L3 by this run: SEC-01 and SEC-15 (need Supabase Realtime: L4),
 
 ### MPT-05 Shared enemy encounter: fail
 
+Issue: [#12](https://github.com/charliebrock2004/veymarch/issues/12)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | one runner | 1 clients say they run the zone |
@@ -118,6 +120,8 @@ Not exercised at L3 by this run: SEC-01 and SEC-15 (need Supabase Realtime: L4),
 
 ### MPT-07 Difficulty scaling 1–4: fail
 
+Issue: [#13](https://github.com/charliebrock2004/veymarch/issues/13)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | n = 1: max = base × 1.0 | server max 280, expected 280 |
@@ -133,6 +137,8 @@ Note: server max at n = 1..4: 280, 448, 616, 784
 
 ### MPT-08 Different players on the same foe: fail
 
+Issue: [#14](https://github.com/charliebrock2004/veymarch/issues/14)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | one of the two runs the zone |  |
@@ -141,6 +147,8 @@ Note: server max at n = 1..4: 280, 448, 616, 784
 | **fail** | no double application on a duplicate event | one event: 28 → 25; the same event twice more: 25 → 19 (events carry no id today) |
 
 ### MPT-09 Personal rewards: fail
+
+Issue: [#15](https://github.com/charliebrock2004/veymarch/issues/15)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -151,6 +159,8 @@ Note: server max at n = 1..4: 280, 448, 616, 784
 | **fail** | kill credit counted for each participant's quest step | wolf kills credited A, B, C: 0, 2, 0 of 2 |
 
 ### MPT-10 Shared progression and gates: fail
+
+Issue: [#16](https://github.com/charliebrock2004/veymarch/issues/16)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -164,6 +174,8 @@ Note: setup: Cookie felled by realm calls (dead); the gate is then asked for wit
 Note: forge(): mp-forge: sent
 
 ### MPT-11 Players in different zones: fail
+
+Issue: [#17](https://github.com/charliebrock2004/veymarch/issues/17)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -184,6 +196,8 @@ Note: runner changes during the run, per client: 0, 0, 0, 0
 
 ### MPT-13 Disconnect and reconnect: fail
 
+Issue: [#18](https://github.com/charliebrock2004/veymarch/issues/18)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | others see B frozen | B's avatar stays where it was |
@@ -197,6 +211,8 @@ Realm calls refused during the scenario: Bel: vm_heartbeat (network)
 
 ### MPT-14 Runner takeover: fail
 
+Issue: [#19](https://github.com/charliebrock2004/veymarch/issues/19)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | A is the runner, in a fight with foes |  |
@@ -208,6 +224,8 @@ Realm calls refused during the scenario: Bel: vm_heartbeat (network)
 Note: A reopened the tab and was back in 20540 ms
 
 ### MPT-15 Reconnect during a boss fight: fail
+
+Issue: [#20](https://github.com/charliebrock2004/veymarch/issues/20)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -221,6 +239,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 
 ### MPT-16 Join during a boss fight: fail
 
+Issue: [#21](https://github.com/charliebrock2004/veymarch/issues/21)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | the fight starts with 2 | server max 1815, expected 1815 |
@@ -229,6 +249,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 | **fail** | D is eligible only by the participation rules | Finlay fell: true; idle D paid: true (today everyone standing in the arena is paid; SEC-17) |
 
 ### MPT-17 Death during a boss fight: fail
+
+Issue: [#22](https://github.com/charliebrock2004/veymarch/issues/22)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -239,6 +261,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 | **fail** | a full party wipe resets the fight with fight + 1 | fight 5 → 5; pool 4538/5310 25 s after the wipe (the last blow was 0 s before it) |
 
 ### MPT-18 Successful revive: fail
+
+Issue: [#23](https://github.com/charliebrock2004/veymarch/issues/23)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -252,6 +276,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 
 ### MPT-19 Interrupted revive: fail
 
+Issue: [#24](https://github.com/charliebrock2004/veymarch/issues/24)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | pass | setup: four in a boss fight | 5 ms |
@@ -261,6 +287,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 | pass | A can restart | B stood 1002 ms after the second attempt |
 
 ### MPT-20 Spoofing damage or rewards: fail
+
+Issue: [#25](https://github.com/charliebrock2004/veymarch/issues/25)
 
 | | Criterion | Observed |
 | --- | --- | --- |
@@ -274,6 +302,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 
 ### MPT-21 Several players claim the same reward: fail
 
+Issue: [#26](https://github.com/charliebrock2004/veymarch/issues/26)
+
 | | Criterion | Observed |
 | --- | --- | --- |
 | **fail** | each eligible character is paid exactly once for that spawn | XP gained 12, 0, 0; 1 paying answers of 9 (vm_loot pays the first caller only; vm_mob_reward does not exist yet) |
@@ -281,6 +311,8 @@ Realm calls refused during the scenario: Ada: vm_heartbeat (network)
 | **fail** | responses on retries are identical to the first | [{"dup":false,"xp":12,"drops":[{"n":1,"item":"mat_bone"}]},{"dup":true,"xp":0,"drops":[]},{"dup":true,"xp":0,"drops":[]}] |
 
 ### MPT-22 Persistence after everyone leaves: fail
+
+Issue: [#27](https://github.com/charliebrock2004/veymarch/issues/27)
 
 | | Criterion | Observed |
 | --- | --- | --- |

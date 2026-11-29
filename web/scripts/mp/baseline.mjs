@@ -1,6 +1,29 @@
 // Turns an mp-report.json into the Markdown baseline (MP-T1). Nothing here is written by hand: every line comes from the run.
 const esc = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
 
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const ISSUES = JSON.parse(readFileSync(new URL("./issues.json", import.meta.url), "utf8"));
+
+/** Adds the issue filed for each failing scenario: a column in the results table and a line under the scenario's heading. Safe to run twice. */
+export function linkIssues(md, { repo, issues } = ISSUES) {
+  const link = (id) => (issues[id] ? `[#${issues[id]}](${repo}${issues[id]})` : "");
+  if (md.includes("| Time | Issue |")) return md;
+  return md.split("\n").map((l) => {
+    if (l === "| ID | Scenario | Result | Checks passed | Time |") return l + " Issue |";
+    if (l === "| --- | --- | --- | --- | --- |") return l + " --- |";
+    const row = /^\| (MPT-\d+) \| .* \| \*\*(pass|fail|not run)\*\* \| .* \|$/.exec(l);
+    if (row) return `${l} ${row[2] === "fail" ? link(row[1]) : ""} |`;
+    const head = /^### (MPT-\d+) .*: fail$/.exec(l);
+    if (head && issues[head[1]]) return `${l}\n\nIssue: ${link(head[1])}`;
+    return l;
+  }).join("\n");
+}
+
+// node scripts/mp/baseline.mjs --link <file.md>: adds the issue links to a baseline already filed
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--link") writeFileSync(process.argv[3], linkIssues(readFileSync(process.argv[3], "utf8")));
+
 export function markdown(r) {
   const date = r.when.slice(0, 10);
   const L = [];
@@ -35,5 +58,5 @@ export function markdown(r) {
   L.push("## Clients", "", "| Client | Frames sent | Frames received | Realm calls refused | Runner changes | Console errors |", "| --- | --- | --- | --- | --- | --- |");
   for (const c of r.clients) L.push(`| ${c.name} | ${c.msgs.out} | ${c.msgs.in} | ${c.rpcFailures.length} | ${c.runnerChanges.length} | ${c.consoleErrors.length} |`);
   L.push("", "Frames are counted by the driver where each page hands them to its socket. `net()` reports `lease`, `q`, `stale` and `snapAge` as null: today's protocol has none of them.", "");
-  return L.join("\n");
+  return linkIssues(L.join("\n"));
 }

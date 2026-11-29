@@ -117,7 +117,7 @@ export class Player {
         const set = (k, v) => localStorage.getItem(k) === null && localStorage.setItem(k, v);
         set("veyrmarch.hint", "1"); set("veyrmarch.quality", "low"); set("veyrmarch.muted", "1");
       } catch {}
-    }, this.session.renderEvery ?? 12);
+    }, Math.min(12, this.session.renderEvery ?? 12));
     // every socket goes through the driver: frames are counted, snapshots are noted, and the line can be cut
     await this.ctx.routeWebSocket(/.*/, (ws) => {
       if (!LOCAL.test(ws.url())) return void ws.close();
@@ -237,6 +237,9 @@ export class Player {
         const n = await until(() => this.net(), { timeout: 20000 });
         if (!n.ok) throw new Error(this.name + ": in play but not online");
         this.world = n.value.world; this.char = n.value.char; this.code = n.value.code; this.me = await this.ident();
+        // loading and the menus keep one frame in 12; a lighter setting applies once the player is in play
+        const every = this.session.renderEvery ?? 12;
+        if (every > 12) await this.page.evaluate((e) => window.__veyr.renderMin(e), every);
         return { code: this.code, ms: Date.now() - t0, joinMs: askedAt ? Date.now() - askedAt : null };
       }
       if (asked && s.err && (code || create)) return { refused: s.err, ms: Date.now() - t0 };
