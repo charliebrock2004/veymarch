@@ -528,8 +528,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     let name = h.name ?? "Bot";
     if (arg("load", "")) {
       // the character in the file keeps its own name; the note beside the file has it
-      const note = arg("load", "").replace(/\.veyrsave$/, ".json");
-      name = existsSync(note) ? JSON.parse(readFileSync(note, "utf8")).name : undefined;
+      const file = arg("load", "");
+      const note = file.endsWith(".veyrsave") ? file.replace(/\.veyrsave$/, ".json") : "";
+      name = note && existsSync(note) ? JSON.parse(readFileSync(note, "utf8")).name : undefined;
       // not a run from the title screen: carry on from a file an earlier run wrote, through the game's own "Load from file"
       await h.page.goto(arg("url", "http://127.0.0.1:4173/"));
       await h.page.waitForSelector(".vm-title");
