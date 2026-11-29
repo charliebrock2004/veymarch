@@ -59,7 +59,8 @@ export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoade
           tex.wrapT = WRAP[sampler.wrapT ?? 10497] ?? THREE.RepeatWrapping;
           parser.associations.set(tex, { textures: index });
           // for code that repaints the atlas on a canvas (ModelActor.recolour): the image in the .glb, decoded on first use
-          tex.userData.embedded = () => (plain ??= embedded());
+          // (the loader tags a colour map sRGB after this returns, so the tag is copied when the image is asked for)
+          tex.userData.embedded = () => (plain ??= embedded().then((img) => { img.colorSpace = tex.colorSpace; return img; }));
           stats.loaded.push(file);
           return tex as THREE.Texture;
         },
