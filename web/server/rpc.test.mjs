@@ -195,7 +195,7 @@ test("Cookie has one health pool and pays each fighter exactly once", async () =
   for (const id of [ca.id, cb.id]) await place(id, w.id, "castle", 0, 100);
   // Ember fire needs Ember
   await assert.rejects(call("vm_boss_hit", { ...a, p_world: w.id, p_char: ca.id, p_heavy: false, p_fire: true, p_behind: false, p_perched: false, p_dizzy: false }), /Ember/);
-  let hp = 280;
+  let hp = bossHp(BOSSES.cookie, 2);
   let turn = 0;
   let last;
   while (hp > 0 && turn < 400) {
@@ -1173,7 +1173,7 @@ for (const n of [1, 2, 3, 4]) {
     const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
     // each fighter past the first adds `scale` of the base (not times n)
     const want = Math.round(boe.hp * (1 + boe.scale * (n - 1)));
-    assert.equal(want, [520, 832, 1144, 1456][n - 1], "the multiplier itself: 1, 1.6, 2.2, 2.8");
+    assert.equal(want, [720, 1152, 1584, 2016][n - 1], "the multiplier itself: 1, 1.6, 2.2, 2.8");
     assert.equal(bossHp(boe, n), want, "the client's bossHp agrees with the table");
     assert.deepEqual(boss.boe, { hp: want, max: want, dead: false, fight: 2 });
     if (n === 1) assert.equal(boss.boe.max, boe.hp, "the solo pool is the base health exactly");
@@ -1259,4 +1259,17 @@ test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could 
   r = await beat(at.x, at.z + 60);
   assert.equal(r.ok, false);
   assert.deepEqual(await where(), at);
+});
+
+test("GP-bosses: the owner's migration gives the realm the health in bosses.ts, and runs twice", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-boss_hp.sql", import.meta.url), "utf8");
+  await db.pg.exec("update vm_bosses set hp = 1");
+  await db.pg.exec(sql);
+  await db.pg.exec(sql);
+  for (const b of Object.values(BOSSES)) {
+    const row = await one("select hp from vm_bosses where id = $1", [b.id]);
+    assert.equal(Number(row.hp), b.hp, b.id);
+  }
+  const cfg = await one("select value from vm_config where key = 'cookie_hp'");
+  assert.equal(cfg.value, BOSSES.cookie.hp);
 });
