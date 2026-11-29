@@ -7329,6 +7329,11 @@
    "done",
    "PR #2",
    "`fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14"
+  ],
+  "EC-00": [
+   "done",
+   "PR #3",
+   "`campaign.mjs --reference` equals `RESULTS_2026-11-29.md` byte for byte (test in `npm test`; `--before eb6ca56` shows no change); CI printed the before/after tables on PR #3. Adds caches, walls and bounties to crowns; `--corrected` applies two confirmed faults of the reference model, default output unchanged"
   ]
  }
 }
