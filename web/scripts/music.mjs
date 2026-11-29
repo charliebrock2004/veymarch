@@ -133,7 +133,7 @@ try {
     set(mus, 35); set(sfx, 60);
     document.querySelector('[aria-label="Music"] button:last-child').click();
   });
-  await page.waitForTimeout(1500);
+  await until(() => { const m = window.__veyr.music(); return m.track === null && m.decks.every((d) => d.paused); }, null, 60000);
   const quiet = await music();
   check(sounding(quiet).length === 0 && quiet.track === null, `music off parks the piece (${quiet.track})`);
   const read = () => page.evaluate(() => ({

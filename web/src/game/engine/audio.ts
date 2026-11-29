@@ -48,15 +48,17 @@ export class Audio {
   /** recorded music: straight to the master, past the room and the compressor it was not mixed for */
   private rec!: GainNode;
   private soundtrack: Soundtrack | null = null;
+  /** the scene of the last frame, so that a gesture can start its music at once */
+  private scene: Scene | null = null;
+  private get musicOn() {
+    return this.enabled && !this.muted && !this.musicMuted && this.vol.music > 0;
+  }
 
   constructor() {
     // browsers only allow sound after a gesture: the first touch, click or key anywhere wakes it
     if (typeof window === "undefined") return;
-    const wake = () => {
-      this.unlock();
-      if (this.ctx?.state !== "running") return;
-      for (const e of ["pointerdown", "keydown", "touchend"]) window.removeEventListener(e, wake, true);
-    };
+    // it stays for the page's life: a later piece may also need its play() to come from a gesture
+    const wake = () => this.unlock();
     for (const e of ["pointerdown", "keydown", "touchend"]) window.addEventListener(e, wake, true);
   }
 
@@ -131,7 +133,7 @@ export class Audio {
       this.soundtrack = new Soundtrack(c, this.rec);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
-    this.soundtrack?.unlock();
+    this.soundtrack?.unlock(this.scene ?? undefined, this.musicOn);
   }
 
   setMuted(m: boolean) {
@@ -447,6 +449,7 @@ export class Audio {
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
   tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat"> }) {
+    this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
@@ -509,7 +512,7 @@ export class Audio {
       this.boxStep++;
     }
     // a scene the recorded soundtrack claims is silent on the synthesised side
-    const rec = o.scene && this.soundtrack ? this.soundtrack.update({ ...o.scene, combat: o.intensity }, this.enabled && !this.muted && !this.musicMuted && this.vol.music > 0) : null;
+    const rec = this.scene && this.soundtrack ? this.soundtrack.update(this.scene, this.musicOn) : null;
     this.music?.tick(rec && !rec.synth ? "none" : o.theme, o.intensity, this.enabled);
   }
 }

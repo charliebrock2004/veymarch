@@ -202,3 +202,15 @@ test("new music is a data change: a boss cue and a region cue placed above the b
   assert.equal(d.update(scene({ zone: "citadel", indoor: true, boss: "grave_king" }), 100, true).cue, "boss_king");
   assert.ok(tape.playing.size === 1 && tape.playing.has("king"));
 });
+
+test("a piece resumed after its fade-out goes on from where the deck stopped, not from where the fade began", () => {
+  const tape = new Tape();
+  const d = new Director(tape, { settleSec: 0 });
+  d.unlock();
+  d.update(scene(), 0, true);
+  tape.pos.the_forgotten_kingdom = 40;
+  d.update(scene({ indoor: true }), 40, true);
+  tape.pos.the_forgotten_kingdom = 42; // it played on through the fade
+  d.update(scene(), 60, true);
+  assert.equal(tape.log.at(-1), "play the_forgotten_kingdom @42 fade 2");
+});

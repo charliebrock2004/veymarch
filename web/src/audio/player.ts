@@ -48,10 +48,14 @@ export class Soundtrack implements Deck {
     document.addEventListener("visibilitychange", this.onVis);
   }
 
-  /** Call from a user gesture. */
-  unlock() {
+  /**
+   * Call from a user gesture. Some browsers (iOS Safari) only let a media element start inside the
+   * gesture handler itself, so with nothing sounding the director is run here rather than next frame.
+   */
+  unlock(scene?: Scene, enabled = false) {
     this.unlocked = true;
     this.director.unlock();
+    if (scene && enabled && !this.last.track) this.last = this.director.update(scene, this.ctx.currentTime, true);
   }
 
   update(scene: Scene, enabled: boolean): DirectorState {

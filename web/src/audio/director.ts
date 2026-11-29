@@ -125,7 +125,8 @@ export class Director {
     let from = 0;
     if (p && list.includes(p.track) && this.now - p.at <= this.resumeWithinSec && p.pos < this.tracks[p.track].durationSec - 10) {
       track = p.track;
-      from = p.pos;
+      // the deck plays on through its fade-out, so it may be further along than when it was parked
+      from = Math.max(p.pos, this.deck.position(p.track));
     } else {
       const i0 = this.next[cue.id] ?? 0;
       for (let k = 0; k < list.length && track === null; k++) {
