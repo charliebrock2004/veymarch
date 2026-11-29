@@ -1510,6 +1510,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   function takeFind(f: Find) {
     if (found(f.id)) return;
+    // found once, so it waits until all of its healing items fit
+    if (f.kind === "cache" && cacheFull(f.loot)) return;
     (codex.fd ??= []).push(f.id);
     if (f.kind === "cache") {
       if (f.loot) grant(f.loot);
