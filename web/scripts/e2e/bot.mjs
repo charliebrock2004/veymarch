@@ -2,7 +2,7 @@
 // panels). It reads the game through the `__veyr` test hooks and never uses the ones that change it (teleport, god, give, setLevel…).
 //   node scripts/e2e/bot.mjs [--url http://127.0.0.1:4173/] [--out dir] [--act I] [--quality low --w 960 --h 540]
 import { execSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { arg, open } from "../lib/harness.mjs";
@@ -403,7 +403,7 @@ async function dismiss(bot) {
  * Plays the given quests in order from wherever the character stands, checkpointing after each main-quest step.
  * Returns the report. `hunt` is the share of the foes it passes that it goes after (those that attack are always fought).
  */
-export async function playQuests(h, quests, { out, hunt = 1, retries = 8, saves = null, saveAfter = [], log = console.log } = {}) {
+export async function playQuests(h, quests, { out, hunt = 1, retries = 8, saves = null, saveAfter = [], name = h.name ?? "Bot", log = console.log } = {}) {
   const bot = makeBot(h, log);
   const { V, page } = bot;
   await page.evaluate(SAMPLER);
@@ -426,6 +426,7 @@ export async function playQuests(h, quests, { out, hunt = 1, retries = 8, saves 
   let n = 0;
   quests: for (const quest of quests) {
     const route = loadRoute(quest);
+    const already = !!(await V("objective")).quests[quest]?.done;
     for (const step of route.steps) {
       n++;
       const name = String(n).padStart(2, "0") + "-" + quest + "-step" + step.step;
@@ -449,15 +450,16 @@ export async function playQuests(h, quests, { out, hunt = 1, retries = 8, saves 
         report.failures.push({ quest, step: step.step, text: step.text, why: why || "the step did not complete" });
         await checkpoint(name + "-FAILED", step.text);
         // where it stopped, as a file: `--load` starts the next run from here instead of from the title screen
-        if (saves) await saveToFile(h, bot, join(saves, `stopped-${quest}-step${step.step}.veyrsave`), { name: h.name ?? "Bot", stopped: quest + " step " + step.step }).catch((e) => log("  save failed: " + e.message));
+        if (saves) await saveToFile(h, bot, join(saves, `stopped-${quest}-step${step.step}.veyrsave`), { name, stopped: quest + " step " + step.step }).catch((e) => log("  save failed: " + e.message));
         break quests;
       }
       await checkpoint(name, step.text);
     }
     report.completed.push(quest);
-    if (saves && saveAfter.includes(quest)) {
+    // a run resumed past this quest did not finish it now, and where it stands is not "after" it
+    if (saves && saveAfter.includes(quest) && !already) {
       const file = join(saves, `${String(report.completed.length + 1).padStart(2, "0")}-after-${quest}.veyrsave`);
-      await saveToFile(h, bot, file, { name: h.name ?? "Bot", after: quest });
+      await saveToFile(h, bot, file, { name, after: quest });
       report.saves = [...(report.saves ?? []), file];
     }
   }
@@ -523,7 +525,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   let report;
   try {
     h.name = arg("name", "Bot");
+    let name = h.name ?? "Bot";
     if (arg("load", "")) {
+      // the character in the file keeps its own name; the note beside the file has it
+      const note = arg("load", "").replace(/\.veyrsave$/, ".json");
+      name = existsSync(note) ? JSON.parse(readFileSync(note, "utf8")).name : undefined;
       // not a run from the title screen: carry on from a file an earlier run wrote, through the game's own "Load from file"
       await h.page.goto(arg("url", "http://127.0.0.1:4173/"));
       await h.page.waitForSelector(".vm-title");
@@ -538,7 +544,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     } else await h.enter(h.name);
     // a new character's night on the bridge ends by itself; the campaign begins when they wake at home
     await h.page.waitForFunction(() => window.__veyr.state().region !== "bridge" && window.__veyr.state().mode === "play", null, { timeout: 900000, polling: 500 });
-    report = await playQuests(h, quests, { out, hunt: +arg("kill-share", 1), retries: +arg("retries", 8), saves: arg("saves", "") || null, saveAfter: arg("save-after", "q_cookie,q_gate").split(",") });
+    report = await playQuests(h, quests, { out, hunt: +arg("kill-share", 1), retries: +arg("retries", 8), saves: arg("saves", "") || null, saveAfter: arg("save-after", "q_cookie,q_gate").split(","), name });
   } finally {
     await h.browser.close();
   }
