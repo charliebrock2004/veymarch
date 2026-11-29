@@ -1,6 +1,6 @@
 // Feature flags: localStorage `veyrmarch.ff.<name>` = "1". Off until accepted (backlog A.1).
 // Active names are written to <html data-ff="..."> so styles can follow them.
-const NAMES = ["u01"] as const;
+const NAMES = ["u01", "u20"] as const;
 export type Flag = (typeof NAMES)[number];
 
 export function ff(name: Flag): boolean {
