@@ -1,4 +1,4 @@
-# Owner decisions (D1–D21)
+# Owner decisions (D1–D27)
 
 Every decision is **open** until the owner records a choice here. Only the owner changes a status: a commit by the owner, or a pull request the owner approves with the text "approved D<n>". Silence is not approval. The questions, advantages and what each blocks are in `AAA_QUALITY_UPGRADE_PLAN.md` §6.
 
@@ -25,3 +25,9 @@ Every decision is **open** until the owner records a choice here. Only the owner
 | D19 | Cuts and simplifications? | Bounties → Hunts, errands cut, the Iron Pick off sale, no free jump, three status effects | Approve | open | — | — | — |
 | D20 | the default gamepad layout? | (a) the V5 layout: A interact, B roll, RT heavy, X swap, with "Classic" as an option; (b) keep today's layout as the default with V5 as an option | (a), with a one-time change card | open | — | — | — |
 | D21 | if the Medium shadow pass cannot fit 55 calls after the budget recovery, what then? | (a) a 25 m shadow distance; (b) one cascade; (c) blob shadows + actor-only shadows; (d) raise the Medium budget | Choose among (a)–(c) on the BENCH-02 evidence; never (d) without a real-device measurement | open | — | — | — |
+| D22 | Graphics art target (V6)? | (a) grounded-realistic; (b) stylised-real/painterly (bible + V5); (c) photoreal | (a) — `Docs/graphics/GRAPHICS_ART_DIRECTION_V6.md` §9 | open | — | — | — |
+| D23 | Renderer path (V6)? | (a) stay on WebGLRenderer, port-ready chunks, WebGPU spike GX-B07; (b) migrate to WebGPURenderer now; (c) change engine (Unity/Unreal) | (a); decide (b) only on GX-B07 evidence; (c) only if the product leaves the browser | open | — | — | — |
+| D24 | Graphics art budget tier (V6; refines D5)? | T0 £0 / T1 ≈ £6–15k / T2 ≈ £25–45k / T3 £80k+ (estimates) | T0 now; T1 after VQ #1 passes | open | — | — | — |
+| D25 | Character and animation sources (V6; refines D4)? | Characters C1 commission / C2 MetaHuman-derived / C3 pack / C4 in-house; animation A1 library / A2 Mixamo / A3 own capture / A4 animator | C1 + A1 (after written web-delivery licence checks); A2 for greybox only | open | — | — | — |
+| D26 | Provenance of key art and zone art? | Confirm source and rights / replace | Owner states the source of `keyart*.webp` and `zone-*.webp`; replace if rights are unclear | open | — | — | — |
+| D27 | Boss concept approvals (Grave King first)? | Approve each concept before modelling / delegate | Approve each concept; Grave King before any boss spend | open | — | — | — |
