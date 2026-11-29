@@ -293,3 +293,12 @@
 - **T-00 still open.** Two `qa.mjs --seed 1` runs gave the same rolls in a different order; which swing lands depends on real frame time. Needs the fixed step from BENCH-01.
 - **Server change awaiting approval.** CP-08 edits `vm_quest` in `schema.sql`; the live realm is untouched.
 - **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+
+### 2026-11-29, evening: V6 graphics audit and overhaul plan (Claude; documentation only)
+
+- **Why.** The owner judges the game's look as Roblox-like and asked for an AAA graphics audit and plan (references RDR2 / GTA VI, adapted to dark medieval fantasy).
+- **Found.** No visual change since V5 (post-V5 work was Stage 0 tooling). Causes ranked: two chibi character systems (KayKit GLBs and code-built rigs), box buildings, canvas textures, vertex-colour terrain, Lambert without IBL, a lifted-shadow grade, a high centred camera. Low is over the V5 budget in 14 of 17 views; programs and textures grow across zone loads (Low 36 → 57 programs, 292 → 1,114 textures; Medium 108 → 119 programs). Key and zone art provenance is unrecorded.
+- **Delivered.** `Docs/graphics/` A–J, evidence screenshots, a generated 43-task backlog (18 fields, Phases A–F) with a validator, decisions D22–D27 (open).
+- **Recommendation.** Stay on three.js; spike WebGPU before deciding; start engine-portable asset production now; first spend only after the free Hearthfen vertical slice passes VQ #1.
+- **Not done.** No code change, deploy, purchase or production change. No real-device measurement; High not captured (SwiftShader). Commission prices are estimates.
+- **Production.** Unchanged: `dpl_GcH9p1gpivcae7WgoSdxxBrLroyz` @ `10afe53`.
