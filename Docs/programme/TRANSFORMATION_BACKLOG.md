@@ -263,7 +263,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
 | E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
-| EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
+| EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right |
 | CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 | CP-08 | done | PR #2 | Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
@@ -687,7 +687,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | EC-00 / QA / 0 |
-| Status | **done** (PR #2 (from PR #3)): `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
+| Status | **done** (PR #2 (from PR #3)): `npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right |
 | Priority | P0 |
 | Player-visible outcome | Balance changes are predictable |
 | Existing problem | The simulator exists only as reference Python in `Docs/design/sim/` |
