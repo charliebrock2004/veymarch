@@ -7305,6 +7305,11 @@
    "PR #2 (from PR #3)",
    "`npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right"
   ],
+  "P0-03a": [
+   "partial",
+   "PR #1 comment",
+   "Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2"
+  ],
   "CP-06": [
    "done",
    "PR #2",
