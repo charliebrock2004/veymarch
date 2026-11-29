@@ -63,7 +63,7 @@ for (const v of SPEC.views) {
   L.push("");
 }
 
-L.push("## 5. Programs at a cold Hearthfen start (view 1) and the materials behind them", "", "The key is an FNV-1a hash of `program.cacheKey`. \"Materials\" lists every material in the scene that holds the program, with how many, and the patch that built it.", "");
+L.push("## 5. Programs at a cold Hearthfen start (view 1) and the materials behind them", "", "The key is an FNV-1a hash of `program.cacheKey`. \"Materials\" lists every material in the scene that holds the program, with how many, and the patch that built it. **Not every program is mapped**: 128 of the 167 programs across the three tiers have a material in the scene graph. The 39 without one are 10 `MeshDepthMaterial` programs (three.js builds these inside `WebGLShadowMap`), 26 post-pass shader programs (bloom, GTAO, output, grade), and one `MeshLambertMaterial` program per tier whose holder was not found.", "");
 const numeric = {};
 for (const t of SPEC.tiers) {
   const r = R(t, 1);
