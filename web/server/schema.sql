@@ -1311,7 +1311,7 @@ end $$;
 -- already holds, so a veteran is not sent back for what they have done.
 create or replace function vm_quest(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_quest text, p_op text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_def jsonb; v_steps jsonb; v_c vm_characters; v_st jsonb; v_s int; v_step jsonb; v_skip boolean := false; v_req text; v_i int;
+declare v_def jsonb; v_steps jsonb; v_c vm_characters; v_st jsonb; v_s int; v_step jsonb; v_skip boolean := false; v_warn boolean := false; v_req text; v_i int;
         v_it jsonb; v_gain int := 0; v_left int; v_id text; v_flag text;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
@@ -1329,7 +1329,10 @@ begin
     for v_req in select jsonb_array_elements_text(coalesce(v_def->'requires', '[]'::jsonb)) loop
       if not coalesce((v_c.quests->v_req->>'done')::boolean, false) then raise exception 'Not yet: another quest comes first'; end if;
     end loop;
-    if vm_level_of(v_c.xp) < coalesce((v_def->>'level')::int, 1) then
+    -- the main road only advises a level; side work still asks for it
+    if vm_level_of(v_c.xp) < coalesce((v_def->>'level')::int, 1) and coalesce((v_def->>'main')::boolean, false) then
+      v_warn := true;
+    elsif vm_level_of(v_c.xp) < coalesce((v_def->>'level')::int, 1) then
       raise exception 'You need to be level % for that', coalesce((v_def->>'level')::int, 1);
     end if;
     v_st := jsonb_build_object('s', 0, 'b', vm_quest_baseline(p_char, v_steps->0), 'done', false);
@@ -1389,7 +1392,7 @@ begin
   return jsonb_build_object('quests', v_c.quests, 'items', vm_items_json(p_char), 'xp', v_c.xp, 'xp_gained', v_gain,
                             'level', vm_level_of(v_c.xp), 'crowns', vm_count(p_char, 'coin_crown'),
                             'done', coalesce((v_c.quests->p_quest->>'done')::boolean, false), 'step', (v_c.quests->p_quest->>'s')::int,
-                            'character', vm_char_json(p_char));
+                            'warn', v_warn, 'character', vm_char_json(p_char));
 end $$;
 
 -- Fast travel: from any shrine you have found (standing by it), to any other you have found.

@@ -871,9 +871,8 @@ test("B8 quests: reach with a radius, level steps, skip-ahead, start flags, doub
   await assert.rejects(quest("q_causeway", "start"), /another quest comes first/);
   await db.exec(`update vm_characters set quests = quests || '{"q_oath": {"s": 2, "b": 0, "done": true}}' where id = '${s.c.id}'`);
   await setXp(s.c.id, LEVEL_XP[6]);
-  await assert.rejects(quest("q_causeway", "start"), /level 8/);
-  await setXp(s.c.id, LEVEL_XP[7]);
-  r = await quest("q_causeway", "start");
+  r = await quest("q_causeway", "start"); // the main road advises level 8 and does not refuse (CP-08)
+  assert.equal(r.warn, true);
   assert.equal(r.quests.q_causeway.s, 0);
   assert.equal((await one("select flags from vm_worlds where id = $1", [s.w.id])).flags.causeway, true);
   // the kill baseline is taken when a kill step begins, not when the quest starts

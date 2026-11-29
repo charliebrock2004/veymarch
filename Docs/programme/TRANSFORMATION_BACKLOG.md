@@ -255,14 +255,20 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | --- | --- | --- | --- |
 | P0-02 | done | PR #2 | `DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI |
 | BENCH-01 | partial | PR #2 | V4-shape harness: ten views, one tier and viewport per run, whole-frame counts. Missing: `--run` modes, twelve views in `views.json`, `?bench=1`/`?freeze=1`, per-pass counts, the validation scene, the filed baseline |
-| T-00 | partial | PR #2 | `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs |
-| P0-04 | partial | PR #2 | Register, notices and the CI check exist (31 of 31 files). Missing: the dependency licence check |
-| P0-05 | partial | PR #2 | No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load |
+| T-00 | partial | PR #2 | `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. `qa.mjs --seed 1` now runs to the end (2 min) and writes its combat log. Missing: two identical logs. Two runs gave the same rolls in a different order (`4 4 6 4 4 6 4 4` against `4 4 4 4 6 5 4 4`), because which swing lands depends on real frame time; needs the fixed step from `?freeze=1` (BENCH-01) |
+| P0-04 | done | PR #2 | Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12) |
+| P0-05 | done | PR #2 | Smoke asserts no Google Fonts request and that a reload with the network off draws in Cinzel and Alegreya Sans. Deviation: the files come from `@fontsource` through the bundle (`/assets/`), not `web/public/fonts` |
 | P0-07 | done | PR #2 | CI ran on the `feature/` push |
-| P0-06 | partial | PR #2 | Runs in CI and passes locally. Missing: proof that a deliberately broken save field fails it |
+| P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
-| E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo "save to file" exports driven through the browser |
+| E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
+| EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
+| CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
+| CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
+| CP-08 | done | PR #2 | Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
+| P0-03a | partial | PR #1 comment | Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
+| Q-01 | partial | PR #2 | Checklist and pull request template written. Missing: its first use, in the next release pull request |
 
 # Part B — Task cards
 
@@ -299,7 +305,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | T-00 / GP / 0 |
-| Status | **partial** (PR #2): `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs |
+| Status | **partial** (PR #2): `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. `qa.mjs --seed 1` now runs to the end (2 min) and writes its combat log. Missing: two identical logs. Two runs gave the same rolls in a different order (`4 4 6 4 4 6 4 4` against `4 4 4 4 6 5 4 4`), because which swing lands depends on real frame time; needs the fixed step from `?freeze=1` (BENCH-01) |
 | Priority | P0 |
 | Player-visible outcome | None (enables behaviour-identical refactors and deterministic benchmarks) |
 | Existing problem | `Game.ts` calls `Math.random` 32 times, including damage spread, crit and loot visuals, so two runs cannot be compared |
@@ -376,7 +382,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-04 / QA / 0 |
-| Status | **partial** (PR #2): Register, notices and the CI check exist (31 of 31 files). Missing: the dependency licence check |
+| Status | **done** (PR #2): Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12) |
 | Priority | P0 |
 | Player-visible outcome | None (licences and provenance are clean before any new asset lands) |
 | Existing problem | 14 GLB files (KayKit Adventurers and Skeletons, Quaternius animals; CC0), 12 painted WebP images, fonts and libraries have no register |
@@ -402,7 +408,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-05 / UI / 0 |
-| Status | **partial** (PR #2): No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load |
+| Status | **done** (PR #2): Smoke asserts no Google Fonts request and that a reload with the network off draws in Cinzel and Alegreya Sans. Deviation: the files come from `@fontsource` through the bundle (`/assets/`), not `web/public/fonts` |
 | Priority | P0 |
 | Player-visible outcome | The game's fonts load offline and with no third-party request |
 | Existing problem | Cinzel and Alegreya Sans load from Google Fonts; in headless runs this request even hangs page loads |
@@ -454,7 +460,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-06 / QA / 0 |
-| Status | **partial** (PR #2): Runs in CI and passes locally. Missing: proof that a deliberately broken save field fails it |
+| Status | **done** (PR #2): Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | Priority | P0 |
 | Player-visible outcome | Fewer broken builds reach players |
 | Existing problem | No browser test runs in CI |
@@ -506,7 +512,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | E2E-02 / QA / 0 |
-| Status | **partial** (PR #2): 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo "save to file" exports driven through the browser |
+| Status | **partial** (PR #2): 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
 | Priority | P0 |
 | Player-visible outcome | Existing players never lose progress |
 | Existing problem | Upcoming gameplay, quest and SQL changes can strand in-progress saves; no fixtures exist from the current build |
@@ -683,6 +689,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | EC-00 / QA / 0 |
+| Status | **done** (PR #2 (from PR #3)): `npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right |
 | Priority | P0 |
 | Player-visible outcome | Balance changes are predictable |
 | Existing problem | The simulator exists only as reference Python in `Docs/design/sim/` |
@@ -708,6 +715,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-02 / UI / 0 |
+| Status | **done** (PR #2): `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | Priority | P0 |
 | Player-visible outcome | The game ends with the right words |
 | Existing problem | After the Grave King the ending shows Finlay's text and "TO BE CONTINUED" |
@@ -733,6 +741,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-06 / GP / 0 |
+| Status | **done** (PR #2): Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 | Priority | P1 |
 | Player-visible outcome | Hearthfen villagers are no longer confused with story characters |
 | Existing problem | Hearthfen villagers v1–v3 are called Holt, Elspeth and Old Maree, the same names as story NPCs elsewhere |
@@ -758,6 +767,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-08 / SV / 0 |
+| Status | **done** (PR #2): Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results |
 | Priority | P0 |
 | Player-visible outcome | No forced grinding on the main path |
 | Existing problem | `vm_quest` refuses main quests below their level; simulation: a main-path player killing 50% of foes is 88 XP short of `q_keep` and 1,438 short of `q_wasteland`; 75% is 760 short |
@@ -783,6 +793,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-03a / QA / 0 |
+| Status | **partial** (PR #1 comment): Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
 | Priority | P0 |
 | Player-visible outcome | None (evidence before the branch decision) |
 | Existing problem | PR #1 (`devin/veyrmarch-overhaul` → `main`, head `eb6ca56`, open) has no recorded CI result on its head |
@@ -858,6 +869,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | Q-01 / QA / 0 |
+| Status | **partial** (PR #2): Checklist and pull request template written. Missing: its first use, in the next release pull request |
 | Priority | P0 |
 | Player-visible outcome | Releases are repeatable and reversible |
 | Existing problem | No release checklist |

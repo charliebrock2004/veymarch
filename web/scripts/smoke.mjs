@@ -57,6 +57,15 @@ try {
   check(JSON.stringify([...s.items].sort()) === JSON.stringify([...bag].sort()), "bag restored after reload");
   check((await V("finds")).find((f) => f.id === "c_over_mill").got, "opened cache stays open after reload");
   await shot("reloaded");
+  // P0-05: with the network gone, the kept page still opens and draws in its own typefaces
+  await h.ctx.setOffline(true);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".vm-wordmark, .vm-mbtn", { timeout: 120000 });
+  await page.evaluate(() => document.fonts.ready);
+  const faces = await page.evaluate(() => ["Cinzel", "Alegreya Sans"].map((f) => [...document.fonts].some((x) => x.family.replace(/["']/g, "") === f && x.status === "loaded")));
+  check(faces[0] && faces[1], `offline reload draws with Cinzel and Alegreya Sans (${faces.join(", ")})`);
+  await shot("offline");
+  await h.ctx.setOffline(false);
 } catch (e) { fails.push("harness: " + e.message); console.log("FAIL harness: " + e.message); }
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
 check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);

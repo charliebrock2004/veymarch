@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tap } from "./lib/harness.mjs";
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "./shots"), tag = arg("tag", "now"), only = arg("views", "");
+const seed = arg("seed", "");
 const W = +arg("w", 1280), H = +arg("h", 720), quality = arg("quality", "high");
 const pw = await import(process.env.PLAYWRIGHT || "playwright");
 mkdirSync(out, { recursive: true });
@@ -29,7 +30,7 @@ const V = (fn, ...a) => page.evaluate(([f, a]) => window.__veyr[f](...a), [fn, a
 const settle = async (n = 8) => { const f0 = (await V("state")).frameN; await page.waitForFunction((f) => window.__veyr.state().frameN > f, f0 + n, { timeout: 180000 }); };
 const stats = {};
 try {
-  await page.goto(url);
+  await page.goto(seed ? url + (url.includes("?") ? "&" : "?") + "seed=" + seed : url);
   await page.waitForSelector(".vm-title", { timeout: 240000 });
   await page.screenshot({ path: join(out, `${tag}-title.png`), timeout: 180000 });
   await tap(page, /^Single Player/);
@@ -64,6 +65,8 @@ try {
     if (i === 2) await page.screenshot({ path: join(out, `${tag}-fight.png`), timeout: 180000 });
   }
   R.wolf1 = w;
+  // with --seed, two runs must write the same file (T-00)
+  if (seed) writeFileSync(join(out, `${tag}-combat.json`), JSON.stringify(await V("combatLog"), null, 1));
   const st = await V("state");
   R.afterKill = { level: st.level, xp: st.xp, kills: st.kills };
   // dodge

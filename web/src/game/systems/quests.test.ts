@@ -8,7 +8,7 @@ import { SHOPS } from "../data/shops.ts";
 import { BOSSES, bossHp } from "../data/bosses.ts";
 import { LEVEL_CAP, LEVEL_XP, levelOf, MOB_XP } from "../data/progression.ts";
 import { RECIPES } from "../data/items.ts";
-import { autoStarts, aheadDone, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
+import { autoStarts, aheadDone, canStart, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const ctx = (o: Partial<QuestCtx> = {}): QuestCtx => ({
   level: 1, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
@@ -115,12 +115,28 @@ test("between quests: after the Green Gate, the Castellan's work in Harrenvale c
   assert.equal(w?.quest.giver, "voss");
 });
 
-test("between quests: too low for anything left, it names the nearest level and who gives the work", () => {
+test("between quests: below the advised level the main road is still offered, with its warning (CP-08)", () => {
   const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn");
   const w = nextWork(book, ctx({ level: 3, zone: "kingdom" }), home);
-  assert.equal(w?.kind, "level");
-  assert.equal(w?.quest.level, 4);
-  assert.equal(w?.quest.id, "q_oath");
+  assert.equal(w?.kind, "talk");
+  assert.equal(w?.quest.id, "q_collar");
+  assert.ok(canStart(book, w!.quest, 3));
+  assert.match(levelWarning(w!.quest, 3) ?? "", /level 5 is advised/);
+  assert.equal(levelWarning(w!.quest, 5), null);
+});
+
+test("CP-08: q_keep advises 10 and q_wasteland 14; side quests still refuse below their level", () => {
+  const q = (id: string) => QUESTS.find((x) => x.id === id)!;
+  assert.ok(canStart(done("q_causeway"), q("q_keep"), 9));
+  assert.ok(levelWarning(q("q_keep"), 9));
+  assert.equal(levelWarning(q("q_keep"), 10), null);
+  assert.ok(canStart(done("q_keep"), q("q_wasteland"), 13));
+  assert.ok(levelWarning(q("q_wasteland"), 13));
+  assert.equal(levelWarning(q("q_wasteland"), 14), null);
+  for (const s of QUESTS.filter((x) => !x.main && x.level > 1)) {
+    assert.equal(canStart(done(...s.requires), s, s.level - 1), false, `${s.id} refuses`);
+    assert.equal(levelWarning(s, s.level - 1), null);
+  }
 });
 
 test("between quests: Hearthfen's side work is offered when nothing else can be taken", () => {
