@@ -281,7 +281,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
   const HOLD = FIXED && QS.get("hold") === "1";
   let simMs = 0;
-  let benchGate = BENCH && FREEZE;
+  /** frames a frozen benchmark view still holds back from drawing; endless until the script has placed the camera */
+  let benchGate = BENCH && FREEZE ? Infinity : 0;
   let stepLeft = 0;
   let stepDone: (() => void) | null = null;
   const simNow = () => (FIXED ? simMs : performance.now());
@@ -3688,7 +3689,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     pollPad(Math.min(0.05, Math.max(0.001, (now - last) / 1000)));
     const real = Math.max(0.001, (now - last) / 1000);
     const held = HOLD && mode === "play" && stepLeft <= 0;
-    const rdt = FREEZE || FIXED ? 1 / 60 : Math.min(0.05, real);
+    // a frozen benchmark view stands entirely still in play (no render-step animation either), except for the frames
+    // after `__veyr.arrive()` in which the camera eases to its place: how many frames ran before the reading must not show
+    const still = BENCH && FREEZE && mode === "play" && (benchGate === Infinity || benchGate <= 0);
+    const rdt = still ? 0 : FREEZE || FIXED ? 1 / 60 : Math.min(0.05, real);
     if (FIXED && !held) simMs += 1000 / 60;
     last = now;
     frames++;
@@ -3877,9 +3881,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       codexTick(rdt);
       updateFinds(rdt);
     }
-    // a benchmark view draws nothing before the script has placed the camera (`__veyr.arrive()`) or while a model is
-    // still on its way: whatever those frames happened to draw would stay on the GPU in one run and not in the next
-    if (!(BENCH && FREEZE && (benchGate || modelsLoading() > 0))) draw(rdt);
+    // a benchmark view draws nothing before the script has placed the camera (`__veyr.arrive()`), for the frames it
+    // takes the camera and the distance cull (four times a second otherwise) to catch up, or while a model is still on
+    // its way: whatever those frames happened to draw would stay on the GPU in one run and not in the next
+    if (benchGate > 0 || (BENCH && FREEZE && modelsLoading() > 0)) {
+      if (benchGate !== Infinity) {
+        benchGate--;
+        cull();
+      }
+    } else draw(rdt);
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
@@ -5480,8 +5490,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const peers: RemotePlayer[] = [];
     Object.assign(window.__veyr!, {
       geometriesDrawn: () => passCounter.geometriesDrawn(),
-      arrive: () => void (benchGate = false),
-      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, testMobs: testMobs.length, peers: peers.length, loading: modelsLoading() }),
+      arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
+      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, testMobs: testMobs.length, peers: peers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
       /** geometries and textures in the scene by the owner of the mesh that uses them (README §5: shared, a zone, or untagged) */
       resources: () => {
         const geos = new Map<unknown, string>();
