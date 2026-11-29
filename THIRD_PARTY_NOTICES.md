@@ -1,14 +1,14 @@
 # Third-party notices
 
-Every file shipped under `web/public` is listed in `Docs/art/ASSET_REGISTER.csv`; CI fails when one is not (`web/scripts/check-assets.mjs`).
+Every file shipped under `web/public` is listed in `Docs/art/ASSET_REGISTER.csv`; CI fails when one is not (`web/scripts/check-assets.mjs`). The register also records, per file, whether there is a confirmed right to deliver it in a browser game (`web_delivery_ok`); CI fails for any file without one, except the files listed in `Docs/art/ASSET_GATE_EXCEPTIONS.json`, which predate the rule. The rules are in `Docs/art/ASSET_GATE.md`.
 
 ## Art and models
 
-| Asset | Source | Licence |
-| --- | --- | --- |
-| `web/public/models/adv_*.glb`, `skeleton_*.glb` | KayKit Adventurers and Skeletons, Kay Lousberg | CC0 1.0 |
-| `web/public/models/animal_*.glb` | Quaternius | CC0 1.0 |
-| `web/public/art/*.webp`, `web/public/icon*` | Not recorded in the repository | Provenance: ask owner |
+| Asset | Source | Licence | Web delivery |
+| --- | --- | --- | --- |
+| `web/public/models/adv_*.glb`, `skeleton_*.glb` | KayKit Adventurers and Skeletons, Kay Lousberg | CC0 1.0 | Yes |
+| `web/public/models/animal_*.glb` | Quaternius | CC0 1.0 | Yes |
+| `web/public/art/*.webp`, `web/public/icon*` | Not recorded in the repository | Provenance: ask owner | **Not confirmed.** Listed exception, waiting for owner decision D26 |
 
 ## Fonts (bundled into the build from npm)
 
