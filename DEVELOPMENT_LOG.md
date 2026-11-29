@@ -293,3 +293,11 @@
 - **T-00 still open.** Two `qa.mjs --seed 1` runs gave the same rolls in a different order; which swing lands depends on real frame time. Needs the fixed step from BENCH-01.
 - **Server change awaiting approval.** CP-08 edits `vm_quest` in `schema.sql`; the live realm is untouched.
 - **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+
+## 2026-11-29 — AUD Recorded music (mandate Part 3)
+
+- Task: AUD, the two owner-supplied ElevenLabs pieces.
+- What changed: a manifest-driven recorded soundtrack beside the synthesised one. Veyrmarch Chronicle on the title and in the world rotation; The Forgotten Kingdom as exploration music. Gesture-gated, streamed, one piece at a time, 2 s crossfades, no restart on zone change, menus, death or return to title; dungeons, bosses and the ending keep their synthesised themes. Music has its own on/off switch. Neither piece is hard-looped (see `Docs/audio/AUDIO_MANIFEST.md`).
+- Files: `web/src/audio/**`, `web/public/audio/music/**`, `Docs/audio/**`, `web/scripts/music.mjs`, `web/src/game/engine/audio.ts`, marked `AUD` blocks in `web/src/game/Game.ts` and `web/src/App.tsx`, `web/package.json`, `.github/workflows/ci.yml`, `Docs/art/ASSET_REGISTER.csv`.
+- Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/music.mjs` (HEADLESS Chromium, software-rendered).
+- Not done: nobody has listened to it. Levels, crossfade feel, the choice of piece per scene, iOS Safari and every real device are unverified. The pieces were measured (loudness, silence, envelope, spectrum), not heard.
