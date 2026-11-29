@@ -1,4 +1,6 @@
 import { Music, type ThemeId } from "./music";
+import { Soundtrack, type SoundtrackState } from "../../audio/player";
+import type { Scene } from "../../audio/manifest";
 
 /**
  * Synthesised sound. No files: every cue is built from oscillators and filtered noise,
@@ -41,6 +43,24 @@ export class Audio {
   private vol = { music: 0.7, sfx: 0.8 };
   enabled = true;
   muted = false;
+  /** music alone switched off; effects and ambience carry on */
+  musicMuted = false;
+  /** recorded music: straight to the master, past the room and the compressor it was not mixed for */
+  private rec!: GainNode;
+  private soundtrack: Soundtrack | null = null;
+  /** the scene of the last frame, so that a gesture can start its music at once */
+  private scene: Scene | null = null;
+  private get musicOn() {
+    return this.enabled && !this.muted && !this.musicMuted && this.vol.music > 0;
+  }
+
+  constructor() {
+    // browsers only allow sound after a gesture: the first touch, click or key anywhere wakes it
+    if (typeof window === "undefined") return;
+    // it stays for the page's life: a later piece may also need its play() to come from a gesture
+    const wake = () => this.unlock();
+    for (const e of ["pointerdown", "keydown", "touchend"]) window.addEventListener(e, wake, true);
+  }
 
   unlock() {
     if (!this.ctx) {
@@ -89,7 +109,7 @@ export class Audio {
       this.amb.connect(comp);
       send(this.amb, 0.35);
       this.mus = c.createGain();
-      this.mus.gain.value = 0.46 * this.vol.music;
+      this.mus.gain.value = this.musicMuted ? 0 : 0.46 * this.vol.music;
       this.mus.connect(comp);
       send(this.mus, 0.8);
       this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
@@ -107,8 +127,13 @@ export class Audio {
       this.boxGain.gain.value = 0;
       this.boxGain.connect(this.mus);
       this.music = new Music(c, this.mus, this.noise);
+      this.rec = c.createGain();
+      this.rec.gain.value = this.musicMuted ? 0 : this.vol.music;
+      this.rec.connect(this.master);
+      this.soundtrack = new Soundtrack(c, this.rec);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
+    this.soundtrack?.unlock(this.scene ?? undefined, this.musicOn);
   }
 
   setMuted(m: boolean) {
@@ -121,11 +146,26 @@ export class Audio {
     this.vol[kind] = Math.max(0, Math.min(1, v));
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    if (kind === "music") this.mus.gain.setTargetAtTime(0.46 * this.vol.music, t, 0.05);
+    if (kind === "music") this.musicLevel();
     else {
       this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
       this.amb.gain.setTargetAtTime(0.62 * this.vol.sfx, t, 0.05);
     }
+  }
+  setMusicMuted(m: boolean) {
+    this.musicMuted = m;
+    this.musicLevel();
+  }
+  private musicLevel() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const v = this.musicMuted ? 0 : this.vol.music;
+    this.mus.gain.setTargetAtTime(0.46 * v, t, 0.05);
+    this.rec.gain.setTargetAtTime(v, t, 0.05);
+  }
+  /** the recorded soundtrack's state (for the settings panel, tests and the debug overlay) */
+  get soundtrackState(): SoundtrackState | null {
+    return this.soundtrack?.state ?? null;
   }
   get volume() {
     return this.vol;
@@ -408,7 +448,8 @@ export class Audio {
    * Per-frame ambience: wind, water, birds by day, crickets by night, the smith's hammer
    * near the forge, Cookie's music box near the castle, and the music for the place or fight.
    */
-  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number }) {
+  tick(o: { day: number; forest: number; water: number; forge: number; box: number; boxRate: number; indoor: boolean; theme: ThemeId; intensity: number; scene?: Omit<Scene, "combat"> }) {
+    this.scene = o.scene ? { ...o.scene, combat: o.intensity } : null;
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime;
@@ -470,6 +511,8 @@ export class Audio {
       this.boxNote(LULLABY[this.boxStep % LULLABY.length]);
       this.boxStep++;
     }
-    this.music?.tick(o.theme, o.intensity, this.enabled);
+    // a scene the recorded soundtrack claims is silent on the synthesised side
+    const rec = this.scene && this.soundtrack ? this.soundtrack.update(this.scene, this.musicOn) : null;
+    this.music?.tick(rec && !rec.synth ? "none" : o.theme, o.intensity, this.enabled);
   }
 }

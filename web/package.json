@@ -6,7 +6,7 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
-    "test": "node --experimental-strip-types --test src/game/engine/rng.test.ts src/game/engine/perfhud.test.ts src/game/engine/tag.test.ts src/net/ident.test.ts src/game/rules.test.ts src/game/systems/quests.test.ts src/game/data/talents.test.ts src/game/data/marks.test.ts src/game/data/renown.test.ts src/game/data/naming.test.ts src/game/data/mining.test.ts src/game/data/codex.test.ts src/game/play/npcs.test.ts server/rpc.test.mjs server/fixtures.test.mjs server/cp08.test.mjs scripts/sim/campaign.test.mjs",
+    "test": "node --experimental-strip-types --test src/game/engine/rng.test.ts src/game/engine/perfhud.test.ts src/game/engine/tag.test.ts src/audio/director.test.ts src/net/ident.test.ts src/game/rules.test.ts src/game/systems/quests.test.ts src/game/data/talents.test.ts src/game/data/marks.test.ts src/game/data/renown.test.ts src/game/data/naming.test.ts src/game/data/mining.test.ts src/game/data/codex.test.ts src/game/play/npcs.test.ts server/rpc.test.mjs server/fixtures.test.mjs server/cp08.test.mjs scripts/sim/campaign.test.mjs scripts/check-assets.test.mjs scripts/mp/forge.test.mjs",
     "check:assets": "node scripts/check-assets.mjs",
     "check:decisions": "node scripts/check-decisions.mjs",
     "bench": "node scripts/bench.mjs",
@@ -15,7 +15,9 @@
     "sim": "node --experimental-strip-types scripts/sim/campaign.mjs",
     "fixtures": "node --experimental-strip-types scripts/e2e/capture.mjs",
     "seed": "node --experimental-strip-types server/gen-seed.mjs",
-    "realm": "node --experimental-strip-types server/dev-server.mjs"
+    "realm": "node --experimental-strip-types server/dev-server.mjs",
+    "mp:build": "VITE_MP_TEST=1 vite build --logLevel error --outDir scripts/mp/.build/test --emptyOutDir",
+    "mp": "npm run mp:build && node scripts/mp/run.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",
