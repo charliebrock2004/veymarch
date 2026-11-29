@@ -1343,7 +1343,12 @@ test("MP-03 a lease is only for the zone the server has you in, only for members
   r = await claim(a, "over", "conn-a", { p_release: true });
   assert.equal(r.lease, null);
   assert.equal((await claim(b, "over", "conn-b")).granted, true);
-  // the same character in a reopened tab takes its own lease over under the new connection id
+  // the same character on a second connection does not take the lease from a tab that is still renewing it
+  r = await claim(b, "over", "conn-b2");
+  assert.deepEqual([r.granted, r.lease.cid], [false, "conn-b"]);
+  assert.equal((await claim(b, "over", "conn-b")).granted, true);
+  // once the first tab has stopped renewing for 2.5 s (it was closed and reopened), the new connection takes it over
+  await db.exec(`update vm_members set run_until = run_until - interval '2.6 seconds' where character_id = '${b.c.id}'`);
   r = await claim(b, "over", "conn-b2");
   assert.deepEqual([r.granted, r.lease.cid], [true, "conn-b2"]);
   // leaving the world gives it up

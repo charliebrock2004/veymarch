@@ -765,7 +765,12 @@ begin
   if v_held is not null and (v_held->>'ch')::uuid <> p_char then
     return jsonb_build_object('granted', false, 'lease', v_held);
   end if;
-  -- free, lapsed, or already mine (a reopened tab of the same character takes its own lease over)
+  -- the same character on another connection: a reopened tab takes its own lease over once the old
+  -- connection has stopped renewing (it renews every 2 s); two live tabs do not take it from each other
+  if v_held is not null and v_held->>'cid' <> p_cid and (v_held->>'ms')::int > vm_lease_ms() - 2500 then
+    return jsonb_build_object('granted', false, 'lease', v_held);
+  end if;
+  -- free, lapsed, or mine
   update vm_members set run_zone = p_zone, run_cid = p_cid, run_until = now() + vm_lease_ms() * interval '1 millisecond'
     where world_id = p_world and character_id = p_char;
   return jsonb_build_object('granted', true, 'lease', vm_lease_of(p_world, p_zone));
