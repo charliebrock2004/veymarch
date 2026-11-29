@@ -45,6 +45,30 @@ export const TRACKS = {
     // the recording is still at full level in its last quarter second
     outroFadeSec: 5,
   },
+  war_of_the_veyrmarch: {
+    title: "War of the Veyrmarch",
+    files: [
+      { src: "/audio/music/war-of-the-veyrmarch.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/war-of-the-veyrmarch.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/War of the Veyrmarch.mp3",
+    durationSec: 180.04,
+    gain: 0.5,
+    // the recording falls to silence by itself over its last second
+    outroFadeSec: 0,
+  },
+  the_grave_kings_awakening: {
+    title: "The Grave King's Awakening",
+    files: [
+      { src: "/audio/music/the-grave-kings-awakening.opus", type: 'audio/ogg; codecs="opus"' },
+      { src: "/audio/music/the-grave-kings-awakening.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+    ],
+    source: "Docs/audio/source/The Grave King's Awakening.mp3",
+    durationSec: 210.05,
+    gain: 0.5,
+    // the recording falls to silence by itself over its last second
+    outroFadeSec: 0,
+  },
 } satisfies Record<string, TrackDef>;
 
 export type TrackId = keyof typeof TRACKS;
@@ -81,6 +105,8 @@ export type CueDef<T extends string = string> = {
   playlist: T[];
   /** silence (ambience only) between one track ending and the next beginning */
   gapSec: number;
+  /** once playing, the cue keeps the music this long after `combatMin` stops being met (the rest of `when` must still hold) */
+  holdSec?: number;
 };
 
 /** every mode in which the player is in the world, menus over play and death included */
@@ -89,6 +115,10 @@ export const WORLD_MODES = ["play", "bag", "talk", "dead", "reward", "pause", "s
 /** First match wins, so put the narrow cues (a boss, a region, combat) above the broad ones. */
 export const CUES: CueDef<TrackId>[] = [
   { id: "menu", when: { modes: ["title", "create"] }, playlist: ["veyrmarch_chronicle"], gapSec: 6 },
+  // the Grave King has his own piece, from his introduction to his fall; no other boss uses it
+  { id: "grave_king", when: { modes: WORLD_MODES, boss: ["grave_king"] }, playlist: ["the_grave_kings_awakening"], gapSec: 0 },
+  // fighting outside a boss room; the other bosses keep their synthesised themes
+  { id: "combat", when: { modes: WORLD_MODES, boss: false, combatMin: 0.5 }, playlist: ["war_of_the_veyrmarch"], gapSec: 0, holdSec: 8 },
   { id: "world", when: { modes: WORLD_MODES, indoor: false, boss: false }, playlist: ["the_forgotten_kingdom", "veyrmarch_chronicle"], gapSec: 20 },
 ];
 
@@ -121,6 +151,7 @@ export function validateManifest(tracks: Record<string, TrackDef> = TRACKS, cues
     if (!c.playlist.length) out.push(`cue ${c.id}: empty playlist`);
     for (const t of c.playlist) if (!(t in tracks)) out.push(`cue ${c.id}: unknown track ${t}`);
     if (c.gapSec < 0) out.push(`cue ${c.id}: negative gap`);
+    if (c.holdSec !== undefined && !(c.holdSec >= 0 && c.when.combatMin !== undefined)) out.push(`cue ${c.id}: holdSec needs combatMin`);
   }
   return out;
 }
