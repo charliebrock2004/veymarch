@@ -1,6 +1,7 @@
 // `?ui=sheet`: every interface component on one page, drawn with the real classes and tokens.
 // Used for screen tests and for checking a token change in one place. The game does not start here.
 import { Glyph, IconDefs, ItemIcon } from "./icons";
+import { ITEMS as ITEM_DEFS } from "../game/data/items";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-focus"];
 const TYPE = ["micro", "caption", "small", "body-s", "body", "body-l", "lead", "h4", "h3-s", "h3", "h2", "h1"];
@@ -113,8 +114,8 @@ export function Sheet() {
             <p>Help text sits under the control it explains.</p>
           </div>
           <div className="vm-field">
-            <label>Name</label>
-            <input type="text" defaultValue="Unmarked" maxLength={16} />
+            <label htmlFor="vm-sheet-name">Name</label>
+            <input id="vm-sheet-name" type="text" defaultValue="Unmarked" maxLength={16} />
           </div>
           <p className="vm-err">An error reads like this.</p>
         </div>
@@ -152,7 +153,7 @@ export function Sheet() {
           </div>
           <div className="vm-row">
             {ITEMS.map((id, i) => (
-              <button key={id} className={`vm-item ${i === 0 ? "on" : ""} ${i === 1 ? "eq" : ""}`}>
+              <button key={id} aria-label={ITEM_DEFS[id]?.name ?? id} className={`vm-item ${i === 0 ? "on" : ""} ${i === 1 ? "eq" : ""}`}>
                 <ItemIcon id={id} />
               </button>
             ))}
