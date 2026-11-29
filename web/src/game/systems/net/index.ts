@@ -13,7 +13,7 @@ export class StageA {
   lease: Lease;
   /** events refused, by reason */
   refused: Record<string, number> = {};
-  private acts = new Map<string, { ac: number; swing: number; cast: number }>();
+  private acts = new Map<string, { ac: number; swing: number; cast: number; channel: number }>();
   private parries = new Map<string, number>();
   private held: Held[] = [];
   private flagAt = 0;
@@ -44,11 +44,12 @@ export class StageA {
   /** A peer's state arrived: remember when it last began a swing or a cast. */
   sawState(from: string, action: string, ac: number, now: number) {
     let a = this.acts.get(from);
-    if (!a) this.acts.set(from, (a = { ac: NaN, swing: -1e9, cast: -1e9 }));
+    if (!a) this.acts.set(from, (a = { ac: NaN, swing: -1e9, cast: -1e9, channel: -1e9 }));
     if (ac === a.ac) return;
     a.ac = ac;
     if (isSwing(action)) a.swing = now;
     else if (action === "cast") a.cast = now;
+    else if (action === "gather") a.channel = now;
   }
 
   /** The runner sent a blow that can be parried. */
@@ -63,7 +64,7 @@ export class StageA {
   }
 
   /**
-   * True when the event may be applied now. A `hit` whose swing has not been seen yet is kept for half a
+   * True when the event may be applied now. A `hit` or `revive` whose swing or channel has not been seen yet is kept for half a
    * second (`retry` hands it back when the sender's state shows the swing); a `flag` asks for a heartbeat.
    */
   allow(ev: Ev, from: string, now: number, c: Pick<GuardCtx, "self" | "foe"> & { at: (cid: string) => { x: number; z: number; zone: string } | null; beat: () => void }, again = false): boolean {
@@ -74,7 +75,7 @@ export class StageA {
       runner: this.room.runner,
       self: c.self,
       foe: c.foe,
-      sender: p ? { ...p, swingAgo: now - (a?.swing ?? -1e9), castAgo: now - (a?.cast ?? -1e9) } : null,
+      sender: p ? { ...p, swingAgo: now - (a?.swing ?? -1e9), castAgo: now - (a?.cast ?? -1e9), channelAgo: now - (a?.channel ?? -1e9) } : null,
       parryOpen: (f, src) => now - (this.parries.get(f + ":" + src) ?? -1e9) < 1500,
     });
     if (!why) return true;

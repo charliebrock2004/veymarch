@@ -65,6 +65,8 @@ export type Sender = {
   /** the sender's last attack, from its own broadcast state: melee swing or cast, and how long ago it was seen (ms) */
   swingAgo: number;
   castAgo: number;
+  /** and its last channel (the revive is one) */
+  channelAgo: number;
 };
 
 export type GuardCtx = {
@@ -79,14 +81,14 @@ export type GuardCtx = {
   parryOpen: (from: string, src: string) => boolean;
 };
 
-export const RULES = { reach: 4, reachSlack: 1.5, swingMs: 1200, castMs: 3000, castRange: 32, reviveRange: 6 };
+export const RULES = { reach: 4, reachSlack: 1.5, swingMs: 1200, castMs: 3000, castRange: 32, reviveRange: 4, reviveMs: 2500 };
 
 /** Events only the zone's runner may send. */
 const RUNNER_ONLY = new Set(["hurt", "hz", "kill", "breset", "bmax"]);
 
 /**
  * Why an event from `from` is refused, or null when it may be applied.
- * "wait" means the only thing missing is the sender's swing, which its next state bundle may still show.
+ * "wait" means the only thing missing is the sender's swing, cast or channel, which its next state bundle may still show.
  */
 export function refuse(ev: { k: string; [key: string]: unknown }, from: string, c: GuardCtx): string | null {
   if (RUNNER_ONLY.has(ev.k)) return from === c.runner ? null : "not the runner";
@@ -95,10 +97,12 @@ export function refuse(ev: { k: string; [key: string]: unknown }, from: string, 
       // world progress comes from the server (the heartbeat), never from a peer
       return "server only";
     case "revive": {
-      // until the server holds the downed state (MP-12): only from someone standing next to the fallen player
+      // until the server holds the downed state (MP-12): only from someone standing over the fallen player
+      // who has just been seen kneeling to do it
       const s = c.sender;
       if (!s || s.zone !== c.self.zone) return "not here";
-      return Math.hypot(s.x - c.self.x, s.z - c.self.z) <= RULES.reviveRange ? null : "too far";
+      if (Math.hypot(s.x - c.self.x, s.z - c.self.z) > RULES.reviveRange) return "too far";
+      return s.channelAgo <= RULES.reviveMs ? null : "wait";
     }
     case "parry":
       if (c.runner !== c.me) return null; // only the runner acts on it
