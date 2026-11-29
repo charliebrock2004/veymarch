@@ -37,7 +37,6 @@ jobs:
       - run: npm ci
       - run: npm run check:assets
       - run: npm run check:decisions
-      - run: npm test
       - name: campaign simulator (EC-00; on a pull request, the tables before and after)
         run: |
           set -o pipefail
@@ -47,6 +46,7 @@ jobs:
           else
             npm run --silent sim | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+      - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: smoke (title, new character, a swing, save, reload)
