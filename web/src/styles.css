@@ -2455,7 +2455,9 @@ html.vm-sheet-page body {
    sits left of the lock and bandage buttons, clear of Ember */
 @media (orientation: landscape) and (max-height: 460px) {
   html[data-ff~="u20"] .vm-top {
-    width: min(320px, calc(100vw - 2 * (230px + max(var(--sal), var(--sar)))));
+    /* the room between the vitals (min(210px, 30vw) wide, 12px in) and their mirror on the right, never
+       narrower than the compass needs */
+    width: clamp(150px, calc(100vw - 2 * (min(210px, 30vw) + 20px + max(var(--sal), var(--sar)))), 320px);
   }
   html[data-ff~="u20"] .vm-tip {
     top: calc(112px + var(--sat));

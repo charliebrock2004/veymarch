@@ -1,7 +1,8 @@
 // U-20 / CL-03 screen test: nothing on the play HUD overlaps anything else on a phone.
-//   node scripts/ui-layout.mjs [--url http://127.0.0.1:4173/] [--out dir] [--flag 0|1]
+//   node scripts/ui-layout.mjs [--url http://127.0.0.1:4173/] [--out dir] [--flag 0|1] [--only 568x320]
 // Stands by a cache with a foe near, so that the prompt, a hint and the objective are all up, then
 // compares bounding boxes at 390×844 and 844×390 with notch insets, and at 1280×720 and 1920×1080.
+// 568×320 (the narrowest landscape phone) runs only with --only: it still has overlaps, with or without the flag.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
@@ -10,7 +11,11 @@ const out = arg("out", "");
 const url = arg("url", "http://127.0.0.1:4173/");
 const flag = arg("flag", "1") === "1";
 // [width, height, touch, insets top right bottom left]
-const SIZES = [[390, 844, true, [47, 0, 34, 0]], [844, 390, true, [0, 47, 21, 47]], [1280, 720, false, [0, 0, 0, 0]], [1920, 1080, false, [0, 0, 0, 0]]];
+const ALL = [[390, 844, true, [47, 0, 34, 0]], [844, 390, true, [0, 47, 21, 47]], [568, 320, true, [0, 0, 0, 0]], [1280, 720, false, [0, 0, 0, 0]], [1920, 1080, false, [0, 0, 0, 0]]];
+const only = arg("only", "");
+const SIZES = only ? ALL.filter(([w, h]) => only.split(",").includes(`${w}x${h}`)) : ALL.filter(([w]) => w !== 568);
+// the compass and objective need this much width to show the heading and the quest marker
+const TOP_MIN = 140;
 // each selector is one box; elements that may share space are grouped under one parent box
 const BOXES = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-minimap", ".vm-tip", ".vm-toast", ".vm-prompt", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-ember", ".vm-lock", ".vm-heal", ".vm-stick-ghost", ".vm-rotate"];
 let bad = 0;
@@ -38,6 +43,8 @@ for (const [w, h, touch, ins] of SIZES) {
   const have = got.map((g) => g.q);
   if (touch) ok(have.includes(".vm-prompt") && have.includes(".vm-attack"), `${tag} the prompt and the attack cluster are up (${have.length} boxes)`);
   ok(have.includes(".vm-vitals") && have.includes(".vm-top"), `${tag} vitals and objective are up`);
+  const top = got.find((g) => g.q === ".vm-top");
+  if (top) ok(top.r - top.l >= TOP_MIN, `${tag} the compass is at least ${TOP_MIN}px wide (${Math.round(top.r - top.l)}px)`);
   const hits = [];
   for (let i = 0; i < got.length; i++) for (let j = i + 1; j < got.length; j++) {
     const a = got[i], b = got[j];
