@@ -12,6 +12,7 @@ import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, 
 import { addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, item, recipeHint, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
+import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { ModelActor, dressAdventurer, poseAdventurer } from "./engine/models";
@@ -138,6 +139,9 @@ export type Hud = {
   hurtAt: number;
   quality: Quality;
   muted: boolean;
+  /** AUD: music alone off, and the recorded piece playing now */
+  musicMuted: boolean;
+  nowPlaying: string | null;
   perfHud: boolean;
   vol: { music: number; sfx: number };
   combat: boolean;
@@ -189,6 +193,7 @@ export type GameApi = {
   /** records one sample a second, then downloads the JSON */
   perfLog: (seconds: number) => void;
   setMuted: (m: boolean) => void;
+  setMusicMuted: (m: boolean) => void;
   setVolume: (kind: "music" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
   startOnline: (realm: Realm, enter: EnterJson) => void;
@@ -320,6 +325,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
+  audio.setMusicMuted(localStorage.getItem("veyrmarch.muted.music") === "1"); // AUD
   for (const k of ["music", "sfx"] as const) {
     const v = Number(localStorage.getItem("veyrmarch.vol." + k) ?? NaN);
     if (Number.isFinite(v)) audio.setVolume(k, v);
@@ -463,17 +469,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const b = zones.get(zoneAt(x));
     return b?.blocked ? b.blocked(x, z) : false;
   }
+  // AUD: the recorded piece sounding now, by title (null when the synthesised theme has the scene)
+  let music: ReturnType<typeof musicNow>;
+  let playingWas: string | null = null;
+  const nowPlaying = () => {
+    const id = audio.soundtrackState?.track;
+    return id ? TRACKS[id as TrackId].title : null;
+  };
+  /** AUD: a boss still making his entrance; the recorded soundtrack may begin with him (the synthesised themes wait) */
+  function musicIntroBoss(): string | null {
+    const b = zoneBoss();
+    return b && b.fighting && b.st === "intro" && Math.hypot(P.x - b.x, P.z - b.z) < b.def.r + 20 ? b.def.id : null;
+  }
   /** Which theme the moment wants, and how hard the fighting is. */
   const CALM_KINDS = new Set<string>(["deer", "horse", "mouse"]);
-  function musicNow(): { theme: ThemeId; intensity: number } {
+  function musicNow(): { theme: ThemeId; intensity: number; boss?: string } {
     if (mode === "loading") return { theme: "none", intensity: 0 };
     if (mode === "title" || mode === "create") return { theme: "title", intensity: 0 };
     if (mode === "end") return { theme: "ending", intensity: 0 };
     const b = zoneBoss();
     if (b && b.fighting && b.st !== "intro" && Math.hypot(P.x - b.x, P.z - b.z) < b.def.r + 20) {
       const id = b.def.id;
-      if (id === "finlay" && hazards.length > 0) return { theme: "rite", intensity: 1 };
-      return { theme: id === "cookie" || id === "boe" || id === "finlay" || id === "grave_king" ? id : "keep", intensity: Math.min(1, b.phaseN / 3 + 0.2) };
+      if (id === "finlay" && hazards.length > 0) return { theme: "rite", intensity: 1, boss: id };
+      return { boss: id, theme: id === "cookie" || id === "boe" || id === "finlay" || id === "grave_king" ? id : "keep", intensity: Math.min(1, b.phaseN / 3 + 0.2) };
     }
     let near = 0;
     for (const m of mobs) {
@@ -1214,7 +1232,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }),
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, perfHud: perfHud.on, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents),
       online: online ? onlineHud() : null,
@@ -3824,8 +3842,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         box: !flags.cookie && (P.zone === "castle" || P.zone === "over") ? (P.zone === "castle" ? (P.z > DUN.galleryZ1 - 10 ? 0.9 : 0.25) : Math.max(0, 1 - Math.hypot(P.x - 0, P.z - 170) / 40) * 0.5) : 0,
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
-        ...musicNow(),
+        ...(music = musicNow()),
+        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
+      if (nowPlaying() !== playingWas) {
+        playingWas = nowPlaying();
+        push();
+      }
       // network timers run on wall time, even when a slow frame stretches game time
       if (online) netFrame(Math.min(real, 1));
       // labels must use this frame's camera, not the last render's
@@ -5064,6 +5087,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       localStorage.setItem("veyrmarch.muted", m ? "1" : "0");
       push();
     },
+    // AUD: music alone, kept beside the existing sound keys
+    setMusicMuted(m) {
+      audio.setMusicMuted(m);
+      localStorage.setItem("veyrmarch.muted.music", m ? "1" : "0");
+      push();
+    },
     startOnline(realm, e) {
       audio.unlock();
       leaveOnline();
@@ -5307,6 +5336,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     hazards: () => hazards.map((h) => ({ x: h.h.x, z: h.h.z, r: h.h.r, left: h.left })),
     theme: () => audio.theme,
+    music: () => audio.soundtrackState, // AUD
     zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })),
     face: (yaw: number, pitch?: number, body?: number) => {
       P.yaw = body ?? yaw;
