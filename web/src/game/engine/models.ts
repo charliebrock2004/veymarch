@@ -41,22 +41,6 @@ export function loadModel(url: string): Promise<ModelTemplate> {
 
 export const modelReady = (url: string) => cache.get(url);
 
-/** Model textures now loaded, with their size in GPU memory (bytes; an uncompressed map is RGBA8 with a full mip chain). */
-export function modelTextureStats() {
-  const seen = new Map<THREE.Texture, { model: string; format: string; width: number; height: number; bytes: number }>();
-  for (const [url, t] of cache) t.scene.traverse((o) => {
-    const mats = (o as THREE.Mesh).material;
-    for (const m of mats ? (Array.isArray(mats) ? mats : [mats]) : []) for (const v of Object.values(m)) {
-      const tex = v as THREE.Texture | null;
-      if (!tex?.isTexture || seen.has(tex)) continue;
-      const c = tex as THREE.CompressedTexture, img = tex.image as { width: number; height: number };
-      const bytes = c.isCompressedTexture ? c.mipmaps.reduce((s, mip) => s + ((mip.data as ArrayBufferView | null)?.byteLength ?? 0), 0) : Math.round(img.width * img.height * 4 * (tex.generateMipmaps ? 4 / 3 : 1));
-      seen.set(tex, { model: url, format: c.isCompressedTexture ? `compressed ${c.format}` : "rgba8", width: img.width, height: img.height, bytes });
-    }
-  });
-  return [...seen.values()];
-}
-
 /**
  * One on-screen instance of a model. `pose` names the clip that should be showing; the actor
  * cross-fades to it. Looping clips run on their own clock, scrubbed clips are placed at `at` (0..1).
@@ -111,6 +95,19 @@ export class ModelActor {
     if (c.skin !== undefined) jobs.push([0, 0, c.skin]);
     if (c.hair !== undefined) jobs.push([1, 0, c.hair]);
     if (c.coat !== undefined) jobs.push([0, 1, c.coat], [1, 1, c.coat]);
+    // GX-B02: a compressed (KTX2) atlas cannot be drawn to a canvas. Swap in the image from the .glb, then repaint.
+    const packed = new Set(this.allMats.map((m) => m.map).filter((t): t is THREE.Texture => !!t?.userData.embedded));
+    if (packed.size) {
+      Promise.all([...packed].map((t) => (t.userData.embedded as () => Promise<THREE.Texture>)().then((e) => [t, e] as const))).then((pairs) => {
+        const plain = new Map(pairs);
+        for (const m of this.allMats) {
+          const e = m.map && plain.get(m.map);
+          if (e) { m.map = e; m.needsUpdate = true; }
+        }
+        this.recolour(c);
+      }, () => {});
+      return this;
+    }
     const done = new Map<THREE.Texture, THREE.Texture>();
     for (const m of this.allMats) {
       const src = m.map;

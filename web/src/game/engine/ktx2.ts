@@ -47,6 +47,8 @@ export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoade
       if (!file) return null;
       const def = parser.json.textures[index] as TextureDef;
       const sampler = ((parser.json.samplers ?? [])[def.sampler ?? -1] ?? {}) as SamplerDef;
+      const embedded = () => parser.loadTextureImage(index, def.extensions?.EXT_texture_webp?.source ?? def.source ?? 0, parser.textureLoader);
+      let plain: Promise<THREE.Texture> | null = null;
       return loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then(
         (tex) => {
           tex.name = def.name ?? "";
@@ -56,15 +58,43 @@ export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoade
           tex.wrapS = WRAP[sampler.wrapS ?? 10497] ?? THREE.RepeatWrapping;
           tex.wrapT = WRAP[sampler.wrapT ?? 10497] ?? THREE.RepeatWrapping;
           parser.associations.set(tex, { textures: index });
+          // for code that repaints the atlas on a canvas (ModelActor.recolour): the image in the .glb, decoded on first use
+          tex.userData.embedded = () => (plain ??= embedded());
           stats.loaded.push(file);
           return tex as THREE.Texture;
         },
         (e) => {
           console.warn(`KTX2 ${file} failed, using the image in ${modelUrl}:`, e);
           stats.failed.push(file);
-          return parser.loadTextureImage(index, def.extensions?.EXT_texture_webp?.source ?? def.source ?? 0, parser.textureLoader);
+          return embedded();
         },
       );
     },
   });
+}
+
+/**
+ * Textures on the materials of `scene` that the renderer has uploaded, with their computed size in GPU memory:
+ * RGBA8 (with a mip chain where one is generated) or the sum of the compressed mip levels. Render targets are not counted.
+ */
+export function sceneTextureStats(renderer: THREE.WebGLRenderer, scene: THREE.Object3D) {
+  const seen = new Set<THREE.Texture>();
+  const out = { count: 0, bytes: 0, compressed: 0, compressedBytes: 0, canvas1k: 0, compressedSizes: [] as number[] };
+  scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material;
+    for (const m of mats ? (Array.isArray(mats) ? mats : [mats]) : []) for (const v of Object.values(m)) {
+      const tex = v as THREE.Texture | null;
+      if (!tex?.isTexture || seen.has(tex)) continue;
+      seen.add(tex);
+      if (!(renderer.properties.get(tex) as { __webglTexture?: unknown }).__webglTexture) continue;
+      const c = tex as THREE.CompressedTexture, img = (tex.image ?? {}) as { width?: number; height?: number };
+      const w = img.width ?? 0, h = img.height ?? 0;
+      const bytes = c.isCompressedTexture ? c.mipmaps.reduce((s, mip) => s + ((mip.data as ArrayBufferView | null)?.byteLength ?? 0), 0) : Math.round(w * h * 4 * (tex.generateMipmaps ? 4 / 3 : 1));
+      out.count++;
+      out.bytes += bytes;
+      if (c.isCompressedTexture) { out.compressed++; out.compressedBytes += bytes; out.compressedSizes.push(w); }
+      else if ((tex as THREE.CanvasTexture).isCanvasTexture && w === 1024 && h === 1024) out.canvas1k++;
+    }
+  });
+  return out;
 }

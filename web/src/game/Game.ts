@@ -14,8 +14,8 @@ import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { ModelActor, dressAdventurer, modelTextureStats, poseAdventurer } from "./engine/models";
-import { initKtx2, ktx2Stats } from "./engine/ktx2"; // GX-B02
+import { ModelActor, dressAdventurer, poseAdventurer } from "./engine/models";
+import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
@@ -5193,7 +5193,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     combatLog: () => combatLog.slice(),
-    modelTextures: () => ({ ktx2: ktx2Stats(), textures: modelTextureStats() }), // GX-B02
+    sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
