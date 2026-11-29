@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "./tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -71,7 +72,7 @@ class RigBuilder {
     mesh.castShadow = true;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false;
-    const group = new THREE.Group();
+    const group = tag(new THREE.Group(), "actor");
     group.add(mesh);
     const rest: Record<string, THREE.Vector3> = {};
     for (const b of this.list) rest[b.name] = b.position.clone();

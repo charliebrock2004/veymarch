@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { catOfKey, tag, type Cat } from "./tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { fbm, noise2, range, rng, type Rand } from "./noise";
 
@@ -203,7 +204,9 @@ export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDi
  * atlas material, so a chunk of forest is a single draw call.
  */
 export class ChunkBatch implements Cullable {
-  private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[] }>();
+  private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[]; key: string }>();
+  /** budget category of every mesh this batch builds (engine/tag.ts) */
+  cat: Cat = "foliage";
   private meshes: { mesh: THREE.Mesh; cx: number; cz: number }[] = [];
   constructor(private chunk = 64, public maxDist = 180) {}
   add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }) {
@@ -212,7 +215,7 @@ export class ChunkBatch implements Cullable {
     const k = cx + "," + cz + "," + key;
     let b = this.buckets.get(k);
     if (!b) {
-      b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [] };
+      b = { cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, mat, shadow, geos: [], key };
       this.buckets.set(k, b);
     }
     const g = geo.clone();
@@ -234,6 +237,8 @@ export class ChunkBatch implements Cullable {
       const mesh = new THREE.Mesh(g, b.mat);
       mesh.castShadow = b.shadow;
       mesh.receiveShadow = true;
+      mesh.name = b.key;
+      tag(mesh, this.cat);
       parent.add(mesh);
       this.meshes.push({ mesh, cx: b.cx, cz: b.cz });
     }
@@ -617,6 +622,8 @@ export type Part = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow?: bo
 export class Scatter {
   private items = new Map<string, THREE.Matrix4[]>();
   private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number }[] = [];
+  /** budget category of every mesh this scatter builds (engine/tag.ts) */
+  cat: Cat = "foliage";
   constructor(private parts: Part[], private chunk = 48, public maxDist = 160) {}
 
   add(x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, tiltX = 0, tiltZ = 0) {
@@ -648,6 +655,7 @@ export class Scatter {
         mesh.receiveShadow = part.receive !== false;
         mesh.computeBoundingSphere();
         mesh.computeBoundingBox();
+        tag(mesh, this.cat);
         parent.add(mesh);
         this.meshes.push({ mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk });
       }
@@ -681,6 +689,7 @@ export class Batch {
       mesh.castShadow = g.shadow;
       mesh.receiveShadow = true;
       mesh.name = key;
+      tag(mesh, catOfKey(key));
       parent.add(mesh);
       out.push(mesh);
     }

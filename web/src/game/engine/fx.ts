@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "./tag";
 
 /**
  * Ground telegraphs, swing arcs, shockwaves and beams. A tell is a pose, a shape and a sound
@@ -56,7 +57,7 @@ export class Decal {
     });
     const g = new THREE.PlaneGeometry(2, 2);
     g.rotateX(-Math.PI / 2);
-    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh = tag(new THREE.Mesh(g, this.mat), "fx");
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -116,7 +117,7 @@ export class Flashes {
     return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   }
   arc(x: number, y: number, z: number, yaw: number, radius: number, vertical: boolean, color = 0xffe6b8, flip = false) {
-    const m = new THREE.Mesh(this.arcGeo, this.mat(color, 0.7));
+    const m = tag(new THREE.Mesh(this.arcGeo, this.mat(color, 0.7)), "fx");
     m.position.set(x, y, z);
     if (vertical) m.rotation.set(0, yaw - Math.PI / 2, Math.PI / 2, "YXZ");
     else m.rotation.set(-Math.PI / 2, 0, -yaw + Math.PI / 2 + (flip ? Math.PI : 0), "YXZ");
@@ -126,7 +127,7 @@ export class Flashes {
     this.items.push({ mesh: m, life: 0.16, max: 0.16, grow: 0.15, base: radius });
   }
   ring(x: number, y: number, z: number, radius: number, color = 0xffd9a0, life = 0.5) {
-    const m = new THREE.Mesh(this.ringGeo, this.mat(color, 0.8));
+    const m = tag(new THREE.Mesh(this.ringGeo, this.mat(color, 0.8)), "fx");
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y + 0.15, z);
     m.scale.setScalar(0.3);
@@ -160,7 +161,7 @@ export class Beam {
     g.translate(0, 0.5, 0);
     g.rotateX(Math.PI / 2);
     this.mat = new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh = tag(new THREE.Mesh(g, this.mat), "fx");
     this.mesh.visible = false;
     this.mesh.renderOrder = 8;
     this.mesh.frustumCulled = false;
@@ -203,7 +204,7 @@ export class Trail {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh = tag(new THREE.Mesh(g, this.mat), "fx");
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 9;
     this.mesh.visible = false;
