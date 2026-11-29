@@ -814,7 +814,7 @@ class Boe implements Boss {
   update(dt: number, inArena: boolean) {
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.fighting && this.st !== "intro") {
-      for (const h of this.press.step(dt, this.phaseN, this.foes(), this.x, this.z)) {
+      for (const h of this.press.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - AX, q.z - AZ) < AR + 2), this.x, this.z)) {
         this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
       }
     }
