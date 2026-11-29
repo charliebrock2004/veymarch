@@ -212,3 +212,26 @@ test("MP-03 a dropped call is tried again and does not switch to the old electio
   d.lease.update(50);
   assert.equal(d.lease.mine, false);
 });
+
+test("MP-03 a holder whose live connection is down gives the lease up, and another client takes it at once", async () => {
+  const r = realm();
+  const a = client(r, "a"), b = client(r, "b");
+  a.lease.update(0); await flush();
+  b.lease.update(0); await flush();
+  a.lease.yield(1000); await flush();
+  assert.deepEqual([a.lease.mine, a.holders], [false, ["a", null]]);
+  r.now = 1000; b.lease.nudge(1000); b.lease.update(1000); await flush();
+  assert.equal(b.lease.mine, true);
+  // yielding again does nothing; once it is back it asks like anyone else and follows B
+  a.lease.yield(1500); await flush();
+  r.now = 2000; a.lease.update(2000); await flush();
+  assert.deepEqual([a.lease.mine, a.lease.holder], [false, "b"]);
+  assert.equal(r.calls.filter((c) => c === "a:over:release").length, 1);
+});
+
+test("MP-02 made-up senders do not grow the replay cache without limit", () => {
+  const s = new Seq();
+  for (let i = 0; i < 1000; i++) { s.bundle("x" + i, 1); s.event("x" + i, 1); }
+  const sizes = s as unknown as { last: Map<string, number>; seen: Map<string, unknown> };
+  assert.ok(sizes.last.size <= Seq.SENDERS && sizes.seen.size <= Seq.SENDERS);
+});

@@ -71,6 +71,19 @@ export class Lease {
     if (this.mode !== "legacy" && !this.mine) this.next = Math.min(this.next, now);
   }
 
+  /**
+   * This client cannot be heard by the others (its live connection is down): give the lease up so that
+   * one of them can run the zone, and do not ask for it again until `update` is called once more.
+   */
+  yield(now: number) {
+    if (this.mode !== "lease" || !this.mine) return;
+    void this.host.claim(this.zone, true).catch(() => {});
+    this.gen++;
+    this.busy = false;
+    this.set(null, 0);
+    this.next = now;
+  }
+
   /** Every frame. */
   update(now: number) {
     if (this.mode === "legacy") return;

@@ -35,7 +35,9 @@ export class StageA {
   }
 
   frame(now: number) {
-    this.lease.update(now);
+    // a runner the others cannot hear must not hold the zone (alone in the world, nobody is waiting for it)
+    if (this.room.status !== "connected" && !this.room.aloneHint) this.lease.yield(now);
+    else this.lease.update(now);
     // a realm without vm_claim_runner: the clients elect, as before
     if (this.lease.mode === "legacy") this.room.leaseMode = false;
   }
