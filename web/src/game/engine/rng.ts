@@ -1,5 +1,9 @@
 // Gameplay randomness. Math.random in production; a fixed mulberry32 stream when the page is opened with ?seed=N,
 // so that two scripted runs can be compared event for event.
+// Still on Math.random, by choice, because none of it decides an outcome: particles and their emitters
+// (Game.ts, particles.ts, the ash in zones/waste.ts), camera shake, the scatter of damage numbers, which idle
+// line a villager says, ambient bells and choir timing (zones/mire.ts, zones/waste.ts), audio.ts, music.ts,
+// and the connection id in net/room.ts.
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

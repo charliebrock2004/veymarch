@@ -1187,11 +1187,15 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
   return (
     <div className="vm-panel-screen">
       <div className="vm-panel ending">
-        <div className="vm-wordmark">TO BE CONTINUED</div>
-        <p>
-          Finlay kneels in the black rain and does not get up. The Keep is quiet for the first time since the March. Somewhere past the Mire a seal you have never seen
-          shifts, and the continent learns your name whether it likes it or not.
-        </p>
+        <div className="vm-wordmark">{hud.ending === "graveking" ? "THE GRAVE KING HAS FALLEN" : "TO BE CONTINUED"}</div>
+        {hud.ending === "graveking" ? (
+          <p>The salt road waits.</p>
+        ) : (
+          <p>
+            Finlay kneels in the black rain and does not get up. The Keep is quiet for the first time since the March. Somewhere past the Mire a seal you have never
+            seen shifts, and the continent learns your name whether it likes it or not.
+          </p>
+        )}
         <div className="vm-endstats">
           <div>
             <b>{fmtTime(hud.stats.time)}</b>
@@ -1210,7 +1214,9 @@ function Ending({ api, hud }: { api: GameApi; hud: Hud }) {
             <span>falls</span>
           </div>
         </div>
-        <p className="vm-sub">The end of this chapter of VEYRMARCH. Your character, gear and world are saved; the Frostlands, the Wasteland and the Tear come next.</p>
+        <p className="vm-sub">
+          The end of this chapter of VEYRMARCH. Your character, gear and world are saved{hud.ending === "graveking" ? "." : "; the Frostlands, the Wasteland and the Tear come next."}
+        </p>
         <div className="vm-row">
           <button className="vm-mbtn primary" onClick={() => api.press("endClose")}>
             Keep exploring
