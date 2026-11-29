@@ -302,7 +302,7 @@ export const SCENARIOS = [
         // a second player walks in 3 s into the fight
         await sleep(3000);
         await intoArena(S.P.slice(1, 2), id);
-        const raised = await until(async () => (await serverBoss(S.P[0], id)).max === bossHp(b, 2), { timeout: 8000, every: 500 });
+        const raised = await until(async () => (await serverBoss(S.P[0], id)).max === bossHp(b, 2), { timeout: S.long ? 8000 : 4000, every: 500 });
         S.check("a late joiner within 20 s raises n proportionally", raised.ok, `server max ${(await serverBoss(S.P[0], id)).max}, expected ${bossHp(b, 2)}`);
       }
       await outOfArena(S.P, id);
@@ -433,7 +433,7 @@ export const SCENARIOS = [
 
   ["MPT-11", "Players in different zones", async (S) => {
     const [A, B, C, D] = S.P;
-    const secs = S.long ? 300 : 20;
+    const secs = S.long ? 300 : 10;
     await A.teleport("over", 0, -30);
     await B.teleport("kingdom", -140, 0);
     await all([C, D], (p, i) => p.teleport("kennel", i * 2 - 1, 30));
@@ -653,7 +653,7 @@ export const SCENARIOS = [
     S.check("the fight starts with 2", on.ok && s2.ok, `server max ${s2.value?.max ?? (await serverBoss(A, id)).max}, expected ${bossHp(b, 2)}`);
     await sleep(Math.max(0, 5000 - (Date.now() - t0)));
     await C.teleport(b.zone, b.x + SPOTS[2][0], b.z + SPOTS[2][1]);
-    const s3 = await until(async () => { const s = await serverBoss(A, id); return s.max === bossHp(b, 3) ? s : null; }, { timeout: 8000, every: 400 });
+    const s3 = await until(async () => { const s = await serverBoss(A, id); return s.max === bossHp(b, 3) ? s : null; }, { timeout: S.long ? 8000 : 4000, every: 400 });
     const at3 = await serverBoss(A, id);
     S.check("C (in at 5 s) raises n to 3 with health proportional", s3.ok, `server max ${at3.max}, expected ${bossHp(b, 3)}`);
     for (const p of [A, B, C]) await p.V("strike", id, 10);
@@ -728,9 +728,10 @@ export const SCENARIOS = [
     await B.V("god", false);
     await B.down();
     const t0 = Date.now();
-    await sleep(21000);
+    // (the short run looks after 6 s, which cannot show a 20 s bleed-out either way: the check is only taken from a long run)
+    await sleep(S.long ? 21000 : 6000);
     const b = await B.net(), bs = await B.state();
-    S.check("bleed-out at 20 s", !b.dead || bs.mode !== "dead", `after ${Math.round((Date.now() - t0) / 1000)} s B is still lying there (mode ${bs.mode}); there is no bleed-out timer today`);
+    S.check(`bleed-out at 20 s${S.long ? "" : " (needs the 20 s wait: run with --long)"}`, S.long && (!b.dead || bs.mode !== "dead"), `after ${Math.round((Date.now() - t0) / 1000)} s B is still lying there (mode ${bs.mode}); there is no bleed-out timer today`);
     const cont = await all(S.P, (p) => p.encounter(id));
     S.check("the fight continues", cont.some((e) => e.local && !e.local.puppet && e.local.fighting), cont.map((e) => e.local?.st).join(", "));
     await B.wake();
@@ -745,7 +746,7 @@ export const SCENARIOS = [
     await all(S.P, (p) => p.V("god", false));
     await all(S.P, (p) => p.down());
     const wipedAt = Date.now();
-    const reset = await until(async () => (await serverBoss(A, id)).fight === fight0 + 1, { timeout: 25000, every: 1000 });
+    const reset = await until(async () => (await serverBoss(A, id)).fight === fight0 + 1, { timeout: S.long ? 25000 : 8000, every: 1000 });
     const s = await serverBoss(A, id);
     S.check("a full party wipe resets the fight with fight + 1", reset.ok && s.hp === s.max, `fight ${fight0} → ${s.fight}; pool ${s.hp}/${s.max} ${Math.round(reset.ms / 1000)} s after the wipe (the last blow was ${Math.round((wipedAt - lastBlow) / 1000)} s before it)`);
     await all(S.P, (p) => p.wake());

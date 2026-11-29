@@ -16,7 +16,10 @@ export const TEST_BUILD = join(here, ".build", "test");
 const GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
 const LOCAL = /^(https?|wss?):\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/;
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** where a run's time went: fixed sleeps, and polls that ran out (with the line that asked) */
+export const waits = { slept: 0, timedOut: [] };
+const _nap = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) => { waits.slept += Math.max(0, ms); return _nap(ms); };
 /** Polls `fn` until it returns something truthy; never relies on frame timing. Returns { ok, value, ms }. */
 export async function until(fn, { timeout = 20000, every = 200 } = {}) {
   const t0 = Date.now();
@@ -24,8 +27,11 @@ export async function until(fn, { timeout = 20000, every = 200 } = {}) {
   for (;;) {
     try { value = await fn(); } catch (e) { value = undefined; }
     if (value) return { ok: true, value, ms: Date.now() - t0 };
-    if (Date.now() - t0 >= timeout) return { ok: false, value, ms: Date.now() - t0 };
-    await sleep(every);
+    if (Date.now() - t0 >= timeout) {
+      waits.timedOut.push({ ms: Date.now() - t0, at: (new Error().stack.split("\n").find((l) => /scenarios\.mjs/.test(l)) || "").replace(/^.*scenarios\.mjs:(\d+).*$/, "scenarios.mjs:$1") });
+      return { ok: false, value, ms: Date.now() - t0 };
+    }
+    await _nap(every);
   }
 }
 

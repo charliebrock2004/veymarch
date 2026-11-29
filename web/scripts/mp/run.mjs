@@ -9,7 +9,7 @@ import { execSync } from "node:child_process";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { arg } from "../lib/harness.mjs";
-import { launch, startStack, WEB } from "./driver.mjs";
+import { launch, startStack, waits, WEB } from "./driver.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
 
 const out = arg("out", join(WEB, "scripts", "mp", "out"));
@@ -47,6 +47,7 @@ for (const [id, title, fn] of SCENARIOS) {
   console.log(`${T()} ${id} ${title}`);
   await Promise.all(S.P.map((p) => p.clearModals()));
   const c0 = counters(), s0 = Date.now();
+  waits.slept = 0; waits.timedOut = [];
   const limit = (long ? 600 : 240) * 1000;
   let timer;
   try {
@@ -57,6 +58,8 @@ for (const [id, title, fn] of SCENARIOS) {
   }
   clearTimeout(timer);
   r.ms = Date.now() - s0;
+  r.waits = { sleptMs: waits.slept, timedOut: waits.timedOut };
+  console.log(`${T()}   waits: slept ${(waits.slept / 1000).toFixed(1)} s; polls that ran out: ${waits.timedOut.map((w) => `${w.at} ${(w.ms / 1000).toFixed(1)} s`).join(", ") || "none"}`);
   const c1 = counters();
   for (const p of session.players) {
     const a = c0[p.name] ?? { out: 0, in: 0, rpcFails: 0, errors: 0, runner: 0 }, b = c1[p.name];
