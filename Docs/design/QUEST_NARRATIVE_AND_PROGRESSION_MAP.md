@@ -164,7 +164,7 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 
 ### 5.1 Campaign simulation (V5, from the shipped data; reproducible)
 
-**Method.** The model is `Docs/design/sim/` (README there). It reads `seed.sql`, `quests.ts`, `bosses.ts` and `progression.ts` at `eb6ca56` and is deterministic. The "main path" includes `q_oath`, which `q_causeway` requires.
+**Method.** The model is `Docs/design/sim/` (README there). It reads `seed.sql`, `quests.ts`, `bosses.ts` and `progression.ts` at `eb6ca56` and is deterministic. The figures are `Docs/design/sim/RESULTS_2026-11-29_corrected.md`, which `node web/scripts/sim/campaign.mjs` reproduces (EC-00). They put right two faults of the results first filed: `q_wasteland`'s reward is no longer credited at the Act IV midpoint (it is paid after the Grave King), and the four foes the main path needs dead (rocking horse, Kennelmaster, keep knight `kk1`, Grave Confessor) count as one kill each on every profile. The "main path" includes `q_oath`, which `q_causeway` requires.
 
 **Correction to V4.** V4 reported `q_wasteland` "263 XP short" on the main path with every foe killed once. That run left out `q_oath`'s 300 XP. With it, that profile clears the gate by **37 XP**. The real problem is profiles A and B (below).
 
@@ -172,18 +172,18 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 
 | Profile | Act I start / mid / end | Act II | Act III | Act IV | XP at campaign end | Crowns (quests, bosses, foe loot) by act end |
 | --- | --- | --- | --- | --- | ---: | --- |
-| A. Main quests only, 50% of foes | L1 / L2 / L5 | L5 / L6 / L9 | L9 / L10 / L14 | L14 / L16 / L18 | 18,608 | 212 / 810 / 2,234 / 4,570 |
-| B. Main quests only, 75% of foes ("typical") | L1 / L2 / L5 | L5 / L7 / L10 | L10 / L11 / L14 | L14 / L17 / L19 | 20,459 | 223 / 833 / 2,339 / 4,944 |
-| C. Main quests only, every foe once | L1 / L3 / L6 | L6 / L7 / L10 | L10 / L11 / L15 | L15 / L18 / L20 | 22,429 | 234 / 864 / 2,472 / 5,346 |
-| D. Normal: every foe once + 6 side quests | L1 / L3 / L6 | L6 / L7 / L11 | L11 / L12 / L15 | L15 / L18 / L20 | 23,969 | 290 / 1,159 / 2,927 / 5,800 |
-| E. Completionist: all side quests + half the respawns again | L1 / L3 / L6 | L6 / L8 / L12 | L12 / L13 / L16 | L16 / L19 / L22 | 28,163 | 319 / 1,349 / 3,190 / 6,749 |
+| A. Main quests only, 50% of foes | L1 / L2 / L5 | L5 / L6 / L9 | L9 / L10 / L14 | L14 / L15 / L18 | 18,981 | 220 / 818 / 2,261 / 4,708 |
+| B. Main quests only, 75% of foes ("typical") | L1 / L2 / L5 | L5 / L7 / L10 | L10 / L11 / L14 | L14 / L16 / L19 | 20,646 | 227 / 837 / 2,353 / 5,013 |
+| C. Main quests only, every foe once | L1 / L3 / L6 | L6 / L7 / L10 | L10 / L11 / L15 | L15 / L16 / L20 | 22,429 | 234 / 864 / 2,472 / 5,346 |
+| D. Normal: every foe once + 6 side quests | L1 / L3 / L6 | L6 / L7 / L11 | L11 / L12 / L15 | L15 / L17 / L20 | 23,969 | 290 / 1,159 / 2,927 / 5,800 |
+| E. Completionist: all side quests + half the respawns again | L1 / L3 / L6 | L6 / L8 / L12 | L12 / L13 / L16 | L16 / L18 / L22 | 28,163 | 319 / 1,349 / 3,190 / 6,749 |
 
 **XP available when each gated main quest is offered**, against today's **hard** gate. The figure in brackets is the margin.
 
 | Profile | q_collar (L5 = 800) | q_causeway (L8 = 2,310) | q_keep (L11 = 4,900) | q_wasteland (L15 = 10,500) |
 | --- | --- | --- | --- | --- |
-| A. Main quests only | 1,658 (+858) | 3,676 (+1,366) | 4,812 (-88) | 9,062 (-1,438) |
-| B. Main quests only | 1,819 (+1,019) | 3,986 (+1,676) | 5,268 (+368) | 9,740 (-760) |
+| A. Main quests only | 1,676 (+876) | 3,694 (+1,384) | 4,830 (-70) | 9,135 (-1,365) |
+| B. Main quests only | 1,828 (+1,028) | 3,994 (+1,684) | 5,276 (+376) | 9,776 (-724) |
 | C. Main quests only | 2,015 (+1,215) | 4,331 (+2,021) | 5,807 (+907) | 10,537 (+37) |
 | D. Normal | 2,245 (+1,445) | 5,371 (+3,061) | 6,847 (+1,947) | 12,077 (+1,577) |
 | E. Completionist | 2,644 (+1,844) | 6,270 (+3,960) | 8,134 (+3,234) | 13,364 (+2,864) |
@@ -192,8 +192,8 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 
 | Profile | Cookie | Boe | Finlay | Grave King |
 | --- | --- | --- | --- | --- |
-| A. Main quests only | L2 (232 XP) | L7 (2,066 XP) | L11 (5,328 XP) | L15 (11,408 XP) |
-| B. Main quests only | L3 (307 XP) | L8 (2,431 XP) | L11 (6,040 XP) | L16 (13,259 XP) |
+| A. Main quests only | L2 (249 XP) | L7 (2,194 XP) | L11 (5,400 XP) | L15 (11,781 XP) |
+| B. Main quests only | L3 (316 XP) | L8 (2,494 XP) | L12 (6,076 XP) | L16 (13,446 XP) |
 | C. Main quests only | L3 (383 XP) | L8 (2,831 XP) | L12 (6,837 XP) | L17 (15,229 XP) |
 | D. Normal | L4 (613 XP) | L9 (3,871 XP) | L13 (8,377 XP) | L18 (16,769 XP) |
 | E. Completionist | L4 (771 XP) | L10 (4,770 XP) | L14 (9,664 XP) | L19 (20,963 XP) |
@@ -201,9 +201,9 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 **Findings.**
 
 1. **Grinding is forced today** on two main-path profiles.
-   - A player who kills half the foes is **1,438 XP short** of `q_wasteland`. That is about 20 skeletons, waiting through 150 s respawns.
-   - The same player is **88 XP short** of `q_keep`.
-   - The typical profile (B) is **760 XP short** of `q_wasteland`.
+   - A player who kills half the foes is **1,365 XP short** of `q_wasteland`. That is about 19 skeletons, waiting through 150 s respawns.
+   - The same player is **70 XP short** of `q_keep`.
+   - The typical profile (B) is **724 XP short** of `q_wasteland`.
 2. **EC-07 (V4: Wasteland foe XP −20%, `q_wasteland` 3,000 → 3,200) changes no gate.** All Wasteland XP arrives after the gate is checked. It lowers end-of-campaign XP by 164–765 and moves only the completionist from L22 to L21. **V5 withdraws EC-07**; the ID is retired.
 3. **Act pacing is even without it.** Each act adds 4–6 levels on every profile. The completionist ends at L22, so levels 23–25 remain for the endgame (EG-05).
 
@@ -211,7 +211,7 @@ For each: why the player cares (C), what they do (D), where (W), what makes it i
 
 - Main-quest level fields become **recommendations**. The server stops refusing main quests; side quests keep their hard gates.
 - The recommended levels change: `q_keep` 11 → **10** (3,900 XP) and `q_wasteland` 15 → **14** (8,840 XP), so profile A sees no warning.
-- With these values the simulator shows **every profile at or above every recommendation** (A: `q_keep` 4,812 ≥ 3,900; `q_wasteland` 9,062 ≥ 8,840).
+- With these values the simulator shows **every profile at or above every recommendation** (A: `q_keep` 4,830 ≥ 3,900; `q_wasteland` 9,135 ≥ 8,840).
 - No XP value changes, so act-end levels are exactly the table above.
 
 **Existing saves.**

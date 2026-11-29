@@ -7303,7 +7303,7 @@
   "EC-00": [
    "done",
    "PR #2 (from PR #3)",
-   "`npm run sim` reproduces `RESULTS_2026-11-29.md` exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--corrected` shows the tables with two known faults of the reference model put right"
+   "`npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right"
   ],
   "P0-03a": [
    "partial",
