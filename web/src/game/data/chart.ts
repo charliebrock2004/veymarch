@@ -26,8 +26,8 @@ export type ChartInput = {
   shrines: ReadonlySet<string>;
   /** zone ids the player has set foot in */
   visited: readonly string[];
-  /** the tracked objective, world position */
-  objective: { x: number; z: number; text: string } | null;
+  /** the tracked objective, world position; `land` when that position is only the way toward another land */
+  objective: { x: number; z: number; text: string; land?: ZoneId } | null;
   /** companions, world positions */
   allies: { name: string; zone: string; x: number; z: number }[];
 };
@@ -49,7 +49,7 @@ export function chartOf(i: ChartInput): Chart {
   }
   let goalElsewhere: string | null = null;
   if (i.objective) {
-    const oz = zoneAt(i.objective.x);
+    const oz = i.objective.land ?? zoneAt(i.objective.x);
     if (oz === i.zone) marks.push({ k: "goal", x: toLocal(oz, i.objective.x, i.objective.z).x, z: i.objective.z, label: i.objective.text });
     else goalElsewhere = i.visited.includes(oz) ? ZONES[oz].name : "a land not yet reached";
   }

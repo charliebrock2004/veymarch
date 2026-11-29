@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chartOf, chartPoint } from "./chart.ts";
-import { SHRINES, ZONES, ZONE_IDS } from "./zones.ts";
+import { PORTALS, SHRINES, ZONES, ZONE_IDS, toWorld } from "./zones.ts";
 
 const base = { zone: "over" as const, me: { x: 10, z: 20, yaw: 0 }, shrines: new Set(["hearthfen"]), visited: ["over"], objective: null, allies: [] };
 
@@ -63,4 +63,12 @@ test("everything drawn falls inside the picture, north up and +x to the left", (
   const b = ZONES.kingdom.bounds;
   assert.ok(chartPoint(b, 0, 100, 300, 220)[1] < chartPoint(b, 0, -100, 300, 220)[1]);
   assert.ok(chartPoint(b, 100, 0, 300, 220)[0] < chartPoint(b, -100, 0, 300, 220)[0]);
+});
+
+test("an objective reached through a door is named by its land, not marked at the door", () => {
+  const p = PORTALS.find((x) => x.from === "over")!;
+  const w = toWorld("over", p.x, p.z);
+  const c = chartOf({ zone: "over", me: { x: 0, z: 0, yaw: 0 }, shrines: new Set(), visited: ["over", p.to], objective: { x: w.x, z: w.z, text: "Go on", land: p.to }, allies: [] });
+  assert.equal(c.marks.some((m) => m.k === "goal"), false);
+  assert.equal(c.goalElsewhere, ZONES[p.to].name);
 });

@@ -1041,9 +1041,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const nodeState = new Map<string, { left: number; regrow: number }>();
 
   // ------------------------------------------------------------ objective
+  /** The land the last wayTo() led toward: the map names it instead of marking the door as the objective. */
+  let wayLand: ZoneId | null = null;
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
     if (target === P.zone) return null;
+    wayLand = target;
     const prev = new Map<ZoneId, PortalDef>();
     const seen = new Set<ZoneId>([P.zone]);
     const queue: ZoneId[] = [P.zone];
@@ -2118,7 +2121,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function chart(): Chart {
+    wayLand = null;
     const obj = objective();
+    const land = wayLand ?? undefined;
     const now = performance.now();
     const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
     return chartOf({
@@ -2126,7 +2131,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       me: { x: P.x, z: P.z, yaw: P.yaw },
       shrines: discovered,
       visited: codex.z,
-      objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text } : null,
+      objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
       allies,
     });
   }
