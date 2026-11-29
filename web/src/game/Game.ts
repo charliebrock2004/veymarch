@@ -1,3 +1,5 @@
+import { createPerfHud } from "./engine/perfhud";
+import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
 import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -6,7 +8,7 @@ import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, journal, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, item, recipeHint, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -78,6 +80,8 @@ export type OnlineHud = {
 
 export type Hud = {
   mode: Mode;
+  /** which ending the "end" screen shows */
+  ending: "finlay" | "graveking";
   loading: number;
   name: string;
   hp: number;
@@ -133,6 +137,7 @@ export type Hud = {
   hurtAt: number;
   quality: Quality;
   muted: boolean;
+  perfHud: boolean;
   vol: { music: number; sfx: number };
   combat: boolean;
   charge: number;
@@ -179,6 +184,9 @@ export type GameApi = {
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
   setQuality: (q: Quality) => void;
+  setPerfHud: (on: boolean) => void;
+  /** records one sample a second, then downloads the JSON */
+  perfLog: (seconds: number) => void;
   setMuted: (m: boolean) => void;
   setVolume: (kind: "music" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
@@ -293,6 +301,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(hemi, sun, sun.target);
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
+  const perfHud = createPerfHud(renderer, () => quality);
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -325,6 +334,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ state
   const subs = new Set<(h: Hud) => void>();
   let mode: Mode = "loading";
+  let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
@@ -1151,7 +1161,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const who = g?.name ?? "the quest giver";
     const where = g ? ZONES[g.zone].name : "";
     if (w.kind === "talk") return { text: `Speak to ${who}`, sub: `${where ? where + " · " : ""}they have work for you`, at: g?.at ?? null };
-    return { text: `Reach level ${w.quest.level}`, sub: `Then ${who} has work for you · foes on the roads give experience`, at: null };
+    return { text: `${who} has side work at level ${w.quest.level}`, sub: `${where ? where + " · " : ""}not needed for the main road`, at: null };
   }
 
   // ------------------------------------------------------------ hud
@@ -1168,7 +1178,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const zb = zoneBoss();
     const bossOn = zb && zb.fighting;
     return {
-      mode, loading, name,
+      mode, ending, loading, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
@@ -1202,7 +1212,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }),
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, perfHud: perfHud.on, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents),
       online: online ? onlineHud() : null,
@@ -1211,6 +1221,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       tip, pad: padOn,
     };
   }
+  const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
   function push() {
     if (!subs.size) return;
     const s = snapshot();
@@ -1949,7 +1960,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const biz = online ? npcBusiness(quests, id, level, questCtx()) : null;
     if (biz?.kind === "offer") {
       const q = biz.quest;
-      openTalkLines(npc.def.name, npc.def.role, q.offer, () => questCall(q.id, "start"));
+      const warn = levelWarning(q, level);
+      openTalkLines(npc.def.name, npc.def.role, warn ? [...q.offer, warn] : q.offer, () => questCall(q.id, "start"));
       return;
     }
     if (biz?.kind === "step") {
@@ -2408,17 +2420,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (d > reach + r) return;
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - P.yaw), Math.cos(Math.atan2(dx, dz) - P.yaw)));
       if (ang > arc && d > r + 0.4) return;
-      let dmg = Math.max(1, Math.round(dmgBase * chain * (0.92 + Math.random() * 0.16)));
+      let dmg = Math.max(1, Math.round(dmgBase * chain * (0.92 + rng() * 0.16)));
       // Smacko: every fourth connecting hit lands twice
       if (w.id === "wpn_smacko" && hits === 0 && (hitChain + 1) % 4 === 0) {
         dmg *= 2;
         floater("Smack!", x, P.y + 2.6, z, "crit");
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
-      const crit = Math.random() < tm.crit;
+      const crit = rng() < tm.crit;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
       if (open) dmg = Math.round(dmg * 1.25 * tm.opening);
       const dealt = hit(dmg);
+      if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
       if (crit || open) {
         sparks.burst(crit ? 16 : 10, x, P.y + 1.3, z, 6, crit ? 0xfff2a0 : 0xffb070, 0.4, 0.2, { up: 2, grav: 5 });
@@ -2487,7 +2500,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const key = mobKey.get(m);
       if (key && ZONES[m.zone].indoor) deadMobs.add(key);
       const drops: [string, number][] = [];
-      for (const [id, n, ch] of m.cfg.loot) if (Math.random() < ch) drops.push([id, n]);
+      for (const [id, n, ch] of m.cfg.loot) if (rng() < ch) drops.push([id, n]);
       if (drops.length) loot(drops);
       if (m.kind === "horse") {
         say("The rocking horse is still. The painted door is free.");
@@ -3643,6 +3656,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     last = now;
     frames++;
     frameN++;
+    perfHud.frame(real);
     fpsT += real;
     if (fpsT > 1) {
       fps = frames / fpsT;
@@ -3662,6 +3676,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (f < 24 && quality !== "low" && autoDrops < 2) {
             autoDrops++;
             autoT = 0;
+            perfHud.downgrade(quality, quality === "high" ? "medium" : "low");
             api.setQuality(quality === "high" ? "medium" : "low");
             say("Graphics lowered to keep things smooth. Change it in the menu.");
           }
@@ -4783,7 +4798,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
       // the last road of this chapter ends here
-      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE))
+      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE)) {
+        ending = id === "q_wasteland" ? "graveking" : "finlay";
         setTimeout(() => {
           if (mode === "play" || mode === "reward") {
             mode = "end";
@@ -4791,6 +4807,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             push();
           } else endingDue = true;
         }, 5600);
+      }
       return;
     }
     const next = q.steps[r.step];
@@ -4911,6 +4928,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
+      perfHud.dispose();
       leaveOnline();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -5009,6 +5027,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         push();
       }
     },
+    setPerfHud(on) {
+      perfHud.set(on);
+      push();
+    },
+    perfLog: (seconds) => void perfHud.log(seconds),
     setQuality(q) {
       quality = q;
       localStorage.setItem("veyrmarch.quality", q);
@@ -5165,6 +5188,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    /** test hooks: fix the gameplay random stream, and read back every player strike since load */
+    seed: (n: number | null) => seedRng(n),
+    combatLog: () => combatLog.slice(),
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
@@ -5233,6 +5259,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return out.sort((x, y) => y.tris - x.tris).slice(0, n);
     },
     /** single player only: tell the device's own world where a debug teleport put us, so position-checked actions (boss blows) work */
+    /** test hook: show an ending screen */
+    ending: (which: "finlay" | "graveking") => {
+      ending = which;
+      mode = "end";
+      push();
+    },
     soloPlace: async () => {
       const be = online?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
       if (!online?.realm.solo || !be?.exec) return false;
@@ -5348,6 +5380,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     refresh: () => {
       if (online) void online.realm.character(online.charId).then((c) => setItems(c.items));
     },
+    perfLog: (seconds = 60, download = true) => perfHud.log(seconds, download),
+    perfSample: () => ({ ...perfHud.sample(), downgrades: perfHud.downgrades() }),
     beat: () => heartbeat(),
     /** test hook: the local player takes a blow, stamped as coming from `src` */
     takeBlow: (dmg: number, src?: string) => {

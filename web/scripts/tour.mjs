@@ -1,10 +1,11 @@
 // Zone tour screenshots: node scripts/tour.mjs --url http://127.0.0.1:4173/ --out ~/shots --tag a [--views name,name] [--w 1280 --h 720]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tap } from "./lib/harness.mjs";
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const url = arg("url", "http://127.0.0.1:4173/"), out = arg("out", "./shots"), tag = arg("tag", "now"), only = arg("views", "");
 const W = +arg("w", 1280), H = +arg("h", 720), quality = arg("quality", "high");
-const pw = await import(process.env.PLAYWRIGHT || "/home/ubuntu/repos/chalkline-v4/node_modules/playwright/index.mjs");
+const pw = await import(process.env.PLAYWRIGHT || "playwright");
 mkdirSync(out, { recursive: true });
 // [name, zone, local x, z, yaw, hour]
 const VIEWS = [
@@ -18,6 +19,7 @@ const browser = await pw.chromium.launch({ args: ["--use-gl=angle", "--use-angle
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 await ctx.addInitScript((q) => { try { localStorage.setItem("veyrmarch.hint", "1"); localStorage.setItem("veyrmarch.quality", q); localStorage.setItem("veyrmarch.muted", "1"); localStorage.setItem("veyrmarch.realm", "off"); } catch {} }, quality);
 const page = await ctx.newPage();
+page.setDefaultTimeout(600000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -28,14 +30,14 @@ try {
   await page.goto(url);
   await page.waitForSelector(".vm-title", { timeout: 240000 });
   await page.screenshot({ path: join(out, `${tag}-title.png`), timeout: 180000 });
-  await page.getByRole("button", { name: /^Single Player/ }).click({ timeout: 240000 });
-  await page.getByRole("button", { name: "New Character" }).click();
+  await tap(page, /^Single Player/);
+  await tap(page, "New Character");
   await page.waitForSelector(".vm-creator");
   await page.locator(".vm-creator input").fill("Shots");
-  await page.getByRole("button", { name: /^(Create|Wake in Hearthfen)$/ }).click();
+  await tap(page, /^(Create|Wake in Hearthfen)$/);
   for (let i = 0; i < 40; i++) {
     if (await page.evaluate(() => window.__veyr?.state().mode === "play")) break;
-    for (const n of [/^Continue/, /New World/, /^Create$/]) { const b = page.getByRole("button", { name: n }).first(); if (await b.isVisible().catch(() => false)) { await b.click({ timeout: 60000 }).catch(() => {}); break; } }
+    for (const n of [/^Continue/, /New World/, /^Create$/]) { if (await tap(page, n, { optional: true })) break; }
     await page.waitForTimeout(1500);
   }
   await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });

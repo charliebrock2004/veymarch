@@ -178,3 +178,118 @@
   - Cookie takes half damage while perched on the music box, except from fire. The slam's dizzy landing is the punish window.
 - Deployment: production deployment `dpl_DqGs6MED73e7C9VFri2DydCfN31B` built READY from this branch and is aliased to `veyrmarch.vercel.app`. The agent could not load the URL: the container's network policy blocks `*.vercel.app` and the Vercel connector's page fetch was refused for the team scope.
 - Next: Charlie plays it on an iPhone (checkpoint). Then tune feel and frame rate from that report.
+
+## 2026-11-29 — Transformation audit and plan (docs only)
+
+- Task: AAA-ambition audit, master plan, Devin mandate, asset pipeline, reuse research, backlog.
+- What changed: documents only. No game source, configuration, environment, database or deployment was changed.
+- Files: `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md`, `Docs/programme/DEVIN_TRANSFORMATION_MANDATE.md`, `Docs/programme/TRANSFORMATION_BACKLOG.md`, `Docs/programme/REUSABLE_CODE_RESEARCH.md`, `Docs/art/ASSET_AND_GRAPHICS_PIPELINE.md`.
+- Verified: production deployment `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` serves `devin/veyrmarch-overhaul` @ `eb6ca56`; `main` (`fac5197`) is an ancestor of it (98 commits behind).
+- Tests run: `npm test` in `web/` — 80 pass, 0 fail. `npm run build` passes; game chunk 1,207.7 kB (352.8 kB gzip).
+- Not run: .NET tests (no SDK in the environment), Unity, real devices, gamepad, audio. The game was opened in headless Chrome with software WebGL only, which proves flow, not frame rate or feel.
+- Open owner decisions: D1–D7 in the plan §11.
+
+## 2026-11-29 — Second audit: multiplayer, co-op difficulty, plan corrections (docs only)
+
+- What changed: documents only. New `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md`; the plan, mandate, backlog and pipeline doc revised (multiplayer workstream from Phase 0, release gate, decisions D8–D14, risks, frame-time and PR #1 corrections).
+- Evidence: code reading of `eb6ca56` (`web/src/net/*`, `play/remote.ts`, `Game.ts` net paths, `server/schema.sql`, `seed.sql`, `rpc.test.mjs`). The 26 server tests pass on PGlite as part of `npm test`.
+- Not run: no multi-client session (local or Supabase); no access to the live database; PR #1 check results not readable.
+
+## 2026-11-29 — Third audit: gameplay, campaign, combat, progression, endgame (docs only)
+
+- Verified: production still `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`; no new commits on any branch.
+- New: `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md`, `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`, `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md`, `Docs/programme/END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md`.
+- Revised: the plan (§6B, §10 order, §11B decisions re-audited), backlog (Workstream G, game-complete gate), mandate (§5B), multiplayer design (trust model §2.0, server-written topic, bounded HP, stricter boss eligibility, campaign co-op §11), multiplayer test spec (SEC-15..18), asset pipeline (§11).
+- Key findings from code: the Grave King is Finlay's duel recoloured (`graveking.ts`); the ending shows Finlay's text after the Grave King; level gates are hard server checks; Soulbreaker opens one solo-only wall; Iron Pick sold in Harrenvale; duplicate NPC names.
+- Not run: no campaign playthrough; pacing and economy figures are computed from data.
+
+## 2026-11-29 — V4: graphics, gameplay and player-experience specification (docs only)
+
+- **Verified:** production is still `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+- **New documents:**
+  - `Docs/programme/DEVIN_V4_HANDOVER.md`
+  - `Docs/perf/BENCH_BASELINE_2026-11-29.md`
+  - `Docs/perf/bench-reference-2026-11-29.mjs` (session script, not wired in)
+- **Revised documents:**
+  - **Graphics spec:** `ASSET_AND_GRAPHICS_PIPELINE.md` rewritten.
+  - **Plan:** §10.0 stages, §11 single decision register (all unapproved), §2.2/§8.3 measured counts, §13.
+  - **Backlog:** Parts A–E, with 18-field cards, the stage map, the gate and ID history.
+  - **Mandate:** §6 stage order.
+  - **Gameplay design:** §13.
+  - **Quest map:** §5.1 simulation, §10 data contract.
+  - **MP design:** §4.3 correction, §12 authority matrix.
+  - **MP test spec:** header.
+  - **E2E spec:** §6–§12.
+  - **Gameplay audit:** §10 re-verification.
+- **Run (headless Chrome with SwiftShader):** renderer counts for six named views at Low 1280×720, Low 844×390 and Medium 1280×720. These are counts only; frame times from these runs are not evidence.
+- **Not run or not completed:**
+  - The High run and the 390×844 and 1920×1080 runs (SwiftShader too slow; the High run was stopped with no results).
+  - No real device, no multiplayer session and no gameplay test.
+  - `npm test` was not re-run, because no source changed since the first audit.
+- **Campaign figures:** computed by a simulation over the shipped data files.
+- **New findings:**
+  - No zone resources are ever released (PERF-03).
+  - Medium uses 108 shader programs against 36 at Low.
+  - `Game.ts` makes 32 `Math.random` calls (T-00).
+  - V3 material counts were mentions, not constructions.
+
+## 2026-11-29 — V5: complete planning package (documentation only)
+
+- **Inspected.**
+  - The supplied archive. The loose files are older drafts; the nested V4 zip equals commit `8444c3b`; the bundle needs the base history.
+  - The repository: `eb6ca56` on `devin/veyrmarch-overhaul`, `main` `fac5197`, PR #1 open and unchanged.
+  - Vercel production: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+- **Run in this session.**
+  - `tsc --noEmit`: clean.
+  - `npm test`: 80 of 80 pass.
+  - `npm run build`: OK.
+  - The campaign simulator (`Docs/design/sim/`): reproducible.
+  - The backlog generator checks: 239 active tasks, no errors.
+- **Not run.** No device, no Medium/High benchmark, no live multiplayer, no live database query.
+- **New documents.**
+  - `Docs/perf/README.md` (benchmark package)
+  - `Docs/design/sim/` (simulator and results)
+  - `Docs/programme/backlog-src/` (backlog data and checks)
+  - `DEVIN_V5_HANDOVER.md`
+  - `V5_PACKAGE_CONSISTENCY_REPORT.md`
+- **Rewritten.** The plan (V5) and the backlog (generated). V4 copies were moved to `Docs/programme/history/`.
+- **Revised.**
+  - Graphics spec: per-pass budgets, materials, Low tier, NPCs, environments, assets, KayKit migration.
+  - Gameplay design: §13 V5, with movement, the controls map, combat validation and bosses; §9A story approval.
+  - Quest map: §5.1 re-simulated.
+  - MP design: §13 trust table, release plan and Chapter II checklist.
+  - E2E spec, audit §11, mandate.
+- **Corrections found.**
+  - Roll costs 20 stamina, not 9.
+  - `SPEEDS.cap` is unused.
+  - V4's "263 XP short" omitted `q_oath`. The real figures are +37 / −760 / −1,438 by profile.
+  - EC-07 changes no gate, and is withdrawn.
+  - Boss fight-start levels are L3 / L8 / L11 / L16.
+  - Medium benchmark counts are unreliable.
+  - Foliage is already chunk-batched.
+  - Numeric shader cache keys multiply programs.
+  - Normal-foe XP goes to the last hitter only in co-op.
+  - The Grave King naming pay-off is approved in the bible.
+
+## 2026-11-29 — Stage 0 implementation so far, and the V5 hand-over
+
+- **Done on `feature/P0-07-ci-and-playwright` (PR #2, not merged, not deployed).**
+  - CI on `devin/**` and `feature/**`, with the asset check, the decision check and a browser smoke test.
+  - A local Playwright harness (`web/scripts/lib/harness.mjs`), `bench.mjs`, `smoke.mjs`.
+  - Asset register and third-party notices; fonts served from the origin.
+  - Seeded `rng()` with `?seed=N` and a combat log hook.
+  - Performance overlay in Settings > Developer and `__veyr.perfLog`.
+  - 38 save checkpoints captured from this build and a test that loads and continues each one.
+  - `DECISIONS.md` with D1–D21 open.
+- **V5.** The V5 `Docs/` tree replaced the V4 one. The backlog gained a verified status table (§A.5). The mapping of earlier work is in `Docs/programme/V5_RECONCILIATION.md`.
+- **Tested.** `tsc`, `npm test`, `npm run build`; `tour`, `boss`, `play`, `lock`, `smoke` under SwiftShader.
+- **Not tested / not passing.** `qa.mjs` and `bossfight.mjs` ran out of time under SwiftShader. No real device. No multiplayer session. Bench figures are HEADLESS counts only.
+- **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.
+
+### 2026-11-29, later: Stage 0 gaps closed
+
+- **Done on PR #2.** CP-02, CP-06, CP-08, EC-00, P0-04, P0-05, P0-06; one solo save written by the game's own "Save to file" (E2E-02, partial); release checklist and pull request template (Q-01, awaiting first use); P0-03a evidence posted on PR #1 (CI run, rollback `dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` @ `e8bc3ff`; no smoke output for that head).
+- **Harnesses.** `qa.mjs` (2 min) and `bossfight.mjs` (5 min, Bo'e killed through three phases) both finish with no errors at `--quality low --w 960 --h 540` under SwiftShader. The earlier time-outs were at the default High tier.
+- **T-00 still open.** Two `qa.mjs --seed 1` runs gave the same rolls in a different order; which swing lands depends on real frame time. Needs the fixed step from BENCH-01.
+- **Server change awaiting approval.** CP-08 edits `vm_quest` in `schema.sql`; the live realm is untouched.
+- **Production.** Unchanged: `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`.

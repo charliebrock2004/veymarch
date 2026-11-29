@@ -1,3 +1,4 @@
+import { rng } from "../engine/rng";
 import * as THREE from "three";
 import type { Decal } from "../engine/fx";
 import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, type Rig } from "../engine/rig";
@@ -428,7 +429,7 @@ export class Cookie implements Boss {
         break;
       case "slide":
         action = "slide";
-        env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: Math.random() - 0.5, vy: 1, vz: Math.random() - 0.5, life: 0.6, size: 0.4, color: 0xd8c8b0, a: 0.6, grav: 1 });
+        env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: rng() - 0.5, vy: 1, vz: rng() - 0.5, life: 0.6, size: 0.4, color: 0xd8c8b0, a: 0.6, grav: 1 });
         break;
       case "call":
         action = "call";
@@ -439,7 +440,7 @@ export class Cookie implements Boss {
         break;
       case "spin":
         action = "spin";
-        if (Math.random() < dt * 20) env.sparks.emit({ x: this.x + (Math.random() - 0.5) * 3, y: 1.2, z: this.z + (Math.random() - 0.5) * 3, vy: 2, life: 0.4, size: 0.18, color: 0xffd08a, grav: 4 });
+        if (rng() < dt * 20) env.sparks.emit({ x: this.x + (rng() - 0.5) * 3, y: 1.2, z: this.z + (rng() - 0.5) * 3, vy: 2, life: 0.4, size: 0.18, color: 0xffd08a, grav: 4 });
         break;
       case "beamtell": {
         action = "beam";
@@ -455,7 +456,7 @@ export class Cookie implements Boss {
       case "dizzy":
         action = "hurt";
         at = 0.5 + Math.sin(env.time * 6) * 0.3;
-        if (Math.random() < dt * 6) env.sparks.emit({ x: this.x + Math.sin(env.time * 5) * 0.8, y: this.y + 3.4, z: this.z + Math.cos(env.time * 5) * 0.8, life: 0.5, size: 0.2, color: 0xffe0a0, grav: -0.5 });
+        if (rng() < dt * 6) env.sparks.emit({ x: this.x + Math.sin(env.time * 5) * 0.8, y: this.y + 3.4, z: this.z + Math.cos(env.time * 5) * 0.8, life: 0.5, size: 0.2, color: 0xffe0a0, grav: -0.5 });
         break;
       case "hurt":
         action = "hurt";
@@ -484,7 +485,7 @@ export class Cookie implements Boss {
         this.boxRate = Math.max(0.25, 1 - this.deadT * 0.3);
         action = this.deadT < 2.4 ? "spin" : "dead";
         at = this.deadT < 2.4 ? 0 : (this.deadT - 2.4) / 1.2;
-        if (Math.random() < dt * 30) env.dust.emit({ x: this.x + (Math.random() - 0.5), y: this.y + 1.5 + Math.random(), z: this.z + (Math.random() - 0.5), vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2, vz: (Math.random() - 0.5) * 3, life: 1.2, size: 0.15, color: Math.random() < 0.5 ? 0xe8dcc6 : 0xb5893a, grav: 5 });
+        if (rng() < dt * 30) env.dust.emit({ x: this.x + (rng() - 0.5), y: this.y + 1.5 + rng(), z: this.z + (rng() - 0.5), vx: (rng() - 0.5) * 3, vy: 2 + rng() * 2, vz: (rng() - 0.5) * 3, life: 1.2, size: 0.15, color: rng() < 0.5 ? 0xe8dcc6 : 0xb5893a, grav: 5 });
         if (this.t <= 0 && this.deadT > 3.6) {
           this.st = "dead";
           this.boxRate = 0;
@@ -556,12 +557,12 @@ export class Cookie implements Boss {
 
   private spawnToy(parent: (zone: ZoneId) => THREE.Object3D) {
     void parent;
-    const a = Math.random() * Math.PI * 2;
+    const a = rng() * Math.PI * 2;
     const x = DUN.arena.x + Math.cos(a) * 11;
     const z = DUN.arena.z + Math.sin(a) * 11;
-    const kind = Math.random() < 0.7 ? "soldier" : "mouse";
+    const kind = rng() < 0.7 ? "soldier" : "mouse";
     const m = new Mob(kind, x, z, "castle", this.env, false);
-    m.key = "t" + Math.random().toString(36).slice(2, 7);
+    m.key = "t" + rng().toString(36).slice(2, 7);
     m.summoned = true;
     m.state = "chase";
     m.aggro = true;
@@ -657,17 +658,17 @@ export class Cookie implements Boss {
             this.spawnToy(env.parent);
             this.spawnToy(env.parent);
             this.sfx.bell(0.2, 660);
-          } else if (this.phaseN >= 2 && d < 6 && Math.random() < 0.55) {
+          } else if (this.phaseN >= 2 && d < 6 && rng() < 0.55) {
             this.go("bow", 0.8);
             this.decal = env.decals.get();
-          } else if (this.phaseN >= 2 && d > 4 && Math.random() < 0.6) {
+          } else if (this.phaseN >= 2 && d > 4 && rng() < 0.6) {
             this.go("beamtell", 0.95);
             this.decal = env.decals.get();
             this.sfx.beam();
           } else if (d < 3.4) {
             this.go("pecktell", 0.6);
             this.decal = env.decals.get();
-          } else if (d > 5.5 && Math.random() < 0.65) {
+          } else if (d > 5.5 && rng() < 0.65) {
             this.go("slidetell", 0.75);
             this.decal = env.decals.get();
             this.tx = p.x;
@@ -728,7 +729,7 @@ export class Cookie implements Boss {
         const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
         this.x = s.x;
         this.z = s.z;
-        env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: (Math.random() - 0.5), vy: 1, vz: (Math.random() - 0.5), life: 0.6, size: 0.4, color: 0xd8c8b0, a: 0.6, grav: 1 });
+        env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: (rng() - 0.5), vy: 1, vz: (rng() - 0.5), life: 0.6, size: 0.4, color: 0xd8c8b0, a: 0.6, grav: 1 });
         this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.7, 16, this.x, this.z, { knock: 3 });
         if (this.t <= 0 || bumped) {
           if (bumped) {
@@ -763,7 +764,7 @@ export class Cookie implements Boss {
         this.faceTo(p.x, p.z, 1.5, dt);
         this.hitTick -= dt;
         if (this.hitTick <= 0 && this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 3.5, 10, this.x, this.z, { knock: 2.4 }, true)) this.hitTick = 0.45;
-        if (Math.random() < dt * 20) env.sparks.emit({ x: this.x + (Math.random() - 0.5) * 3, y: 1.2, z: this.z + (Math.random() - 0.5) * 3, vy: 2, life: 0.4, size: 0.18, color: 0xffd08a, grav: 4 });
+        if (rng() < dt * 20) env.sparks.emit({ x: this.x + (rng() - 0.5) * 3, y: 1.2, z: this.z + (rng() - 0.5) * 3, vy: 2, life: 0.4, size: 0.18, color: 0xffd08a, grav: 4 });
         if (this.t <= 0) {
           this.spinV = 0;
           env.floater("Dizzy!", this.x, 3.6, this.z, "info");
@@ -805,7 +806,7 @@ export class Cookie implements Boss {
             },
             18, this.x, this.z, { knock: 1.4, unblockable: false },
           );
-          if (Math.random() < 0.5) env.sparks.emit({ x: end.x * 0.0 + this.x + fx * along, y: 0.3, z: this.z + fz * along, vy: 2, life: 0.3, size: 0.2, color: 0xffc46b, grav: 3 });
+          if (rng() < 0.5) env.sparks.emit({ x: end.x * 0.0 + this.x + fx * along, y: 0.3, z: this.z + fz * along, vy: 2, life: 0.3, size: 0.2, color: 0xffc46b, grav: 3 });
           if (this.t <= 0) {
             env.beam.hide();
             this.recover(this.onBox ? 0.6 : 0.9);
@@ -816,7 +817,7 @@ export class Cookie implements Boss {
       case "dizzy":
         action = "hurt";
         at = 0.5 + Math.sin(env.time * 6) * 0.3;
-        if (Math.random() < dt * 6) env.sparks.emit({ x: this.x + Math.sin(env.time * 5) * 0.8, y: this.y + 3.4, z: this.z + Math.cos(env.time * 5) * 0.8, life: 0.5, size: 0.2, color: 0xffe0a0, grav: -0.5 });
+        if (rng() < dt * 6) env.sparks.emit({ x: this.x + Math.sin(env.time * 5) * 0.8, y: this.y + 3.4, z: this.z + Math.cos(env.time * 5) * 0.8, life: 0.5, size: 0.2, color: 0xffe0a0, grav: -0.5 });
         if (this.t <= 0) this.recover(0.2);
         break;
       case "hurt":
@@ -877,7 +878,7 @@ export class Cookie implements Boss {
             this.callCd = 13;
             this.spawnToy(env.parent);
             this.spawnToy(env.parent);
-          } else if (Math.random() < 0.45) {
+          } else if (rng() < 0.45) {
             this.go("slamtell", 1.15);
             this.tx = p.x;
             this.tz = p.z;
@@ -943,7 +944,7 @@ export class Cookie implements Boss {
         action = this.deadT < 2.4 ? "spin" : "dead";
         at = this.deadT < 2.4 ? 0 : (this.deadT - 2.4) / 1.2;
         if (this.y > 0) this.y = Math.max(0, this.y - dt * 4);
-        if (Math.random() < dt * 30) env.dust.emit({ x: this.x + (Math.random() - 0.5), y: this.y + 1.5 + Math.random(), z: this.z + (Math.random() - 0.5), vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2, vz: (Math.random() - 0.5) * 3, life: 1.2, size: 0.15, color: Math.random() < 0.5 ? 0xe8dcc6 : 0xb5893a, grav: 5 });
+        if (rng() < dt * 30) env.dust.emit({ x: this.x + (rng() - 0.5), y: this.y + 1.5 + rng(), z: this.z + (rng() - 0.5), vx: (rng() - 0.5) * 3, vy: 2 + rng() * 2, vz: (rng() - 0.5) * 3, life: 1.2, size: 0.15, color: rng() < 0.5 ? 0xe8dcc6 : 0xb5893a, grav: 5 });
         if (this.t <= 0) {
           this.st = "dead";
           this.boxRate = 0;
@@ -959,8 +960,8 @@ export class Cookie implements Boss {
       if (this.dropCd <= 0) {
         this.dropCd = 2.4;
         for (let i = 0; i < 3; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const r = i === 0 ? 0 : 2 + Math.random() * 4;
+          const a = rng() * Math.PI * 2;
+          const r = i === 0 ? 0 : 2 + rng() * 4;
           let x = p.x + Math.cos(a) * r;
           let z = p.z + Math.sin(a) * r;
           const dd = Math.hypot(x - DUN.arena.x, z - DUN.arena.z);
@@ -968,7 +969,7 @@ export class Cookie implements Boss {
             x = DUN.arena.x + ((x - DUN.arena.x) / dd) * (DUN.arena.r - 2);
             z = DUN.arena.z + ((z - DUN.arena.z) / dd) * (DUN.arena.r - 2);
           }
-          this.drops.push({ id: "d" + ++this.dropSeq + Math.random().toString(36).slice(2, 4), x, z, t: 1.15 + i * 0.15, decal: env.decals.get(), block: null, fell: false });
+          this.drops.push({ id: "d" + ++this.dropSeq + rng().toString(36).slice(2, 4), x, z, t: 1.15 + i * 0.15, decal: env.decals.get(), block: null, fell: false });
         }
       }
     }
@@ -996,7 +997,7 @@ export class Cookie implements Boss {
         if (dr.t < 0.3 && !dr.block) {
           dr.block = new THREE.Mesh(this.blockGeo, this.blockMats[i % this.blockMats.length]);
           dr.block.castShadow = true;
-          dr.block.rotation.set(Math.random(), Math.random(), 0);
+          dr.block.rotation.set(rng(), rng(), 0);
           env.parent("castle").add(dr.block);
         }
         if (dr.block) dr.block.position.set(dr.x, Math.max(0.7, 0.7 + (dr.t / 0.3) * 11), dr.z);
@@ -1062,7 +1063,7 @@ export class Cookie implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = t + (this.phaseN === 1 ? 0.6 : this.phaseN === 2 ? 0.4 : 0.3) + Math.random() * 0.4;
+    this.cd = t + (this.phaseN === 1 ? 0.6 : this.phaseN === 2 ? 0.4 : 0.3) + rng() * 0.4;
     this.go(this.onBox ? "perch" : "waddle", this.onBox ? 0.3 : 0);
   }
 }
