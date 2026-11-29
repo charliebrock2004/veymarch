@@ -83,29 +83,39 @@ test("the device's own record keeps every field", async () => {
   for (const [k, v] of Object.entries(codex)) assert.deepEqual(got[k], v, "codex." + k);
 });
 
-test('a single-player file written by "Save to file" opens under today\'s schema with its character, bag and place', async (t) => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const want = JSON.parse(readFileSync(new URL("solo/01-mill-cache.json", dir), "utf8"));
-  const raw = readFileSync(new URL("solo/01-mill-cache.veyrsave", dir));
-  // the same framing the client reads: "VEYRSAVE\n", a line of JSON, then the database
-  assert.equal(raw.subarray(0, 9).toString(), "VEYRSAVE\n");
-  const end = raw.indexOf(10, 9);
-  assert.equal(JSON.parse(raw.subarray(9, end).toString()).veyrmarch, 1);
-  const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(end + 1)]) });
-  await pg.waitReady;
-  t.after(() => pg.close());
-  // what the client does when the schema text has changed since the save was written
-  await pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
-  await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
-  const c = (await pg.query("select id, name from vm_characters")).rows;
-  assert.equal(c.length, 1);
-  assert.equal(c[0].name, want.name);
-  const m = (await pg.query("select x, z, zone, flags from vm_members where character_id = $1 and left_at is null", [c[0].id])).rows[0];
-  assert.deepEqual([m.x, m.z, m.zone], [want.x, want.z, want.zone]);
-  // the opened cache itself is kept with the codex in the browser, not in this file; what it gave is in the bag
-  const items = (await pg.query("select def, count from vm_items where character_id = $1", [c[0].id])).rows;
-  for (const line of want.bag) {
-    const [def, n] = line.split(":");
-    assert.equal(items.filter((i) => i.def === def).reduce((a, i) => a + i.count, 0), Number(n), def);
-  }
-});
+const soloFiles = readdirSync(new URL("solo/", dir)).filter((f) => f.endsWith(".veyrsave")).sort();
+
+for (const file of soloFiles) {
+  test(`single-player file ${file}, written by "Save to file", opens under today's schema with its character, bag, place and quests`, async (t) => {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const want = JSON.parse(readFileSync(new URL("solo/" + file.replace(/\.veyrsave$/, ".json"), dir), "utf8"));
+    const raw = readFileSync(new URL("solo/" + file, dir));
+    // the same framing the client reads: "VEYRSAVE\n", a line of JSON, then the database
+    assert.equal(raw.subarray(0, 9).toString(), "VEYRSAVE\n");
+    const end = raw.indexOf(10, 9);
+    assert.equal(JSON.parse(raw.subarray(9, end).toString()).veyrmarch, 1);
+    const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(end + 1)]) });
+    await pg.waitReady;
+    t.after(() => pg.close());
+    // what the client does when the schema text has changed since the save was written
+    await pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    const c = (await pg.query("select id, name, xp, quests from vm_characters")).rows;
+    assert.equal(c.length, 1);
+    assert.equal(c[0].name, want.name);
+    const m = (await pg.query("select x, z, zone from vm_members where character_id = $1 and left_at is null", [c[0].id])).rows[0];
+    if (want.x !== undefined) assert.deepEqual([m.x, m.z, m.zone], [want.x, want.z, want.zone]);
+    else assert.equal(m.zone, want.zone);
+    if (want.xp !== undefined) assert.equal(c[0].xp, want.xp);
+    for (const [id, q] of Object.entries(want.quests ?? {})) {
+      assert.equal(c[0].quests[id]?.s, q.s, id + " step");
+      assert.equal(!!c[0].quests[id]?.done, q.done, id + " done");
+    }
+    // an opened cache is kept with the codex in the browser, not in this file; what it gave is in the bag
+    const items = (await pg.query("select def, count from vm_items where character_id = $1", [c[0].id])).rows;
+    for (const line of want.bag) {
+      const [def, n] = line.split(":");
+      assert.equal(items.filter((i) => i.def === def).reduce((a, i) => a + i.count, 0), Number(n), def);
+    }
+  });
+}
