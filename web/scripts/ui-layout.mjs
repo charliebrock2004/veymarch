@@ -12,7 +12,7 @@ const flag = arg("flag", "1") === "1";
 // [width, height, touch, insets top right bottom left]
 const SIZES = [[390, 844, true, [47, 0, 34, 0]], [844, 390, true, [0, 47, 21, 47]], [1280, 720, false, [0, 0, 0, 0]], [1920, 1080, false, [0, 0, 0, 0]]];
 // each selector is one box; elements that may share space are grouped under one parent box
-const BOXES = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-minimap", ".vm-tip", ".vm-toast", ".vm-prompt", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-lock", ".vm-heal", ".vm-stick-ghost", ".vm-rotate"];
+const BOXES = [".vm-vitals", ".vm-top", ".vm-topright", ".vm-minimap", ".vm-tip", ".vm-toast", ".vm-prompt", ".vm-attack", ".vm-dodge", ".vm-block", ".vm-ember", ".vm-lock", ".vm-heal", ".vm-stick-ghost", ".vm-rotate"];
 let bad = 0;
 const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) bad++; };
 
@@ -31,6 +31,8 @@ for (const [w, h, touch, ins] of SIZES) {
   await s.settle(6);
   // the longest prompt the game can show must still fit
   await s.page.evaluate(() => { const p = document.querySelector(".vm-prompt span"); if (p) p.textContent = "Talk to the Grave Confessor"; });
+  // Ember is unlocked later in the story; a new character has no button, so stand one in with the game's own class
+  await s.page.evaluate(() => { const c = document.querySelector(".vm-cluster"); if (c && !c.querySelector(".vm-ember")) c.appendChild(Object.assign(document.createElement("button"), { className: "vm-btn vm-ember" })); });
   const got = await s.page.evaluate((sel) => sel.map((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width && c.visibility !== "hidden" && c.display !== "none" ? { q, l: r.left, t: r.top, r: r.right, b: r.bottom } : null; }).filter(Boolean), BOXES);
   const tag = `${w}x${h}`;
   const have = got.map((g) => g.q);

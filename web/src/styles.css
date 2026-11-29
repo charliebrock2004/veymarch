@@ -2452,7 +2452,7 @@ html.vm-sheet-page body {
 
 /* ---- U-20: phone layout, behind veyrmarch.ff.u20. Checked by scripts/ui-layout.mjs ---- */
 /* landscape phone: the objective keeps clear of the vitals, hints drop below them, and the prompt
-   sits between the minimap and the block button */
+   sits left of the lock and bandage buttons, clear of Ember */
 @media (orientation: landscape) and (max-height: 460px) {
   html[data-ff~="u20"] .vm-top {
     width: min(320px, calc(100vw - 2 * (230px + max(var(--sal), var(--sar)))));
@@ -2461,7 +2461,8 @@ html.vm-sheet-page body {
     top: calc(112px + var(--sat));
   }
   html[data-ff~="u20"] .vm-prompt {
-    bottom: 150px;
+    right: 240px;
+    bottom: 112px;
     max-width: 180px;
   }
 }
