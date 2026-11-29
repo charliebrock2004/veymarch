@@ -42,8 +42,8 @@ export class StageA {
     if (this.lease.mode === "legacy") this.room.leaseMode = false;
   }
 
-  heard(l: LeaseJson | undefined, zone: string, now: number) {
-    this.lease.learn(l, zone, now);
+  heard(l: LeaseJson | undefined, zone: string, now: number, sent = now) {
+    this.lease.learn(l, zone, now, sent);
   }
 
   /** A peer's state arrived: remember when it last began a swing or a cast. */

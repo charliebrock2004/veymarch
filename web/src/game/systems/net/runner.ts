@@ -28,6 +28,8 @@ export class Lease {
   private next = 0;
   private busy = false;
   private gen = 0;
+  /** when the question behind the newest answer applied was sent: an older answer arriving later is not applied */
+  private stamp = 0;
 
   private host: LeaseHost;
   zone: string;
@@ -58,8 +60,9 @@ export class Lease {
   }
 
   /** The server named the holder of this zone (a heartbeat answer). */
-  learn(l: LeaseJson | undefined, zone: string, now: number) {
-    if (this.mode === "legacy" || l === undefined || zone !== this.zone) return;
+  learn(l: LeaseJson | undefined, zone: string, now: number, sent = now) {
+    if (this.mode === "legacy" || l === undefined || zone !== this.zone || sent < this.stamp) return;
+    this.stamp = sent;
     this.mode = "lease";
     if (l) this.set(l.cid, now + l.ms);
     else if (!this.mine) this.set(null, 0);
@@ -98,6 +101,11 @@ export class Lease {
         if (gen !== this.gen) return;
         this.busy = false;
         this.mode = "lease";
+        if (asked < this.stamp) {
+          this.next = now;
+          return;
+        }
+        this.stamp = asked;
         // the lease is counted from when the claim was sent, so this client never believes in it longer than the server does
         if (r.lease) this.set(r.lease.cid, asked + r.lease.ms);
         else this.set(null, 0);

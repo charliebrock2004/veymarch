@@ -241,3 +241,16 @@ test("MP-02 made-up senders do not grow the replay cache without limit", () => {
   for (let i = 0; i < 1000; i++) { k.bundle("x" + i, 1); k.event("x" + i, 1); }
   assert.deepEqual([k.bundle("a", 5), k.event("a", 7)], [false, false]);
 });
+
+test("MP-03 a heartbeat answer older than the claim that won the lease does not take it away", async () => {
+  const r = realm();
+  const b = client(r, "b");
+  // B asked the heartbeat at 900 (A still held the lease), claimed at 1000 and won; the heartbeat's answer comes last
+  r.now = 1000; b.lease.update(1000); await flush();
+  assert.equal(b.lease.mine, true);
+  b.lease.learn({ zone: "over", cid: "a", ch: "x", ms: 40 }, "over", 1100, 900);
+  assert.equal(b.lease.mine, true);
+  // a newer one is believed
+  b.lease.learn({ zone: "over", cid: "a", ch: "x", ms: 4000 }, "over", 1300, 1200);
+  assert.equal(b.lease.holder, "a");
+});

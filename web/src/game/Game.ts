@@ -4438,6 +4438,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     o.lastBeat = performance.now();
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
+    const sent = Date.now();
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
@@ -4457,7 +4458,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!b.puppet && b.fighting && st.hp < b.hp) b.hp = st.hp;
         }
         o.room.aloneHint = h.online <= 1;
-        o.sa?.heard(h.lease, h.zone ?? P.zone, Date.now());
+        o.sa?.heard(h.lease, h.zone ?? P.zone, Date.now(), sent);
       })
       .catch(() => {
         /* a missed beat: the next one retries */
