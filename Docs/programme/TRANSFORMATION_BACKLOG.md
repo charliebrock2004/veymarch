@@ -261,11 +261,13 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-07 | done | PR #2 | CI ran on the `feature/` push |
 | P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
-| E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
+| E2E-02 | partial | PR #2, E2E-01 PR | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; three single-player files written by the game's own "Save to file": the mill cache (`solo-export.mjs`), and after `q_cookie` and after `q_gate` as the campaign bot left them, all opened by the fixtures test under today's schema. Missing: single-player files after Act I (the bot has no routes there yet), and the single-player files are opened, not played on to their next step |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
 | MP-T0 | done | PR #5 | CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in one job of 10 min 36 s, 8 min 24 s and 9 min 32 s on three consecutive CI runs of b17d0a2 (job limit 15), all 22 scenarios run each time; before the Playwright browser cache, one drawn frame in 40 once in play and shorter waits in the short run it took up to 14 min 24 s. `--deadline 9.5` reports a scenario not started by 9.5 minutes as not run rather than overrunning; `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification §2.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null |
 | MP-T1 | done | PR #5 | `Docs/perf/MP_BASELINE_2026-11-29.md` filed from a long run: 6 pass (MPT-01, 02, 03, 04, 06, 12), 16 fail, with every check and the SEC results. Each of the 16 failures is filed as a GitHub issue (#12 to #27) and linked from the report. MPT-04, MPT-12 and MPT-13 turn on time limits and differ between runs on the slower CI runner; the CI gate holds MPT-02, 03 and 06 only |
 | MP-T3 | done | PR #5 | `rpc.test.mjs` adds 10 tests against today's SQL: `vm_boss_reset` scaling and `vm_boss_hit` pricing at n = 1, 2, 3, 4, the four-fighter cap, and a 9 m/s roll for 0.46 s accepted by `vm_heartbeat`; 36 of 36 pass |
+| E2E-01 | done | E2E-01 PR | `web/scripts/e2e/bot.mjs` with one route file per Act I quest plays `q_bell`, `q_cookie` and `q_gate` from the title screen through the real controls, with a checkpoint, report row and screenshot per main-quest step. Three complete runs on `10afe53` at low quality, 960x540 (48, 57 and 70 minutes under SwiftShader). It is not quick or sure at Cookie: 4, 5 and 9 attempts, the last being the final try allowed; no CI job, because a run is far over 15 minutes. Hooks added: `progress` (read-only) and the state field on `toys` |
+| E2E-03 | partial | E2E-01 PR | `--kill-share` 0.5, 0.75 and 1.0 measured over Act I and filed in `Docs/design/sim/E2E-03_BOT_VS_SIMULATOR_2026-11-29.md`. Act I end XP is within 10% of the simulator at all three (-1%, -3%, -8%); XP at the Cookie fight is not (-20%, -26%, -39%), because the simulator counts foes off the road. Missing: every gate and boss after Act I (no routes for `q_oath` onward), so the `q_keep` and `q_wasteland` warnings at 50% (CP-08 turned the refusals into warnings) were not observed; grind time |
 | EC-00 | done | PR #2 (from PR #3) | `npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right |
 | CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
@@ -517,7 +519,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | E2E-02 / QA / 0 |
-| Status | **partial** (PR #2): 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own "Save to file" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there |
+| Status | **partial** (PR #2, E2E-01 PR): 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; three single-player files written by the game's own "Save to file": the mill cache (`solo-export.mjs`), and after `q_cookie` and after `q_gate` as the campaign bot left them, all opened by the fixtures test under today's schema. Missing: single-player files after Act I (the bot has no routes there yet), and the single-player files are opened, not played on to their next step |
 | Priority | P0 |
 | Player-visible outcome | Existing players never lose progress |
 | Existing problem | Upcoming gameplay, quest and SQL changes can strand in-progress saves; no fixtures exist from the current build |
@@ -647,6 +649,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | E2E-01 / QA / 0 |
+| Status | **done** (E2E-01 PR): `web/scripts/e2e/bot.mjs` with one route file per Act I quest plays `q_bell`, `q_cookie` and `q_gate` from the title screen through the real controls, with a checkpoint, report row and screenshot per main-quest step. Three complete runs on `10afe53` at low quality, 960x540 (48, 57 and 70 minutes under SwiftShader). It is not quick or sure at Cookie: 4, 5 and 9 attempts, the last being the final try allowed; no CI job, because a run is far over 15 minutes. Hooks added: `progress` (read-only) and the state field on `toys` |
 | Priority | P0 |
 | Player-visible outcome | None (a bot that plays the campaign) |
 | Existing problem | No route-driven campaign bot exists |
@@ -672,6 +675,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | E2E-03 / QA / 0 |
+| Status | **partial** (E2E-01 PR): `--kill-share` 0.5, 0.75 and 1.0 measured over Act I and filed in `Docs/design/sim/E2E-03_BOT_VS_SIMULATOR_2026-11-29.md`. Act I end XP is within 10% of the simulator at all three (-1%, -3%, -8%); XP at the Cookie fight is not (-20%, -26%, -39%), because the simulator counts foes off the road. Missing: every gate and boss after Act I (no routes for `q_oath` onward), so the `q_keep` and `q_wasteland` warnings at 50% (CP-08 turned the refusals into warnings) were not observed; grind time |
 | Priority | P0 |
 | Player-visible outcome | None (a measured campaign baseline) |
 | Existing problem | Bottlenecks are known only from simulation |
