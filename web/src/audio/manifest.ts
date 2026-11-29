@@ -24,7 +24,7 @@ export const TRACKS = {
   veyrmarch_chronicle: {
     title: "Veyrmarch Chronicle",
     files: [
-      { src: "/audio/music/veyrmarch-chronicle.webm", type: 'audio/webm; codecs="opus"' },
+      { src: "/audio/music/veyrmarch-chronicle.opus", type: 'audio/ogg; codecs="opus"' },
       { src: "/audio/music/veyrmarch-chronicle.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
     ],
     source: "Docs/audio/source/Veyrmarch Chronicle.mp3",
@@ -36,7 +36,7 @@ export const TRACKS = {
   the_forgotten_kingdom: {
     title: "The Forgotten Kingdom",
     files: [
-      { src: "/audio/music/the-forgotten-kingdom.webm", type: 'audio/webm; codecs="opus"' },
+      { src: "/audio/music/the-forgotten-kingdom.opus", type: 'audio/ogg; codecs="opus"' },
       { src: "/audio/music/the-forgotten-kingdom.m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
     ],
     source: "Docs/audio/source/The Forgotten Kingdom.mp3",

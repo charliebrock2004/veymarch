@@ -17,6 +17,10 @@ Supplied by the project owner in `Veyrmarch new.zip`, made with ElevenLabs. Kept
 | `Veyrmarch Chronicle.mp3` | `5a5eaef54a40ed423f3a6631687545ae6b54445952ae052dd04e134cc0063f4d` | MP3, stereo, 44.1 kHz, 192 kbps | 348.03 s (5:48) |
 | `The Forgotten Kingdom.mp3` | `f8fb16f68cd040f5dc262045e4346880b9ef9378057cdc4f37fad4499eca3a12` | MP3, stereo, 44.1 kHz, 192 kbps | 155.04 s (2:35) |
 
+### Rights (open)
+
+The asset gate (`Docs/art/ASSET_GATE.md`, rule `rights`) fails these four delivery files. They are registered with `web_delivery_ok` = `unknown` because the repository holds no record of the ElevenLabs plan and terms under which the owner made them, and the gate accepts only `yes` (CC0, written for the project, or commissioned with full rights) or `confirmed` with the licensor's written confirmation on file. No exception was added: the gate forbids one for a new asset. To pass, the owner supplies that evidence (for example the ElevenLabs account plan at the time of generation and the terms granting commercial use), it is committed, and the rows are changed to `confirmed` with `rights_evidence` naming the file.
+
 ## Measurements
 
 | | Veyrmarch Chronicle | The Forgotten Kingdom |
@@ -64,19 +68,19 @@ Instead each piece plays to its end, then there is a pause of silence (the world
 
 ## Delivery files
 
-In `web/public/audio/music/`. Transcoded from the MP3s with ffmpeg, `volume=-1.5dB`, nothing trimmed.
+In `web/public/audio/music/`. Transcoded from the MP3s with ffmpeg, `volume=-1.5dB`, nothing trimmed. The Opus files are in an Ogg container because the asset checker lists `.opus` and not `.webm`.
 
 | File | Codec | Size |
 |---|---|---|
-| `veyrmarch-chronicle.webm` | Opus 96 kbps | 4.2 MB |
+| `veyrmarch-chronicle.opus` | Opus 96 kbps | 4.2 MB |
 | `veyrmarch-chronicle.m4a` | AAC-LC 128 kbps | 5.4 MB |
-| `the-forgotten-kingdom.webm` | Opus 96 kbps | 1.9 MB |
+| `the-forgotten-kingdom.opus` | Opus 96 kbps | 1.9 MB |
 | `the-forgotten-kingdom.m4a` | AAC-LC 128 kbps | 2.4 MB |
 
-The player picks the first file the browser says it can play: WebM/Opus, else M4A/AAC (older Safari). These are second-generation lossy encodes of a 192 kbps MP3; if lossless masters exist, re-encode from those.
+The player picks the first file the browser says it can play: Ogg/Opus, else M4A/AAC (older Safari). These are second-generation lossy encodes of a 192 kbps MP3; if lossless masters exist, re-encode from those.
 
 ```
-ffmpeg -i "Docs/audio/source/NAME.mp3" -af volume=-1.5dB -c:a libopus -b:a 96k web/public/audio/music/name.webm
+ffmpeg -i "Docs/audio/source/NAME.mp3" -af volume=-1.5dB -c:a libopus -b:a 96k web/public/audio/music/name.opus
 ffmpeg -i "Docs/audio/source/NAME.mp3" -af volume=-1.5dB -c:a aac -b:a 128k -movflags +faststart web/public/audio/music/name.m4a
 ```
 
