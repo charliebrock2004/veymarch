@@ -7358,12 +7358,12 @@
   "MP-T0": [
    "done",
    "PR #5",
-   "CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in one job of 10 min 26 s to 14 min 24 s over four CI runs (limit 15). `--deadline 12` reports a scenario not started by 12 minutes as not run; on one of the four runs that left MPT-22 not run; `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification \u00a72.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null"
+   "CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in one job of 10 min 36 s, 8 min 24 s and 9 min 32 s on three consecutive CI runs of b17d0a2 (job limit 15), all 22 scenarios run each time; before the Playwright browser cache, one drawn frame in 40 once in play and shorter waits in the short run it took up to 14 min 24 s. `--deadline 9.5` reports a scenario not started by 9.5 minutes as not run rather than overrunning; `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification \u00a72.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null"
   ],
   "MP-T1": [
    "done",
    "PR #5",
-   "`Docs/perf/MP_BASELINE_2026-11-29.md` filed from a long run: 6 pass (MPT-01, 02, 03, 04, 06, 12), 16 fail, with every check and the SEC results. Failures are listed in the report; no GitHub issues were opened. MPT-04, MPT-12 and MPT-13 turn on time limits and differ between runs on the slower CI runner; the CI gate holds MPT-02, 03 and 06 only"
+   "`Docs/perf/MP_BASELINE_2026-11-29.md` filed from a long run: 6 pass (MPT-01, 02, 03, 04, 06, 12), 16 fail, with every check and the SEC results. Each of the 16 failures is filed as a GitHub issue (#12 to #27) and linked from the report. MPT-04, MPT-12 and MPT-13 turn on time limits and differ between runs on the slower CI runner; the CI gate holds MPT-02, 03 and 06 only"
   ]
  }
 }
