@@ -30,6 +30,7 @@ export class Lease {
   private gen = 0;
   /** when the question behind the newest answer applied was sent: an older answer arriving later is not applied */
   private stamp = 0;
+  private seenAt = 0;
 
   private host: LeaseHost;
   zone: string;
@@ -90,6 +91,13 @@ export class Lease {
   /** Every frame. */
   update(now: number) {
     if (this.mode === "legacy") return;
+    // the clock was set back: answers are ordered from here again, and nothing waits for the old time
+    if (now < this.seenAt - 1000) {
+      this.stamp = 0;
+      this.next = now;
+      this.until = Math.min(this.until, now + 6000);
+    }
+    this.seenAt = now;
     if (this.holder && now >= this.until && !(this.mine && this.host.alone())) this.set(null, 0);
     if (this.busy || now < this.next) return;
     this.busy = true;

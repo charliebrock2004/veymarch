@@ -254,3 +254,13 @@ test("MP-03 a heartbeat answer older than the claim that won the lease does not 
   b.lease.learn({ zone: "over", cid: "a", ch: "x", ms: 4000 }, "over", 1300, 1200);
   assert.equal(b.lease.holder, "a");
 });
+
+test("MP-03 a clock set back does not stop the lease being taken", async () => {
+  const r = realm();
+  const b = client(r, "b");
+  r.now = 100000; b.lease.update(100000); await flush();
+  b.lease.setZone("kingdom", 100100);
+  // the clock goes back a minute
+  r.now = 40000; b.lease.update(40000); await flush();
+  assert.equal(b.lease.mine, true);
+});
