@@ -14,4 +14,21 @@ STATUS = {
                "31 files, of which 29 pass only by a listed exception (15 with unknown rights waiting on D26; 14 greybox models without "
                "LODs, V6 names or KTX2). Limits of the check are listed in Docs/art/ASSET_GATE.md",
                ""),
+    "GX-B02": ("partial",
+               "web/src/game/engine/ktx2.ts, ktx2-manifest.ts, models.ts; web/vite.config.ts (Basis transcoder from three's own copy, "
+               "written to dist/basis/, no CDN); web/scripts/build-textures.mjs, build-textures.test.mjs, measure-ktx2.mjs; "
+               "web/public/textures/shared_atlas_*.ktx2 (10 files); flag `veyrmarch.ff.ktx2`, off by default; "
+               "Docs/graphics/evidence/GX-B02-headless-low.json",
+               "With the flag off nothing changes (measured: no KTX2 request, same textures). `npm test` (build-textures.test.mjs): "
+               "manifest, files and models agree. `npm run check:assets` exits 0 with the 10 KTX2 files registered and no new exception. "
+               "`node scripts/measure-ktx2.mjs`, HEADLESS (software-rendered Chromium), Low, 3 runs each: the six character and skeleton "
+               "atlases are 32.00 MB as 1k RGBA8 with mips (flag off) and 1.67 MB as five 512 px BC7 textures (flag on); these are sizes "
+               "computed from the texture data, not read from a GPU. Title to play 46.5-51.0 s off, 24.3-25.8 s on; these are not device "
+               "times. With the transcoder blocked every model falls back to its embedded image",
+               "Only the five existing 1k KayKit colour atlases are converted (ETC1S): no 2k tier, no normal maps so no UASTC, no "
+               "photographic CC0 set, no region packs or streaming. Tier is chosen at model load, not on a later quality change. "
+               "Canvas-painted world textures are untouched. Not measured: Medium/High, the Hearthfen slice against the 96/160/512/1024 MB "
+               "budget, any real device (P1, D1), ASTC/ETC2 phones. Material test board not built, visual gate not approved. "
+               "ETC1S at 512 px is lossy: the flag-on look has not been reviewed. build-textures.mjs needs ktx (KTX-Software 4.4) and ffmpeg "
+               "installed by hand; CI does not rebuild the files"),
 }

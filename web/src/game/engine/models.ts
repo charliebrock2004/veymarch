@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { ktx2Plugin } from "./ktx2";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -14,7 +15,15 @@ export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);
   if (hit) return hit;
   loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const p = loader.loadAsync(url).then((g) => {
+  // GX-B02: with veyrmarch.ff.ktx2 on, a model's atlas comes from its KTX2 file (a loader per model, as the plugin is per model)
+  const plugin = ktx2Plugin(url);
+  let l = loader;
+  if (plugin) {
+    l = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    // ahead of the loader's own WebP texture plugin: the first to answer wins (`pluginCallbacks` is not in three's types)
+    (l as unknown as { pluginCallbacks: unknown[] }).pluginCallbacks.unshift(plugin);
+  }
+  const p = l.loadAsync(url).then((g) => {
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -31,6 +40,22 @@ export function loadModel(url: string): Promise<ModelTemplate> {
 }
 
 export const modelReady = (url: string) => cache.get(url);
+
+/** Model textures now loaded, with their size in GPU memory (bytes; an uncompressed map is RGBA8 with a full mip chain). */
+export function modelTextureStats() {
+  const seen = new Map<THREE.Texture, { model: string; format: string; width: number; height: number; bytes: number }>();
+  for (const [url, t] of cache) t.scene.traverse((o) => {
+    const mats = (o as THREE.Mesh).material;
+    for (const m of mats ? (Array.isArray(mats) ? mats : [mats]) : []) for (const v of Object.values(m)) {
+      const tex = v as THREE.Texture | null;
+      if (!tex?.isTexture || seen.has(tex)) continue;
+      const c = tex as THREE.CompressedTexture, img = tex.image as { width: number; height: number };
+      const bytes = c.isCompressedTexture ? c.mipmaps.reduce((s, mip) => s + ((mip.data as ArrayBufferView | null)?.byteLength ?? 0), 0) : Math.round(img.width * img.height * 4 * (tex.generateMipmaps ? 4 / 3 : 1));
+      seen.set(tex, { model: url, format: c.isCompressedTexture ? `compressed ${c.format}` : "rgba8", width: img.width, height: img.height, bytes });
+    }
+  });
+  return [...seen.values()];
+}
 
 /**
  * One on-screen instance of a model. `pose` names the clip that should be showing; the actor
