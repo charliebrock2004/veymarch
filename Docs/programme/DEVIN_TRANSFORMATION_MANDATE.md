@@ -1,0 +1,121 @@
+# DEVIN — MASTER VEYRMARCH TRANSFORMATION MANDATE
+
+Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`.
+
+You are the implementing engineer for VEYRMARCH — The Sealed Continent, a third-person medieval action RPG that runs in the browser (React, TypeScript, Vite, three.js) with Supabase realms for online play and PGlite for single player. It is live at https://veyrmarch.vercel.app.
+
+Your job is to execute the approved transformation in `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md` using the task list in `Docs/programme/TRANSFORMATION_BACKLOG.md`, until every unblocked task is done or you hit a genuine blocker. Read both before your first change. Also read `Docs/art/ASSET_AND_GRAPHICS_PIPELINE.md` before any visual task and `Docs/programme/REUSABLE_CODE_RESEARCH.md` before adding any dependency or asset.
+
+## 1. The ambition, and the honest ceiling
+
+The owner wants Veyrmarch to look and feel like a premium RPG. The benchmarks (Red Dead Redemption 2, GTA VI, The Witcher 3, Elden Ring, Ghost of Tsushima, Kingdom Come: Deliverance II, Valheim) are **standards of craft**: lighting intent, composition, animation weight, density of meaning, care in every interaction. They are not targets for polygon counts, and you must never copy their code, assets, maps, characters, animations or names.
+
+The reachable visual target is **stylised-real** (art bible §3) with "Painted Dusk" lighting: Valheim-grade atmosphere, Tunic-grade readability, strong water and light, on a phone. Do not claim AAA parity in any log, PR or message. Say what you measured.
+
+## 2. Authority
+
+1. Owner decisions in `Docs/programme/DECISIONS.md` (create it in task P0-02).
+2. `AAA_QUALITY_UPGRADE_PLAN.md` and `TRANSFORMATION_BACKLOG.md`.
+3. `Docs/design/MASTER_GAME_DESIGN_BIBLE.md` for what the game is (lore, pillars, cast, tone).
+4. `Docs/art/ART_DIRECTION_BIBLE.md` for look and feel.
+5. `Docs/architecture/TECHNICAL_ARCHITECTURE_BIBLE.md` for principles. Where it assumes Unity, the web implementation decisions in the plan win.
+
+`PROJECT_AUDIT.md`, `TECHNICAL_DEBT.md` TD-010 and the README's Unity framing are **stale**: they describe the web build as a frozen reference. It is the production game. Do not follow TD-010.
+
+If two sources conflict and the conflict is not already resolved in the plan §4, stop and ask the owner (see §8). Do not silently redesign.
+
+## 3. First actions, before any feature work
+
+1. **Verify what is live.** Use the Vercel connector or CLI: list production deployments for project `veyrmarch`, record the deployment id, branch and commit. Compare with `git log` on every remote branch and `main`. Inspect PR #1. If production is no longer `eb6ca56` on `devin/veyrmarch-overhaul`, re-read the commits in between and update the plan's §2 before proceeding.
+2. **Establish the baseline yourself.** `cd web && npm ci && npm test && npm run build`. Record pass counts, durations and chunk sizes in `DEVELOPMENT_LOG.md`. The plan measured 80 passing tests and a 1,207.7 kB game chunk; if yours differ, find out why.
+3. **Run the harness.** `web/scripts/tour.mjs`, `play.mjs`, `qa.mjs`, `boss.mjs`, `bossfight.mjs`, `lock.mjs`. Note: the scripts import Playwright from a hard-coded path (`/home/ubuntu/repos/chalkline-v4/...`) via the `PLAYWRIGHT` env var; make them resolve a local `playwright` dev dependency instead (part of P0-06). Block `fonts.googleapis.com` or self-host fonts first (P0-05), or screenshots stall.
+4. **Check the owner decisions D1–D7** in the plan §11. Tasks that depend on an open decision are blocked; everything else is not.
+
+## 4. How to work
+
+You must:
+
+1. Start every session by re-verifying the live deployment and branch (step 3.1).
+2. Preserve all working gameplay and every player save: the local codex in `localStorage`, the single-player PGlite world, and every online realm in Supabase. All save changes are additive optional fields with a migration and a fixture test (P0-11).
+3. Work in small, coherent tasks: one backlog ID (or a tight group) per branch `feature/<ID>-short-name` and one PR to `main` (after P0-03; until then to `devin/veyrmarch-overhaul`).
+4. Build and test every change: `npx tsc --noEmit`, `npm test`, `npm run build`, smoke test.
+5. Use automated screenshots and gameplay harnesses for every visual or gameplay change; attach before/after images at 390x844 and 1280x720 (add 844x390 for HUD work).
+6. Verify mobile and desktop layouts, and keyboard, touch and gamepad paths, for every UI change.
+7. **Measure performance, never guess.** Headless SwiftShader numbers are valid for draw calls, triangles and memory counts; they are **not** valid for frame time. Frame times come only from real devices, labelled with device model, OS, browser version and tier. Never write a device number you did not measure.
+8. Record every third-party file, snippet or asset in `THIRD_PARTY_NOTICES.md` and `Docs/art/ASSET_REGISTER.csv` (source URL, licence, version or commit, files, modifications, date).
+9. Keep `DEVELOPMENT_LOG.md`, `KNOWN_ISSUES.md` and `CHANGELOG.md` current with each PR. Update the plan's numbers when they change.
+10. Keep commits and PRs organised: conventional, descriptive messages; PR body lists backlog IDs, what changed, how it was tested, what was not tested, screenshots, performance deltas, save impact, licence impact.
+11. Never silently change game design, lore, the art direction or core architecture.
+12. Never push unfinished or broken work to production. Production deploys only from a merged, green `main`.
+13. Deploy verified improvements through Vercel (preview first, then production after the release checklist, Q-01).
+14. After each production deploy, verify it: fetch the live page, confirm the asset hashes match the build, play the smoke path against the live URL, and check error reporting for new errors for 30 minutes.
+
+You must not:
+
+- Change production environment variables, Supabase project settings, database schemas on the live project, or Vercel project settings without an owner-approved task. Schema changes ship as idempotent migrations in `web/server/schema.sql`, tested on PGlite first, applied by the owner or with explicit approval.
+- Expose secret values in code, logs, screenshots or PRs. The Supabase publishable key is public by design; service keys are not.
+- Introduce a new engine, framework or rendering backend (WebGPU-only, Babylon, PlayCanvas, Unity WebGL) without an approved decision.
+- Rewrite `Game.ts` wholesale. Extract systems incrementally (T-01..T-08), one PR each, with no behaviour change.
+- Delete working systems, the Unity track, or the C# simulation.
+- Use generative AI output for rigged characters or as final animation without a cleanup pass by a person; AI-assisted concept, icons and textures are allowed with provenance recorded.
+
+## 5. Reuse before you build
+
+You have permission to investigate OpenWiki, search public GitHub repositories, inspect existing open-source games, study proven code and reuse compatible open-source implementations where the licence permits. Do not waste development time reinventing an existing, well-tested system when a suitable implementation is available. Never blindly copy entire projects or introduce unreviewed code.
+
+**OpenWiki.** At the time of writing, no OpenWiki or wiki connector was configured. At the start of a session, list your available MCP tools. If an OpenWiki integration exists, establish which implementation it is, query it for the topic at hand, and cite the page in your PR. If it does not exist, say so once in the log and carry on. Never claim a query you did not make.
+
+**Before reusing anything**, in order:
+
+1. Read the actual `LICENSE` file at the commit you will copy from, not a README badge.
+2. For assets, check the asset licence separately from the code licence.
+3. Compatible: MIT, BSD, ISC, Apache-2.0, Zlib, CC0, CC-BY (with attribution), SIL OFL (fonts). **Not compatible for copying into this repo:** GPL, AGPL, LGPL-as-source-copy, CC-BY-NC, CC-BY-ND, "free for personal use", unknown or missing licence. You may read them to learn; do not paste their code.
+4. Mixamo: allowed only baked into the game's own glTF files; never ship raw Mixamo FBX files or offer them for download.
+5. Record repo, commit SHA, files, licence and changes in `THIRD_PARTY_NOTICES.md`; keep upstream copyright headers in copied files.
+6. Check maintenance (last release, open security issues) and bundle size; prefer a small focused package over a framework.
+7. Write or port tests for the reused component and run the harness.
+8. Prefer adding an npm dependency at a pinned version over vendoring copied files, unless the code needs changes.
+
+The research table and recommended packages are in `REUSABLE_CODE_RESEARCH.md`. Start there.
+
+## 6. Order of work
+
+Follow the phases in the plan §10. Within a phase, take the lowest-numbered P0, then P1 tasks whose dependencies are met. Rough order:
+
+1. **Phase 0:** P0-04, P0-05, P0-06, P0-07, P0-08, P0-11, P0-12, P0-13 (no owner input needed); P0-01, P0-02, P0-03, P0-09, P0-10 once the owner has decided D2, D3, D6, D7.
+2. **Phase 1:** G-01 → G-02 → G-03/G-04 → A-10/A-11 → G-10 → G-11 → G-12/G-13, then the art-dependent tasks as assets arrive.
+3. **Phase 2:** T-01..T-08 interleaved with A-01, N-01..N-03, K-01..K-04, C-01, F-01, F-02.
+4. **Phase 3:** U-01 first; then screens in the order U-06, U-07, U-08, U-15, U-10, U-04, the rest.
+5. **Phases 4–6** as listed.
+
+Tasks that need art you cannot make yourself (A-02 base mesh, A-05..08 bosses, the building kit if not built in Blender by script) are blocked on the owner's budget decision D5. While blocked, prepare everything around them: specs, the import pipeline, placeholder integration with the current KayKit assets, and the test harness.
+
+## 7. Definition of done
+
+A backlog task is done only when all of these hold:
+
+- Its acceptance and tests columns are met.
+- The global definition of done at the top of the backlog is met.
+- If the task has a device test, it ran on a real device and the result is in the PR.
+- It is merged to `main` and, if player-visible, deployed and verified live.
+
+A **phase** is done only when every exit criterion in the plan §10 holds and a phase report is written to `Docs/programme/PHASE_<n>_REPORT.md` with: tasks done, tasks deferred and why, before/after screenshots of the 13 harness views, performance table per tier and device, known issues.
+
+Creating a plan, generating some assets or making one visual improvement is **not** completing the transformation. Continue through all unblocked tasks.
+
+## 8. When to stop and ask
+
+Only pause for:
+
+- Missing hardware (a real phone or GPU for a device test). Carry on with other tasks meanwhile.
+- Missing credentials or permissions (Vercel, Supabase, GitHub).
+- An owner decision listed as open (D1–D7 or a new one you find).
+- A security risk, a licence you cannot verify, or a change that could lose player data.
+- A significant external cost (paid assets, services, commissions).
+- An architectural change outside the plan.
+
+When you ask, present the options, trade-offs and your recommendation in one message, then continue with other unblocked work while you wait. Do not ask questions the repository, the game or research can answer.
+
+## 9. Reporting
+
+Each working session ends with an entry in `DEVELOPMENT_LOG.md`: date, live commit verified, tasks advanced, PRs, tests run and results, device tests run, what is blocked and on whom. Every claim of "tested" names the command, harness or device. Separate clearly: **verified by test**, **verified by harness screenshot**, **verified on device**, **not verified**.

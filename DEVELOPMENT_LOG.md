@@ -178,3 +178,13 @@
   - Cookie takes half damage while perched on the music box, except from fire. The slam's dizzy landing is the punish window.
 - Deployment: production deployment `dpl_DqGs6MED73e7C9VFri2DydCfN31B` built READY from this branch and is aliased to `veyrmarch.vercel.app`. The agent could not load the URL: the container's network policy blocks `*.vercel.app` and the Vercel connector's page fetch was refused for the team scope.
 - Next: Charlie plays it on an iPhone (checkpoint). Then tune feel and frame rate from that report.
+
+## 2026-11-29 — Transformation audit and plan (docs only)
+
+- Task: AAA-ambition audit, master plan, Devin mandate, asset pipeline, reuse research, backlog.
+- What changed: documents only. No game source, configuration, environment, database or deployment was changed.
+- Files: `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md`, `Docs/programme/DEVIN_TRANSFORMATION_MANDATE.md`, `Docs/programme/TRANSFORMATION_BACKLOG.md`, `Docs/programme/REUSABLE_CODE_RESEARCH.md`, `Docs/art/ASSET_AND_GRAPHICS_PIPELINE.md`.
+- Verified: production deployment `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` serves `devin/veyrmarch-overhaul` @ `eb6ca56`; `main` (`fac5197`) is an ancestor of it (98 commits behind).
+- Tests run: `npm test` in `web/` — 80 pass, 0 fail. `npm run build` passes; game chunk 1,207.7 kB (352.8 kB gzip).
+- Not run: .NET tests (no SDK in the environment), Unity, real devices, gamepad, audio. The game was opened in headless Chrome with software WebGL only, which proves flow, not frame rate or feel.
+- Open owner decisions: D1–D7 in the plan §11.
