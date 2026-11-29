@@ -38,6 +38,14 @@ jobs:
       - run: npm run check:assets
       - run: npm run check:decisions
       - run: npm test
+      - name: campaign simulator (EC-00; on a pull request, the tables before and after)
+        run: |
+          if [ -n "$GITHUB_BASE_REF" ]; then
+            git fetch --depth=1 origin "$GITHUB_BASE_REF"
+            npm run --silent sim -- --before FETCH_HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            npm run --silent sim | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: smoke (title, new character, a swing, save, reload)
