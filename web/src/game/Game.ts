@@ -1046,12 +1046,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const nodeState = new Map<string, { left: number; regrow: number }>();
 
   // ------------------------------------------------------------ objective
-  /** The land the last wayTo() led toward: the map names it instead of marking the door as the objective. */
-  let wayLand: ZoneId | null = null;
+  /** A point wayTo() gave is a door, not the place itself: this is the land it leads toward, for the map to name. */
+  const wayLand = new WeakMap<THREE.Vector3, ZoneId>();
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
     if (target === P.zone) return null;
-    wayLand = target;
     const prev = new Map<ZoneId, PortalDef>();
     const seen = new Set<ZoneId>([P.zone]);
     const queue: ZoneId[] = [P.zone];
@@ -1068,7 +1067,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!step) return null;
     while (step.from !== P.zone) step = prev.get(step.from)!;
     const w = toWorld(step.from, step.x, step.z);
-    return new THREE.Vector3(w.x, 0, w.z);
+    const at = new THREE.Vector3(w.x, 0, w.z);
+    wayLand.set(at, target);
+    return at;
   }
 
   /** Where a quest step points: its NPC, place, foe, boss arena or the door toward its zone. */
@@ -2126,9 +2127,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function chart(): Chart {
-    wayLand = null;
     const obj = objective();
-    const land = wayLand ?? undefined;
+    const land = obj.at ? wayLand.get(obj.at) : undefined;
     const now = performance.now();
     const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
     return chartOf({
