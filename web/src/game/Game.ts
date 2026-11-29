@@ -474,6 +474,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const id = audio.soundtrackState?.track;
     return id ? TRACKS[id as TrackId].title : null;
   };
+  /** AUD: a boss still making his entrance; the recorded soundtrack may begin with him (the synthesised themes wait) */
+  function musicIntroBoss(): string | null {
+    const b = zoneBoss();
+    return b && b.fighting && b.st === "intro" && Math.hypot(P.x - b.x, P.z - b.z) < b.def.r + 20 ? b.def.id : null;
+  }
   /** Which theme the moment wants, and how hard the fighting is. */
   const CALM_KINDS = new Set<string>(["deer", "horse", "mouse"]);
   function musicNow(): { theme: ThemeId; intensity: number; boss?: string } {
@@ -3836,7 +3841,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
         ...(music = musicNow()),
-        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? null }, // AUD
+        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();
