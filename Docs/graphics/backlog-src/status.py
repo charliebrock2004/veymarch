@@ -11,13 +11,13 @@ STATUS = {
         "web/scripts/ paths the card names",
         "HEADLESS only (SwiftShader, no GPU): `node scripts/vq/vq.mjs capture --baseline` wrote 41/41 images for the 34 scenes "
         "plus 2 dusk/night extras at Low 1280x720, 0 failed, 0 not settled; contact sheet written; `vq.mjs compare` of two "
-        "runs of the same commit gave 41 pairs, median difference 2.8/255; `node --test scripts/vq/vq.test.mjs` passes. "
+        "runs of the same commit gave 41 pairs, median difference 2.7/255; `node --test scripts/vq/vq.test.mjs` passes. "
         "Settle-until-lighting-stable is in the script and holds the hour every frame",
         "Desktop High on a real GPU and Low/Medium on a named phone are not captured (no hardware): `--gpu` and `--cdp` "
         "exist but have never been run. No setWeather hook was added (Game.ts and harness.mjs untouched), so every scene "
-        "uses the zone's built-in weather. Character close-ups are crops of the gameplay camera. Night measures 52% of "
-        "noon brightness against a 35% rule: filed in Docs/graphics/vq/README.md, not fixed. Cookie intro frame is not "
-        "repeatable. Baseline is under Docs/graphics/vq/, not Docs/graphics/evidence/<date>/",
+        "uses the zone's built-in weather. Character close-ups are crops of the gameplay camera. Night measures 51% of "
+        "noon brightness against a 35% rule: filed in Docs/graphics/vq/README.md, not fixed. Cookie intro frame and the Tanic close-up are "
+        "not repeatable. Baseline is under Docs/graphics/vq/, not Docs/graphics/evidence/<date>/",
     ),
     "GX-A05": ("done",
                "web/scripts/check-assets.mjs, web/scripts/check-assets.test.mjs, web/scripts/fixtures/asset-gate/, "

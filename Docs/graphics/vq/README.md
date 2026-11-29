@@ -68,19 +68,20 @@ The script decides HEADLESS or REAL DEVICE from the WebGL renderer string, not f
 
 ## Repeatability (HEADLESS, measured)
 
-Two full Low captures of the same commit were compared with `vq.mjs compare` (mean absolute difference per colour channel, 0–255). `VQ-keep-3` and `VQ-char-2` are left out because their camera or placement was changed between the two runs.
+Three full Low captures of unchanged game rendering code were compared in pairs with `vq.mjs compare` (mean absolute difference per colour channel, 0–255). The last pair is the stored baseline against the run before it:
 
 | Images compared | Median difference | At or under 5 | Worst |
 | --- | --- | --- | --- |
-| 39 | 2.8 | 31 | `VQ-boss-cookie-intro`, 53.5 |
+| 41 | 2.7 | 31 | `VQ-char-2`, 46.9 |
 
 - A difference under about 8 on an unchanged camera is animation noise, not a change.
-- **`VQ-boss-cookie-intro` is not repeatable.** The game's intro camera sits against Cookie's head, so the frame is filled by an animated model at point-blank range and swings by about 50 between runs of unchanged code. Compare it by eye only. The framing itself is a fault of the current intro camera, recorded here and not fixed (this task may not change `Game.ts`).
-- Other outliers: `VQ-citadel-2` 8.3, `VQ-over-2` 7.9, `VQ-boss-grave_king-fight` 6.7.
+- **`VQ-char-2` (Tanic) is not repeatable.** He stops at different points of his route, so the backdrop and his pose change (46.9 between two runs). Compare it by eye only.
+- **`VQ-boss-cookie-intro` is not repeatable.** The game's intro camera sits against Cookie's head, so the frame is filled by an animated model at point-blank range: 53.5 in one pair of runs, 6.6 in another. Compare it by eye only. The framing itself is a fault of the current intro camera, recorded here and not fixed (this task may not change `Game.ts`).
+- Other outliers: `VQ-citadel-2` 9.1, `VQ-over-3` 6.3, `VQ-kingdom-2` 6.1.
 
 ## Open faults found by the baseline
 
-- **Night does not read as night.** `VQ-x-night` (22:30) measures 52% of the brightness of the same camera at noon, and dusk 50%; the script's rule is under 35%. The hour is held and the lighting had settled, so this is the game's lighting at Low, not a capture error. `manifest.json` records it as `nightCheck.nightReadsAsNight: false`. The card says "visibly night after settle or a bug is filed": this is that bug, for the lighting tasks.
+- **Night does not read as night.** `VQ-x-night` (22:30) measures 51% of the brightness of the same camera at noon, and dusk 49%; the script's rule is under 35%. The hour is held and the lighting had settled, so this is the game's lighting at Low, not a capture error. `manifest.json` records it as `nightCheck.nightReadsAsNight: false`. The card says "visibly night after settle or a bug is filed": this is that bug, for the lighting tasks.
 - **Cookie's intro camera clips into the boss** (above).
 
 ## Safeguards in the script
