@@ -66,6 +66,7 @@ try {
   }
   check(await inPlay(), "reaches the world");
   await h.settle(4);
+  await until(() => window.__veyr.music().cue === "world", null, 60000);
   const mw = await steady("title to world");
   check(mw.cue === "world", `the world cue has the scene (${mw.cue})`);
 
@@ -114,6 +115,8 @@ try {
   await h.settle(2);
   await V("press", "title");
   await until(() => window.__veyr.state().mode === "title");
+  // the cue changes after the 1.5 s settle, counted in frames that software rendering makes slow
+  await until(() => window.__veyr.music().cue === "menu", null, 60000);
   const mt = await steady("return to title");
   check(mt.cue === "menu", `the menu cue has the scene again (${mt.cue})`);
   const files = [...new Set(requested)];
