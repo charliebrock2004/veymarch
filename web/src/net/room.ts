@@ -1,4 +1,5 @@
 import type { Backend, Channel, ChannelStatus, PresenceMeta } from "./backend";
+import { mpA, Seq } from "../game/systems/net/events";
 
 /**
  * One open world session: a realtime channel, who is here, and who runs each zone.
@@ -30,6 +31,9 @@ export type Bundle = {
   hs?: number;
   /** events */
   ev?: Ev[];
+  /** Stage A (MP-02): the sender's bundle counter and clock; a bundle whose `q` is not above the last applied one is dropped */
+  q?: number;
+  t?: number;
 };
 
 export type Ev = { k: string; to?: string; [key: string]: unknown };
@@ -67,6 +71,13 @@ export class Room {
   private me: PresenceMeta & { z: string };
   /** a single player world: nobody to wait for */
   private solo: boolean;
+  /** Stage A (`veyrmarch.ff.mpA`): sequence numbers on what is sent, stale and duplicate messages dropped */
+  readonly stageA = mpA();
+  readonly seq = new Seq();
+  /** MP-03: the server's lease names the runner (`setHolder`); the election below is switched off */
+  leaseMode = false;
+  private q = 0;
+  private evN = 0;
   onBundle: (b: Bundle) => void = () => {};
   onPeers: () => void = () => {};
   onStatus: (s: ChannelStatus) => void = () => {};
@@ -98,14 +109,21 @@ export class Room {
       this.onPeers();
     });
     this.ch.onMessage((raw) => {
-      const b = raw as Bundle;
+      let b = raw as Bundle;
       if (!b || typeof b.c !== "string" || b.c === this.cid) return;
+      if (this.stageA) {
+        if (!this.seq.bundle(b.c, b.q)) return;
+        b = { ...b };
+        if (b.ev) b.ev = b.ev.filter((e) => this.seq.event(b.c, e?.i));
+        // a snapshot counts only from the client the server's lease names
+        if (this.leaseMode && b.w !== undefined && b.c !== this.runner) delete b.w;
+      }
       const p = this.peers.get(b.c);
       if (p) {
         p.seen = Date.now();
         if (typeof b.z === "string") p.z = b.z;
       }
-      if (b.w !== undefined && b.wz === this.zone) {
+      if (!this.leaseMode && b.w !== undefined && b.wz === this.zone) {
         const prev = this.runner;
         if (this.runner === this.cid) {
           // someone else is also running this zone: the more recent takeover wins
@@ -155,6 +173,7 @@ export class Room {
    * other players it listens for that zone's runner before electing one.
    */
   elect() {
+    if (this.leaseMode) return;
     const live = this.live();
     if (this.runner && live.some((p) => p.cid === this.runner)) return;
     if (!this.solo) {
@@ -174,6 +193,15 @@ export class Room {
       }
       if (this.runner === this.cid || prev === this.cid) this.onRole(this.runner === this.cid);
     }
+  }
+
+  /** MP-03: the server's lease names this zone's runner (null: nobody yet). */
+  setHolder(cid: string | null) {
+    const prev = this.runner;
+    if (prev === cid) return;
+    this.runner = cid;
+    if (cid === this.cid) this.runnerSince = Date.now();
+    if (cid === this.cid || prev === this.cid) this.onRole(cid === this.cid);
   }
 
   /** The page woke up (a phone unlocked, a tab came back): give everyone a moment to be heard again. */
@@ -202,6 +230,7 @@ export class Room {
   }
 
   event(ev: Ev, urgent = false) {
+    if (this.stageA) ev = { ...ev, i: ++this.evN };
     this.queue.push(ev);
     if (urgent) this.flushSoon();
   }
@@ -230,6 +259,10 @@ export class Room {
 
   private send(b: Bundle) {
     this.lastFlush = Date.now();
+    if (this.stageA) {
+      b.q = ++this.q;
+      b.t = this.lastFlush;
+    }
     this.ch.send(b);
   }
 
