@@ -12,10 +12,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 from tasks import FIELDS, PHASES, TASKS  # noqa: E402
+from status import STATUS  # noqa: E402
 
 errors = []
 ids = [t["id"] for t in TASKS]
 byid = {t["id"]: t for t in TASKS}
+
+# status entries name a real task, use a known state and say where the work is and how it was checked
+for i, s in STATUS.items():
+    if i not in byid:
+        errors.append(f"status: unknown task {i}")
+    elif len(s) != 4 or s[0] not in ("done", "partial") or not all(str(x).strip() for x in s[:3]):
+        errors.append(f"status {i}: need (done|partial, where, verified, remaining)")
+    elif s[0] == "partial" and not str(s[3]).strip():
+        errors.append(f"status {i}: partial needs what remains")
+    elif s[0] == "done" and str(s[3]).strip():
+        errors.append(f"status {i}: done cannot have work remaining")
 order = list(PHASES)
 
 # unique ids, id prefix matches phase
@@ -68,6 +80,8 @@ for t in TASKS:
         elif not os.path.exists(os.path.join(ROOT, p)):
             errors.append(f"{t['id']}: missing file {p}")
     for p in t["new"]:
+        if t["id"] in STATUS:
+            continue  # a started task has created its files
         if os.path.exists(os.path.join(ROOT, p)) and not p.endswith("/"):
             errors.append(f"{t['id']}: 'new' path already exists: {p}")
 
@@ -116,6 +130,18 @@ for p, name in PHASES.items():
             out.append(f"| {t['id']} | {t['title']} | {t['priority']} | {t['lane']} | {', '.join(t['deps']) or '—'} | {', '.join(t['decisions']) or '—'} |")
     out.append("")
 
+out.append("## Ledger\n")
+out.append("Rendered from `backlog-src/status.py`. **open** = no verified work. **partial** = work exists and the last column "
+           "says what is missing against the card. **done** = every acceptance criterion met and checked. "
+           "The tests each task must pass are the *Acceptance*, *Visual gate*, *Performance* and *Device testing* rows of its card.\n")
+out.append("| ID | Title | Status | Depends on | Owner decisions | Where | Verified | Remaining |")
+out.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
+for t in TASKS:
+    st = STATUS.get(t["id"], ("open", "—", "—", "All of the card"))
+    out.append(f"| {t['id']} | {t['title']} | **{st[0]}** | {', '.join(t['deps']) or '—'} | {', '.join(t['decisions']) or '—'} | "
+               f"{cell(st[1])} | {cell(st[2])} | {cell(st[3]) or '—'} |")
+out.append("")
+
 out.append("## Task cards\n")
 for t in TASKS:
     out.append(f"### {t['id']} — {t['title']}\n")
@@ -126,5 +152,6 @@ for t in TASKS:
     out.append("")
 
 open(os.path.join(HERE, "..", "GRAPHICS_TRANSFORMATION_BACKLOG.md"), "w", encoding="utf8").write("\n".join(out))
-json.dump({"fields": FIELDS, "phases": PHASES, "tasks": TASKS}, open(os.path.join(HERE, "tasks.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
+json.dump({"fields": FIELDS, "phases": PHASES, "tasks": TASKS,
+           "status": {i: dict(zip(("state", "where", "verified", "remaining"), s)) for i, s in STATUS.items()}}, open(os.path.join(HERE, "tasks.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
 print(f"ok: {len(TASKS)} tasks, {len(FIELDS)} fields each")

@@ -85,6 +85,56 @@ Lanes: RN rendering · ART art production/integration · AN animation/cinematics
 | GX-F01 | Full VQ and performance verification | P0 | QA | GX-E04, GX-E05, GX-E06, GX-D08, GX-C13 | — |
 | GX-F02 | Marketing re-shoot | P2 | ART | GX-F01 | D26 |
 
+## Ledger
+
+Rendered from `backlog-src/status.py`. **open** = no verified work. **partial** = work exists and the last column says what is missing against the card. **done** = every acceptance criterion met and checked. The tests each task must pass are the *Acceptance*, *Visual gate*, *Performance* and *Device testing* rows of its card.
+
+| ID | Title | Status | Depends on | Owner decisions | Where | Verified | Remaining |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GX-A01 | Fixed VQ scenes and capture script | **open** | — | — | — | — | All of the card |
+| GX-A02 | Per-pass counters merged (finish BENCH-01) | **open** | — | — | — | — | All of the card |
+| GX-A03 | Zone disposal: stop program and texture growth | **open** | GX-A02 | — | — | — | All of the card |
+| GX-A04 | Real-device baseline at every tier | **open** | GX-A01, GX-A02 | D6 | — | — | All of the card |
+| GX-A05 | Asset gate in CI (licence, budget, format) | **open** | — | D26 | — | — | All of the card |
+| GX-A06 | Bring today's Low tier inside budget | **open** | GX-A03 | — | — | — | All of the card |
+| GX-B01 | PBR material factory (Standard everywhere) | **open** | GX-A03 | D22 | — | — | All of the card |
+| GX-B02 | KTX2 texture pipeline and streaming | **open** | GX-A05 | — | — | — | All of the card |
+| GX-B03 | Image-based lighting and physical sky | **open** | GX-B01, GX-B02 | — | — | — | All of the card |
+| GX-B04 | Grade, exposure and time of day retune | **open** | GX-B03 | D22 | — | — | All of the card |
+| GX-B05 | Cascaded shadows and the Low shadow fallback | **open** | GX-A02, GX-B01 | D21 | — | — | All of the card |
+| GX-B06 | Terrain splat shader and ground decals | **open** | GX-B01, GX-B02 | — | — | — | All of the card |
+| GX-B07 | WebGPU spike (decision input for D23) | **open** | GX-B06, GX-B09 | D23 | — | — | All of the card |
+| GX-B08 | Hearthfen vertical slice | **open** | GX-B03, GX-B04, GX-B05, GX-B06, GX-B09, GX-B10 | D22, D24 | — | — | All of the card |
+| GX-B09 | Village kit K1 and building assembler | **open** | GX-B01, GX-B02, GX-A05 | D24 | — | — | All of the card |
+| GX-C02 | Fortification kit K2 | **open** | GX-B09 | D24 | — | — | All of the card |
+| GX-C03 | Interior kits K3/K4 with baked lighting | **open** | GX-B01, GX-B02 | — | — | — | All of the card |
+| GX-C04 | Rocks, cliffs and scatter K9 | **open** | GX-B06 | D24 | — | — | All of the card |
+| GX-B10 | Foliage system and nature kits K5–K8 | **open** | GX-B01, GX-B02 | — | — | — | All of the card |
+| GX-C06 | Water system | **open** | GX-B03 | — | — | — | All of the card |
+| GX-C07 | Atmosphere: height fog, in-scattering, shafts | **open** | GX-B04 | — | — | — | All of the card |
+| GX-C08 | Regional conversion: Harrenvale | **open** | GX-B09, GX-C02, GX-B08 | — | — | — | All of the card |
+| GX-C09 | Regional conversion: Cookie's Castle | **open** | GX-C03 | — | — | — | All of the card |
+| GX-C10 | Regional conversion: Blackwood and the Kennels | **open** | GX-C03, GX-B10, GX-B08 | — | — | — | All of the card |
+| GX-C11 | Regional conversion: Mire and Keep | **open** | GX-C02, GX-C06, GX-B08 | — | — | — | All of the card |
+| GX-C12 | Regional conversion: Wasteland and Citadel | **open** | GX-C03, GX-C04, GX-B10, GX-B08 | — | — | — | All of the card |
+| GX-C13 | Region streaming and impostor horizon | **open** | GX-B02, GX-B10 | — | — | — | All of the card |
+| GX-D01 | Realistic human base, rig and LODs | **open** | GX-A05, GX-B01 | D22, D24, D25 | — | — | All of the card |
+| GX-D02 | Locomotion and combat animation set | **open** | GX-D01 | D25 | — | — | All of the card |
+| GX-D03 | NPCs: named and crowd on the base | **open** | GX-D01, GX-D02 | D24 | — | — | All of the card |
+| GX-D04 | Soldier and knight families | **open** | GX-D01, GX-D02 | D24 | — | — | All of the card |
+| GX-D05 | Undead, goblins and toys | **open** | GX-D01 | D24 | — | — | All of the card |
+| GX-D06 | Canines and animals | **open** | GX-A05 | D24 | — | — | All of the card |
+| GX-D07 | Shoulder camera and framing | **open** | GX-D01 | D22 | — | — | All of the card |
+| GX-D08 | Retire chibi systems | **open** | GX-D03, GX-D04, GX-D05, GX-D06 | — | — | — | All of the card |
+| GX-E01 | Grave King concept, model and arena | **open** | GX-D01, GX-C12 | D24, D27 | — | — | All of the card |
+| GX-E02 | Finlay model and rampart | **open** | GX-D01, GX-D02, GX-C11 | D24, D27 | — | — | All of the card |
+| GX-E03 | Cookie and Boe | **open** | GX-C09, GX-C10 | D24, D27 | — | — | All of the card |
+| GX-E04 | Ultra tier | **open** | GX-B05, GX-B10, GX-C06 | D23 | — | — | All of the card |
+| GX-E05 | Weather and effects pass | **open** | GX-B06, GX-C07 | — | — | — | All of the card |
+| GX-E06 | Boss intros, region arrivals and title scene | **open** | GX-E01, GX-E02, GX-E03 | — | — | — | All of the card |
+| GX-F01 | Full VQ and performance verification | **open** | GX-E04, GX-E05, GX-E06, GX-D08, GX-C13 | — | — | — | All of the card |
+| GX-F02 | Marketing re-shoot | **open** | GX-F01 | D26 | — | — | All of the card |
+
 ## Task cards
 
 ### GX-A01 — Fixed VQ scenes and capture script
