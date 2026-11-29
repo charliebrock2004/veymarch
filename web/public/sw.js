@@ -1,0 +1,62 @@
+// Keeps what the game has already loaded so it opens with no connection. Single-player saves live on
+// the device already; this only covers the files. Shared worlds still need the network.
+// The name stays the same between releases: a new name would drop the kept page before a new one is saved.
+const CACHE = "veyrmarch-v1";
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // fonts used to come from another host; those copies are no longer read
+      .then(() => caches.open(CACHE))
+      .then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => new URL(r.url).origin !== self.location.origin).map((r) => c.delete(r)))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+const keep = async (req, res) => {
+  if (res && res.ok && res.status === 200) (await caches.open(CACHE)).put(req, res.clone());
+  return res;
+};
+
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET" || req.headers.has("range")) return;
+  const url = new URL(req.url);
+  const own = url.origin === self.location.origin;
+  if (!own) return;
+  // the page itself: newest when online, the last one seen when not
+  if (own && req.mode === "navigate") {
+    e.respondWith(
+      fetch(req)
+        .then((res) => keep("/", res))
+        .catch(async () => (await caches.match("/")) ?? Response.error()),
+    );
+    return;
+  }
+  // built files carry their version in their name and never change: serve the kept copy first
+  if (own && url.pathname.startsWith("/assets/")) {
+    e.respondWith(caches.match(req).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
+    return;
+  }
+  // art and models keep their names between releases: show the kept copy now, fetch a newer one for next time
+  if (own && /^\/(art|models)\//.test(url.pathname)) {
+    e.respondWith(
+      caches.match(req).then((hit) => {
+        const fresh = fetch(req).then((res) => keep(req, res));
+        if (!hit) return fresh;
+        e.waitUntil(fresh.catch(() => undefined));
+        return hit;
+      }),
+    );
+    return;
+  }
+  // everything else (icons, manifest): network first, kept copy if that fails
+  e.respondWith(
+    fetch(req)
+      .then((res) => keep(req, res))
+      .catch(async () => (await caches.match(req)) ?? Response.error()),
+  );
+});

@@ -1,0 +1,64 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "claude/**", "slice/**", "devin/**", "feature/**"]
+  pull_request:
+
+jobs:
+  sim:
+    name: sim, server, client core, Unity compile checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      # Builds the shared libraries as netstandard2.1 / C# 9 (Unity's limits), the Unity
+      # assemblies against the hand-written API declarations, and the test projects.
+      - run: dotnet build sim/Veyrmarch.sln -c Release
+      - run: dotnet test sim/Veyrmarch.sln -c Release --no-build
+      - run: dotnet run --project sim/Veyr.Check -c Release --no-build
+      - run: dotnet run --project sim/Veyr.Loop -c Release --no-build
+
+  web:
+    name: browser reference client
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check:assets
+      - run: npm run check:decisions
+      - name: campaign simulator (EC-00; on a pull request, the tables before and after)
+        run: |
+          set -o pipefail
+          if [ -n "$GITHUB_BASE_REF" ]; then
+            git fetch --depth=1 origin "$GITHUB_BASE_REF"
+            npm run --silent sim -- --before FETCH_HEAD | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            npm run --silent sim | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: smoke (title, new character, a swing, save, reload)
+        timeout-minutes: 15
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
+          node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: web/smoke-out
+          if-no-files-found: ignore
