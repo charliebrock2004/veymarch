@@ -9,6 +9,7 @@ STATUS = {
  'P0-05': ('partial', 'PR #2', 'No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load'),
  'P0-06': ('done', 'PR #2', 'Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0'),
  'CP-06': ('done', 'PR #2', 'Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names'),
+ 'CP-02': ('done', 'PR #2', '`endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact'),
  'T-00': ('partial', 'PR #2', '`rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs'),
  'BENCH-01': ('partial', 'PR #2', 'V4-shape harness: ten views, one tier and viewport per run, whole-frame counts. Missing: `--run` modes, twelve views in `views.json`, `?bench=1`/`?freeze=1`, per-pass counts, the validation scene, the filed baseline'),
  'P0-08': ('partial', 'PR #2', 'Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test'),

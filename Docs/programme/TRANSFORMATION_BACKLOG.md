@@ -263,6 +263,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
 | E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo "save to file" exports driven through the browser |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
+| CP-02 | done | PR #2 | `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 
 # Part B — Task cards
@@ -709,6 +710,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-02 / UI / 0 |
+| Status | **done** (PR #2): `endings.mjs` reaches both screens through `__veyr.ending()` at 844×390 and 1280×720 and runs in CI; screenshots are in the CI artefact |
 | Priority | P0 |
 | Player-visible outcome | The game ends with the right words |
 | Existing problem | After the Grave King the ending shows Finlay's text and "TO BE CONTINUED" |

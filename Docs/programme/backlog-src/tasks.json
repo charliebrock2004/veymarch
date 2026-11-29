@@ -7300,6 +7300,11 @@
    "PR #2",
    "Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names"
   ],
+  "CP-02": [
+   "done",
+   "PR #2",
+   "`endings.mjs` reaches both screens through `__veyr.ending()` at 844\u00d7390 and 1280\u00d7720 and runs in CI; screenshots are in the CI artefact"
+  ],
   "T-00": [
    "partial",
    "PR #2",

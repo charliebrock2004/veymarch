@@ -80,6 +80,8 @@ export type OnlineHud = {
 
 export type Hud = {
   mode: Mode;
+  /** which ending the "end" screen shows */
+  ending: "finlay" | "graveking";
   loading: number;
   name: string;
   hp: number;
@@ -332,6 +334,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ state
   const subs = new Set<(h: Hud) => void>();
   let mode: Mode = "loading";
+  let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
@@ -1175,7 +1178,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const zb = zoneBoss();
     const bossOn = zb && zb.fighting;
     return {
-      mode, loading, name,
+      mode, ending, loading, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
@@ -4794,7 +4797,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
       // the last road of this chapter ends here
-      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE))
+      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE)) {
+        ending = id === "q_wasteland" ? "graveking" : "finlay";
         setTimeout(() => {
           if (mode === "play" || mode === "reward") {
             mode = "end";
@@ -4802,6 +4806,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             push();
           } else endingDue = true;
         }, 5600);
+      }
       return;
     }
     const next = q.steps[r.step];
@@ -5253,6 +5258,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return out.sort((x, y) => y.tris - x.tris).slice(0, n);
     },
     /** single player only: tell the device's own world where a debug teleport put us, so position-checked actions (boss blows) work */
+    /** test hook: show an ending screen */
+    ending: (which: "finlay" | "graveking") => {
+      ending = which;
+      mode = "end";
+      push();
+    },
     soloPlace: async () => {
       const be = online?.realm.backend as { exec?: (sql: string, params?: unknown[]) => Promise<unknown[]> } | undefined;
       if (!online?.realm.solo || !be?.exec) return false;
