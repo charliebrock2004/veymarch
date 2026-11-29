@@ -62,6 +62,8 @@ type Stick = { id: string; x: number; z: number; t: number; snapped: boolean; me
 export type BoeSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
   tx: number; tz: number; ln: number; mv: number; pr: number; sk: [string, number, number, number, number][];
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 // ------------------------------------------------------------ the model
@@ -757,7 +759,7 @@ class Boe implements Boss {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp,
-      ph: this.phaseN, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
+      ph: this.phaseN, pp: this.press.party, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
       sk: this.sticks.map((k) => [k.id, r(k.x), r(k.z), r(k.t), k.snapped ? 1 : 0]),
     };
   }
@@ -765,6 +767,7 @@ class Boe implements Boss {
   applySnap(raw: unknown) {
     const sn = raw as BoeSnap;
     if (!sn || typeof sn.s !== "number") return;
+    if (sn.pp) this.press.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;

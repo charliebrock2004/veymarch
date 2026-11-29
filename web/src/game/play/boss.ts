@@ -35,6 +35,8 @@ const TELLS: St[] = ["pecktell", "slidetell", "bow", "beamtell", "slamtell"];
 export type BossSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number; co: number; ar: number;
   sv: number; ob: number; tx: number; tz: number; mv: number; bx: number; dr: [string, number, number, number, number][]; ty: MobSnap[];
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 export class Cookie implements Boss {
@@ -266,7 +268,7 @@ export class Cookie implements Boss {
   snap(): BossSnap {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
-      s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp, ph: this.phaseN,
+      s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp, ph: this.phaseN, pp: this.press.party,
       co: r(this.coat), ar: r(this.armature), sv: r(this.spinV), ob: this.onBox ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), bx: r(this.boxRate),
       dr: this.drops.map((d) => [d.id, r(d.x), r(d.z), r(d.t), d.fell ? 1 : 0]),
       ty: this.toys.map((m) => m.snap()),
@@ -276,6 +278,7 @@ export class Cookie implements Boss {
   /** Applies a snapshot from the client that runs the world. */
   applySnap(raw: unknown) {
     const sn = raw as BossSnap;
+    if (sn.pp) this.press.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;

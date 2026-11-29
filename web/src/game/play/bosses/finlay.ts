@@ -50,6 +50,8 @@ const RITE_AGAIN = 45;
 export type FinlaySnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
   hm: number; tx: number; tz: number; mv: number; cb: number; sd: number;
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 const LOOK: HumanLook = {
@@ -432,13 +434,14 @@ export class Finlay implements Boss {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw),
-      hp: this.hp, ph: this.phaseN, hm: this.helmOn ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
+      hp: this.hp, ph: this.phaseN, pp: this.tide.party, hm: this.helmOn ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
     };
   }
 
   applySnap(raw: unknown) {
     const sn = raw as FinlaySnap;
     if (!sn || typeof sn.s !== "number") return;
+    if (sn.pp) this.tide.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;
