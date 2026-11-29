@@ -116,6 +116,8 @@ export class Player {
       try {
         const set = (k, v) => localStorage.getItem(k) === null && localStorage.setItem(k, v);
         set("veyrmarch.hint", "1"); set("veyrmarch.quality", "low"); set("veyrmarch.muted", "1");
+        // Stage A (MP-01..03) is behind this flag until accepted; the scenarios test it switched on
+        set("veyrmarch.ff.mpA", "1");
       } catch {}
     }, Math.min(12, this.session.renderEvery ?? 12));
     // every socket goes through the driver: frames are counted, snapshots are noted, and the line can be cut
