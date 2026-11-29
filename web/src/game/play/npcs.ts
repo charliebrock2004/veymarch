@@ -87,19 +87,19 @@ export const NPCS: NpcDef[] = [
     speed: 2.4,
   },
   {
-    id: "v1", name: "Holt", role: "Villager",
+    id: "v1", name: "Harl", role: "Villager",
     look: { skin: 0xd8b8a0, hair: 0x6a4a2a, hairStyle: "short", shirt: 0xcdbba6, coat: 0x6a5a48, trousers: 0x4a4036, boots: 0x2a2018, frame: 1.05, beard: true },
     stops: [{ x: -2.6, z: -6.2, wait: 6, act: "none", face: 1.2 }, { x: -16.5, z: 4.6, wait: 10, act: "gather", face: -1.6 }, { x: -10, z: 0.5, wait: 3 }],
     night: { x: -16, z: -1 },
   },
   {
-    id: "v2", name: "Elspeth", role: "Villager",
+    id: "v2", name: "Edda", role: "Villager",
     look: { skin: 0xe2c8b0, hair: 0x9a7a4a, hairStyle: "long", shirt: 0xcdbba6, coat: 0x7a4a3a, trousers: 0x5a4a3a, boots: 0x2a2018, frame: 0.92, height: 1.7 },
     stops: [{ x: 15.5, z: 14.6, wait: 9, act: "gather", face: 0 }, { x: 10.8, z: 17.2, wait: 5, act: "sweep", face: Math.PI }, { x: -1.4, z: -3.2, wait: 5, act: "talk", face: 2 }],
     night: { x: 11.2, z: 16.1 },
   },
   {
-    id: "v3", name: "Old Maree", role: "Villager",
+    id: "v3", name: "Old Mabry", role: "Villager",
     look: { skin: 0xdcc0a8, hair: 0xcdc4b4, hairStyle: "hood", shirt: 0xa89a72, coat: 0x4a4a5a, trousers: 0x3a3a3a, boots: 0x2a2018, frame: 0.95, height: 1.62 },
     stops: [{ x: -5.6, z: 5.8, wait: 22, act: "none", face: 2.9 }, { x: -3.6, z: -3.6, wait: 6, act: "talk", face: 0.6 }],
     night: { x: -16, z: 17 },

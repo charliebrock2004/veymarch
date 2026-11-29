@@ -256,13 +256,14 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-02 | done | PR #2 | `DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI |
 | BENCH-01 | partial | PR #2 | V4-shape harness: ten views, one tier and viewport per run, whole-frame counts. Missing: `--run` modes, twelve views in `views.json`, `?bench=1`/`?freeze=1`, per-pass counts, the validation scene, the filed baseline |
 | T-00 | partial | PR #2 | `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs |
-| P0-04 | partial | PR #2 | Register, notices and the CI check exist (31 of 31 files). Missing: the dependency licence check |
+| P0-04 | done | PR #2 | Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12) |
 | P0-05 | partial | PR #2 | No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load |
 | P0-07 | done | PR #2 | CI ran on the `feature/` push |
-| P0-06 | partial | PR #2 | Runs in CI and passes locally. Missing: proof that a deliberately broken save field fails it |
+| P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
 | E2E-02 | partial | PR #2 | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step. Missing: solo "save to file" exports driven through the browser |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
+| CP-06 | done | PR #2 | Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 
 # Part B — Task cards
 
@@ -376,7 +377,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-04 / QA / 0 |
-| Status | **partial** (PR #2): Register, notices and the CI check exist (31 of 31 files). Missing: the dependency licence check |
+| Status | **done** (PR #2): Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12) |
 | Priority | P0 |
 | Player-visible outcome | None (licences and provenance are clean before any new asset lands) |
 | Existing problem | 14 GLB files (KayKit Adventurers and Skeletons, Quaternius animals; CC0), 12 painted WebP images, fonts and libraries have no register |
@@ -454,7 +455,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-06 / QA / 0 |
-| Status | **partial** (PR #2): Runs in CI and passes locally. Missing: proof that a deliberately broken save field fails it |
+| Status | **done** (PR #2): Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | Priority | P0 |
 | Player-visible outcome | Fewer broken builds reach players |
 | Existing problem | No browser test runs in CI |
@@ -733,6 +734,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-06 / GP / 0 |
+| Status | **done** (PR #2): Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names |
 | Priority | P1 |
 | Player-visible outcome | Hearthfen villagers are no longer confused with story characters |
 | Existing problem | Hearthfen villagers v1–v3 are called Holt, Elspeth and Old Maree, the same names as story NPCs elsewhere |
