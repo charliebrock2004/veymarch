@@ -9,22 +9,26 @@ const BOX = 12; // triangles in a box
 export const EXPECTED = {
   low: { main: [10, 10 * BOX], shadow: [0, 0], ui: [0, 0] },
   medium: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:2:bloom": [13, 13], "post:3:output": [1, 1], "post:4:grade": [1, 1] },
-  high: null,
+  // High adds ambient occlusion: 4 full-screen steps (occlusion, denoise, depth copy, blend); its scene normals come from the main pass
+  high: { main: [10, 10 * BOX], shadow: [10, 10 * BOX], ui: [0, 0], "post:0:input": [1, 1], "post:1:gtao": [4, 4], "post:2:bloom": [13, 13], "post:3:output": [1, 1], "post:4:grade": [1, 1] },
 };
 
-let bad = 0;
-for (const tier of arg("tiers", "low,medium,high").split(",")) {
+// the tiers run side by side: software rendering takes minutes to load each one
+const one = async (tier) => {
   const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), quality: tier, seed: 1, query: `?bench=1&freeze=1&seed=1&tier=${tier}` });
+  let ok = false;
   try {
     await h.enter("Validate");
+    await h.V("arrive");
     await h.settle(30);
     const r = await h.V("validation");
     const got = Object.fromEntries(Object.entries(r.passes).map(([k, p]) => [k, [p.calls, p.tris]]));
     const want = EXPECTED[tier];
-    const same = want && r.tier === tier && JSON.stringify(Object.entries(got).sort()) === JSON.stringify(Object.entries(want).sort());
-    console.log(`${same ? "ok  " : "FAIL"} ${tier}: ${JSON.stringify(got)}${same ? "" : ` expected ${JSON.stringify(want)} (drawn at ${r.tier})`}`);
-    if (!same && !process.argv.includes("--learn")) bad = 1;
-  } catch (e) { console.log(`FAIL ${tier}: ${e.message}`); bad = 1; }
+    ok = !!want && r.tier === tier && JSON.stringify(Object.entries(got).sort()) === JSON.stringify(Object.entries(want).sort());
+    console.log(`${ok ? "ok  " : "FAIL"} ${tier}: ${JSON.stringify(got)}${ok ? "" : ` expected ${JSON.stringify(want)} (drawn at ${r.tier})`}`);
+  } catch (e) { console.log(`FAIL ${tier}: ${e.message}`); }
   await h.browser.close();
-}
-process.exit(bad);
+  return ok || process.argv.includes("--learn");
+};
+const all = await Promise.all(arg("tiers", "low,medium,high").split(",").map(one));
+process.exit(all.every(Boolean) ? 0 : 1);

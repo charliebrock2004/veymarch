@@ -55,6 +55,7 @@ export function createPassCounter(renderer: THREE.WebGLRenderer, mainScene: THRE
   let armed = false;
   let capture: DrawRow[] | null = null;
   let captured: (DrawRow & { name: string; inst: number })[] = [];
+  const seen = new Map<THREE.BufferGeometry, string>();
   const origDirect = renderer.renderBufferDirect;
   const origRender = renderer.render;
   const origShadow = renderer.shadowMap.render;
@@ -117,6 +118,7 @@ export function createPassCounter(renderer: THREE.WebGLRenderer, mainScene: THRE
         wrapPasses();
         // one counted draw per object and material group: the row the attribution report is built from
         renderer.renderBufferDirect = function (this: THREE.WebGLRenderer, ...a: Parameters<typeof origDirect>) {
+          if (!seen.has(a[2])) seen.set(a[2], `${tagOf(a[4]).owner}/${a[4].name || a[4].parent?.name || a[4].parent?.parent?.name || ""}>${a[2].type}/${a[2].attributes.position?.count ?? 0}`);
           if (!capture) return origDirect.apply(this, a);
           const c0 = info.render.calls;
           const t0 = info.render.triangles;
@@ -166,6 +168,8 @@ export function createPassCounter(renderer: THREE.WebGLRenderer, mainScene: THRE
     },
     /** every draw of the last finished frame: its pass, the category and owner tag of the object drawn, calls and triangles */
     draws: () => captured.slice(),
+    /** every geometry drawn since the counter was armed (owner/name>type/vertices), for finding what a run left on the GPU */
+    geometriesDrawn: () => [...seen.values()].sort(),
     /** the last finished frame, by pass */
     passes: (): Record<string, PassCount> => JSON.parse(JSON.stringify(last)),
   };

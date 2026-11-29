@@ -281,6 +281,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
   const HOLD = FIXED && QS.get("hold") === "1";
   let simMs = 0;
+  let benchGate = BENCH && FREEZE;
   let stepLeft = 0;
   let stepDone: (() => void) | null = null;
   const simNow = () => (FIXED ? simMs : performance.now());
@@ -3876,7 +3877,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       codexTick(rdt);
       updateFinds(rdt);
     }
-    draw(rdt);
+    // a benchmark view draws nothing before the script has placed the camera (`__veyr.arrive()`) or while a model is
+    // still on its way: whatever those frames happened to draw would stay on the GPU in one run and not in the next
+    if (!(BENCH && FREEZE && (benchGate || modelsLoading() > 0))) draw(rdt);
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
@@ -5444,6 +5447,30 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   // ---- benchmark hooks: only with ?bench=1; none of them touches the realm (Docs/perf/README.md §3 and §4)
   if (BENCH) {
+    // device path (Docs/perf/README.md §6): /?bench=1&view=<id>&tier=<t>&seconds=60 stands at the view once play starts,
+    // warms up for 10 s, captures `seconds` with perfLog and downloads the JSON. The view list loads only here.
+    const viewId = Number(QS.get("view"));
+    if (viewId) {
+      void import("../../scripts/bench/views.json?raw").then((raw) => {
+        const spec = JSON.parse(raw.default) as { pitch: number; views: { id: number; zone: ZoneId; x: number; z: number; yaw: number; hour: number; spawnTest?: [MobKind, number]; fakePeers?: number }[] };
+        const v = spec.views.find((w) => w.id === viewId);
+        if (!v) return;
+        const wait = setInterval(() => {
+          if (disposed) return clearInterval(wait);
+          if (mode !== "play") return;
+          clearInterval(wait);
+          const g = window.__veyr as unknown as Record<string, (...a: unknown[]) => unknown>;
+          void ensureZone(v.zone).then(() => {
+            g.setHour(v.hour);
+            g.teleport(ZONES[v.zone].ox + v.x, v.z, v.zone);
+            g.face(v.yaw, spec.pitch);
+            if (v.spawnTest) g.spawnTest(...v.spawnTest);
+            if (v.fakePeers) g.fakePeers(v.fakePeers);
+            setTimeout(() => void perfHud.log(Number(QS.get("seconds")) || 60, true), 10000);
+          });
+        }, 500);
+      });
+    }
     const hash = (k: string) => {
       let h = 0x811c9dc5;
       for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 0x01000193);
@@ -5452,6 +5479,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const testMobs: Mob[] = [];
     const peers: RemotePlayer[] = [];
     Object.assign(window.__veyr!, {
+      geometriesDrawn: () => passCounter.geometriesDrawn(),
+      arrive: () => void (benchGate = false),
       bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, testMobs: testMobs.length, peers: peers.length, loading: modelsLoading() }),
       /** geometries and textures in the scene by the owner of the mesh that uses them (README §5: shared, a zone, or untagged) */
       resources: () => {

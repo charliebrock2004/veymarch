@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { arg, open } from "./lib/harness.mjs";
+import { OX, arg, open } from "./lib/harness.mjs";
 import { writeSummary } from "./bench/summary.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,7 +62,7 @@ async function read(h, label) {
     label, tier: lastF.tier, frames: [frames[0].frame, lastF.frame], passes, calls: sum("calls"), tris: sum("tris"),
     perFrame: frames.map((f) => Object.fromEntries(Object.entries(f.passes).map(([k, p]) => [k, [p.calls, p.tris]]))),
     programs: median(frames.map((f) => f.programs)), programKeys: lastF.programKeys, textures: median(frames.map((f) => f.textures)), geometries: median(frames.map((f) => f.geometries)),
-    jsHeapUsed: lastF.jsHeapUsed, attribution: att, heavy: await h.V("heavy", 20), programList: await h.V("programs"), resources: await h.V("resources"),
+    jsHeapUsed: lastF.jsHeapUsed, attribution: att, heavy: await h.V("heavy", 20), programList: await h.V("programs"), resources: await h.V("resources"), geometriesDrawn: await h.V("geometriesDrawn"),
   };
 }
 async function start() {
@@ -74,10 +74,17 @@ async function start() {
 }
 async function go(h, v) {
   // weather is the zone's own (clear everywhere, rain over the Keep): there is nothing to pin
-  await h.view(v.zone, v.x, v.z, v.yaw, v.hour);
-  if (v.spawnTest && !(await h.V("bench")).testMobs) await h.V("spawnTest", ...v.spawnTest);
-  if (v.fakePeers && !(await h.V("bench")).peers) await h.V("fakePeers", v.fakePeers);
-  await h.V("face", v.yaw, v.pitch ?? SPEC.pitch);
+  await h.V("loadZone", v.zone);
+  // one script task, so that no frame is drawn half-way there: which geometries the GPU holds depends on every frame drawn
+  await h.page.evaluate(([v, x, pitch]) => {
+    const g = window.__veyr;
+    g.setHour(v.hour);
+    g.teleport(x, v.z, v.zone);
+    g.face(v.yaw, pitch);
+    g.arrive();
+    if (v.spawnTest && !g.bench().testMobs) g.spawnTest(...v.spawnTest);
+    if (v.fakePeers && !g.bench().peers) g.fakePeers(v.fakePeers);
+  }, [v, OX[v.zone] + v.x, v.pitch ?? SPEC.pitch]);
 }
 async function visit(h, v, label, shot = true) {
   await go(h, v);

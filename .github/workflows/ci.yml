@@ -50,7 +50,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: smoke (title, new character, a swing, save, reload)
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
@@ -89,14 +89,14 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: method validation scene (README §3)
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           npm run bench:validate
       - name: Low cold views 1-6 at 844x390
         if: steps.touched.outputs.cold == '1'
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: node scripts/bench.mjs --run cold --tier low --views 1-6 --viewport 844x390 --out bench-out
       - uses: actions/upload-artifact@v4
         if: always()
