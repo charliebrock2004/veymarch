@@ -16,6 +16,7 @@ export function mpA(): boolean {
 /** MP-02: per-sender bundle counters and event ids. A bundle or event already applied is dropped. */
 export class Seq {
   /** bundles dropped as stale or replayed, and events dropped as duplicates */
+  static SENDERS = 16;
   stale = 0;
   dup = 0;
   private last = new Map<string, number>();
@@ -29,6 +30,8 @@ export class Seq {
       this.stale++;
       return false;
     }
+    // a world holds four players: more senders than that are made up, and the oldest is forgotten
+    if (last === undefined && this.last.size >= Seq.SENDERS) this.forget(this.last.keys().next().value!);
     this.last.set(from, q);
     return true;
   }
@@ -37,7 +40,10 @@ export class Seq {
   event(from: string, i: unknown): boolean {
     if (typeof i !== "number" || !Number.isFinite(i)) return true;
     let s = this.seen.get(from);
-    if (!s) this.seen.set(from, (s = { set: new Set(), order: [] }));
+    if (!s) {
+      if (this.seen.size >= Seq.SENDERS) this.seen.delete(this.seen.keys().next().value!);
+      this.seen.set(from, (s = { set: new Set(), order: [] }));
+    }
     if (s.set.has(i)) {
       this.dup++;
       return false;
@@ -81,7 +87,7 @@ export type GuardCtx = {
   parryOpen: (from: string, src: string) => boolean;
 };
 
-export const RULES = { reach: 4, reachSlack: 1.5, swingMs: 1200, castMs: 3000, castRange: 32, reviveRange: 4, reviveMs: 2500 };
+export const RULES = { reach: 4, reachSlack: 2.5, swingMs: 1200, castMs: 3000, castRange: 32, reviveRange: 4, reviveMs: 2500 };
 
 /** Events only the zone's runner may send. */
 const RUNNER_ONLY = new Set(["hurt", "hz", "kill", "breset", "bmax"]);
