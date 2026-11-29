@@ -7286,9 +7286,9 @@
    "Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still \"provenance: ask owner\" (gate item 12)"
   ],
   "P0-05": [
-   "partial",
+   "done",
    "PR #2",
-   "No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load"
+   "Smoke asserts no Google Fonts request and that a reload with the network off draws in Cinzel and Alegreya Sans. Deviation: the files come from `@fontsource` through the bundle (`/assets/`), not `web/public/fonts`"
   ],
   "P0-06": [
    "done",
@@ -7308,7 +7308,7 @@
   "T-00": [
    "partial",
    "PR #2",
-   "`rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs"
+   "`rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. Missing: two identical seeded `qa.mjs` logs (`qa.mjs` times out under SwiftShader, and frame time varies until `?freeze=1` from BENCH-01)"
   ],
   "BENCH-01": [
    "partial",

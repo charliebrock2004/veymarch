@@ -255,9 +255,9 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | --- | --- | --- | --- |
 | P0-02 | done | PR #2 | `DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI |
 | BENCH-01 | partial | PR #2 | V4-shape harness: ten views, one tier and viewport per run, whole-frame counts. Missing: `--run` modes, twelve views in `views.json`, `?bench=1`/`?freeze=1`, per-pass counts, the validation scene, the filed baseline |
-| T-00 | partial | PR #2 | `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs |
+| T-00 | partial | PR #2 | `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. Missing: two identical seeded `qa.mjs` logs (`qa.mjs` times out under SwiftShader, and frame time varies until `?freeze=1` from BENCH-01) |
 | P0-04 | done | PR #2 | Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12) |
-| P0-05 | partial | PR #2 | No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load |
+| P0-05 | done | PR #2 | Smoke asserts no Google Fonts request and that a reload with the network off draws in Cinzel and Alegreya Sans. Deviation: the files come from `@fontsource` through the bundle (`/assets/`), not `web/public/fonts` |
 | P0-07 | done | PR #2 | CI ran on the `feature/` push |
 | P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
@@ -301,7 +301,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | T-00 / GP / 0 |
-| Status | **partial** (PR #2): `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test. Missing: remaining gameplay `Math.random` audit and two identical seeded `qa.mjs` logs |
+| Status | **partial** (PR #2): `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. Missing: two identical seeded `qa.mjs` logs (`qa.mjs` times out under SwiftShader, and frame time varies until `?freeze=1` from BENCH-01) |
 | Priority | P0 |
 | Player-visible outcome | None (enables behaviour-identical refactors and deterministic benchmarks) |
 | Existing problem | `Game.ts` calls `Math.random` 32 times, including damage spread, crit and loot visuals, so two runs cannot be compared |
@@ -404,7 +404,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-05 / UI / 0 |
-| Status | **partial** (PR #2): No Google Fonts request (smoke asserts it). Fonts come from `@fontsource` through the bundle, not `web/public/fonts`; missing: a network-blocked render check after first load |
+| Status | **done** (PR #2): Smoke asserts no Google Fonts request and that a reload with the network off draws in Cinzel and Alegreya Sans. Deviation: the files come from `@fontsource` through the bundle (`/assets/`), not `web/public/fonts` |
 | Priority | P0 |
 | Player-visible outcome | The game's fonts load offline and with no third-party request |
 | Existing problem | Cinzel and Alegreya Sans load from Google Fonts; in headless runs this request even hangs page loads |
