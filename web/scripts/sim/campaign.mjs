@@ -301,7 +301,11 @@ function reportAt(ref, flags) {
   const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
   const dir = mkdtempSync(join(tmpdir(), "veyr-sim-"));
   try {
-    const tar = execFileSync("git", ["archive", ref, "web/server/seed.sql", "web/src/game/data"], { cwd: repo, maxBuffer: 1 << 28 });
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{tree}`], { cwd: repo });
+    let tar;
+    // a ref from before the data files existed (the first release into main) has nothing to compare with
+    try { tar = execFileSync("git", ["archive", ref, "web/server/seed.sql", "web/src/game/data"], { cwd: repo, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }); }
+    catch { return null; }
     execFileSync("tar", ["-x", "-C", dir], { input: tar });
     // a child process: the same module paths would otherwise resolve to the copies already imported
     const r = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "--root", join(dir, "web"), ...flags], { encoding: "utf8" });
@@ -325,6 +329,7 @@ async function main(argv) {
   const ref = arg("--before");
   if (!ref) return void process.stdout.write(after);
   const before = reportAt(ref, argv.filter((a) => a === "--python" || a === "--reference"));
+  if (before === null) return void console.log(`## Campaign simulator (${ref} has no data files to compare with)\n\n${after}`);
   console.log(`## Campaign simulator: before (${ref})\n\n${before}`);
   console.log(`## Campaign simulator: after (working tree)\n\n${after}`);
   const a = before.split("\n"), b = after.split("\n");
