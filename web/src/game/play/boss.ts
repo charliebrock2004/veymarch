@@ -2,7 +2,6 @@ import { rng } from "../engine/rng";
 import * as THREE from "three";
 import type { Decal } from "../engine/fx";
 import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, type Rig } from "../engine/rig";
-import { COOKIE_HP } from "../content";
 import { BOSSES } from "../data/bosses.ts";
 import { Pressure } from "../data/bosstune.ts";
 import type { Boss, BossEnv } from "./bossapi";
@@ -50,8 +49,8 @@ export class Cookie implements Boss {
   z = DUN.arena.z - 4.6;
   y = 0;
   yaw = Math.PI;
-  hp = COOKIE_HP;
-  max = COOKIE_HP;
+  hp = BOSSES.cookie.hp;
+  max = BOSSES.cookie.hp;
   st: St = "dormant";
   t = 0;
   dur = 1;
