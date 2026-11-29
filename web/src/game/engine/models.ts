@@ -32,6 +32,8 @@ export function loadModel(url: string): Promise<ModelTemplate> {
 }
 
 export const modelReady = (url: string) => cache.get(url);
+/** models asked for and not yet arrived (or failed) */
+export const modelsLoading = () => pending.size - cache.size;
 
 /**
  * One on-screen instance of a model. `pose` names the clip that should be showing; the actor

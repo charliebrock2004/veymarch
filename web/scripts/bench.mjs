@@ -41,6 +41,8 @@ const res = {
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
 /** Ten consecutive frames read in the page (one per animation frame, each a distinct rendered frame), reduced to medians. */
 async function read(h, label) {
+  // late model loads change the scene: wait for them, then the thirty frames
+  await h.page.waitForFunction(() => window.__veyr.bench().loading <= 0, null, { polling: 250 });
   await h.settle(30);
   const frames = await h.page.evaluate(() => new Promise((done) => {
     const got = []; let last = -1;
@@ -67,7 +69,7 @@ async function start() {
   const h = await open({ url, width: W, height: H, quality: tier, gpu, seed, query: `?bench=1&freeze=1&seed=${seed}&tier=${tier}` });
   await h.enter("Bench");
   await h.V("god", true);
-  await h.page.addStyleTag({ content: ".vm-hud,.vm-toast,.vm-region,.vm-hint,.vm-touch,.vm-perf{opacity:0!important}" });
+  await h.page.addStyleTag({ content: ".vm-hud,.vm-toast,.vm-region,.vm-hint,.vm-touch,.vm-perf,.vm-cluster,.vm-stick,.vm-top,.vm-topright,.vm-banner,.vm-objective{opacity:0!important}" });
   return h;
 }
 async function go(h, v) {
@@ -75,12 +77,12 @@ async function go(h, v) {
   await h.view(v.zone, v.x, v.z, v.yaw, v.hour);
   if (v.spawnTest && !(await h.V("bench")).testMobs) await h.V("spawnTest", ...v.spawnTest);
   if (v.fakePeers && !(await h.V("bench")).peers) await h.V("fakePeers", v.fakePeers);
-  await h.V("face", v.yaw);
+  await h.V("face", v.yaw, v.pitch ?? SPEC.pitch);
 }
 async function visit(h, v, label, shot = true) {
   await go(h, v);
   const r = { view: v.id, name: v.name, zone: v.zone, ...(await read(h, label)) };
-  if (shot) await h.page.screenshot({ path: join(out, "shots", `${v.name}_${tier}_${viewport}${run === "cold" ? "" : "_" + label}.png`) });
+  if (shot) await h.page.screenshot({ path: join(out, "shots", `${v.name}_${tier}_${viewport}${run === "cold" ? "" : "_" + label.replace(":", "-")}.png`) });
   res.reads.push(r);
   console.error(`${res.evidence} ${run} ${tier} ${viewport} ${label} ${JSON.stringify(Object.entries(r.passes).map(([k, p]) => `${k} ${p.calls}/${p.tris}`))} progs ${r.programs} tex ${r.textures} geo ${r.geometries}`);
   return r;

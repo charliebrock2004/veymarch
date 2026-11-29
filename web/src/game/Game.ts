@@ -15,7 +15,7 @@ import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { ModelActor, dressAdventurer, poseAdventurer } from "./engine/models";
+import { ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
 import { WATER, installHeightFog, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
@@ -274,7 +274,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const BENCH = QS.get("bench") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
-  const wallT = () => (FREEZE ? 0 : performance.now() / 1000);
+  // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
+  // whatever the wall clock did, and gameplay timers read the simulated clock. With &hold=1 as well the simulation
+  // stands still in play until a script asks for frames with __veyr.step(n), so that scripted input lands on the same
+  // frame in every run.
+  const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
+  const HOLD = FIXED && QS.get("hold") === "1";
+  let simMs = 0;
+  let stepLeft = 0;
+  let stepDone: (() => void) | null = null;
+  const simNow = () => (FIXED ? simMs : performance.now());
+  const wallT = () => (FREEZE ? 0 : simNow() / 1000);
   installHeightFog();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance", stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2179,15 +2189,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       if (!ZONE_BUILDERS[p.to]) {
-        if (performance.now() - shutSaidAt > 4000) say("That road is not open yet.");
-        shutSaidAt = performance.now();
+        if (simNow() - shutSaidAt > 4000) say("That road is not open yet.");
+        shutSaidAt = simNow();
         return;
       }
     }
     if (!portalOpen(p)) {
       if (p.edge) {
-        if (performance.now() - shutSaidAt > 4000) say(shutText(p));
-        shutSaidAt = performance.now();
+        if (simNow() - shutSaidAt > 4000) say(shutText(p));
+        shutSaidAt = simNow();
       } else openTalkLines(p.label, "", [shutText(p)]);
       return;
     }
@@ -2643,8 +2653,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
         // one roll counts once, however many blades it passes through
-        if (performance.now() - dodgedAt > 600) {
-          dodgedAt = performance.now();
+        if (simNow() - dodgedAt > 600) {
+          dodgedAt = simNow();
           codex.dodges++;
           slowT = 0.45;
           checkDeeds();
@@ -2987,8 +2997,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const portrait = canvas.clientHeight > canvas.clientWidth;
     const camBoss = zoneBoss();
     const bossOn = camBoss && camBoss.fighting;
-    camDist += ((portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8) - camDist) * Math.min(1, rdt * 2);
+    camDist += ((portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8) - camDist) * (FREEZE ? 1 : Math.min(1, rdt * 2));
     lookT += rdt;
+    // a frozen view keeps the boom where it was put: no reveal pan, no drift back, no pull-in behind a wall
+    if (FREEZE) revealT = lookT = 0;
     const moving = Math.hypot(P.vx, P.vz) > 0.5;
     if (lookT > 1.6 && moving && P.action === "none") {
       const tgtYaw = Math.atan2(P.vx, P.vz);
@@ -3016,7 +3028,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dirZ = -Math.cos(camYaw) * cp;
     const dirY = Math.sin(camPitch);
     let lift = 0;
-    for (let s = 0.6; s <= camDist; s += 0.3) {
+    for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
       if (env.col.hit(x, z, 0.25)) {
@@ -3674,7 +3686,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     raf = requestAnimationFrame(frame);
     pollPad(Math.min(0.05, Math.max(0.001, (now - last) / 1000)));
     const real = Math.max(0.001, (now - last) / 1000);
-    const rdt = FREEZE ? 1 / 60 : Math.min(0.05, real);
+    const held = HOLD && mode === "play" && stepLeft <= 0;
+    const rdt = FREEZE || FIXED ? 1 / 60 : Math.min(0.05, real);
+    if (FIXED && !held) simMs += 1000 / 60;
     last = now;
     frames++;
     frameN++;
@@ -3707,7 +3721,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     } else autoT = 0;
     resize();
     let dt = rdt;
-    if (hitStop > 0) {
+    if (held) dt = 0;
+    else if (hitStop > 0) {
       hitStop -= rdt;
       dt = rdt * 0.08;
     } else if (slowT > 0) {
@@ -3719,6 +3734,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (zb && zb.st === "dying") dt *= 0.55;
     }
     if (FREEZE && mode === "play") dt = 0;
+    if (stepLeft > 0 && mode === "play" && --stepLeft === 0) {
+      // resolved after this frame has been simulated and drawn
+      const done = stepDone;
+      stepDone = null;
+      if (done) requestAnimationFrame(() => done());
+    }
     env.time += dt;
     if (fade !== fadeTarget) {
       fade += Math.sign(fadeTarget - fade) * rdt * 3.2;
@@ -5214,6 +5235,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     combatLog: () => combatLog.slice(),
+    fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
+    /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
+    step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
@@ -5428,7 +5452,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const testMobs: Mob[] = [];
     const peers: RemotePlayer[] = [];
     Object.assign(window.__veyr!, {
-      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, testMobs: testMobs.length, peers: peers.length }),
+      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, testMobs: testMobs.length, peers: peers.length, loading: modelsLoading() }),
       /** geometries and textures in the scene by the owner of the mesh that uses them (README §5: shared, a zone, or untagged) */
       resources: () => {
         const geos = new Map<unknown, string>();

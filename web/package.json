@@ -10,6 +10,8 @@
     "check:assets": "node scripts/check-assets.mjs",
     "check:decisions": "node scripts/check-decisions.mjs",
     "bench": "node scripts/bench.mjs",
+    "bench:validate": "node scripts/bench/validate.mjs",
+    "bench:matrix": "node scripts/bench/matrix.mjs",
     "sim": "node --experimental-strip-types scripts/sim/campaign.mjs",
     "fixtures": "node --experimental-strip-types scripts/e2e/capture.mjs",
     "seed": "node --experimental-strip-types server/gen-seed.mjs",

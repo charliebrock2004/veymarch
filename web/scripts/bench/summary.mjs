@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SPEC = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "views.json"), "utf8"));
+export const SPEC = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "views.json"), "utf8"));
 const NM = "not measured";
 const n = (x) => (x === undefined || x === null ? NM : x.toLocaleString("en-GB"));
 const post = (p) => Object.entries(p).filter(([k]) => k.startsWith("post:")).reduce((a, [, v]) => ({ calls: a.calls + v.calls, tris: a.tris + v.tris }), { calls: 0, tris: 0 });
