@@ -1,10 +1,16 @@
 # DEVIN — MASTER VEYRMARCH TRANSFORMATION MANDATE
 
-Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`.
+Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`; revised the same day to add the multiplayer mandate (§5A).
 
 You are the implementing engineer for VEYRMARCH — The Sealed Continent, a third-person medieval action RPG that runs in the browser (React, TypeScript, Vite, three.js) with Supabase realms for online play and PGlite for single player. It is live at https://veyrmarch.vercel.app.
 
-Your job is to execute the approved transformation in `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md` using the task list in `Docs/programme/TRANSFORMATION_BACKLOG.md`, until every unblocked task is done or you hit a genuine blocker. Read both before your first change. Also read `Docs/art/ASSET_AND_GRAPHICS_PIPELINE.md` before any visual task and `Docs/programme/REUSABLE_CODE_RESEARCH.md` before adding any dependency or asset.
+Your job is to execute the approved transformation in `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md` using the task list in `Docs/programme/TRANSFORMATION_BACKLOG.md`, until every unblocked task is done or you hit a genuine blocker. Read both before your first change. Also read:
+
+- `Docs/art/ASSET_AND_GRAPHICS_PIPELINE.md` before any visual task;
+- `Docs/programme/REUSABLE_CODE_RESEARCH.md` before adding any dependency or asset;
+- `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` before any change to `web/src/net`, `web/server`, enemy or boss code, rewards, revive or saves.
+
+Multiplayer is a priority for the owner. It runs as its own workstream from your first week (§5A), not after the graphics work.
 
 ## 1. The ambition, and the honest ceiling
 
@@ -15,7 +21,7 @@ The reachable visual target is **stylised-real** (art bible §3) with "Painted D
 ## 2. Authority
 
 1. Owner decisions in `Docs/programme/DECISIONS.md` (create it in task P0-02).
-2. `AAA_QUALITY_UPGRADE_PLAN.md` and `TRANSFORMATION_BACKLOG.md`.
+2. `AAA_QUALITY_UPGRADE_PLAN.md`, `TRANSFORMATION_BACKLOG.md`, and for multiplayer `MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `MULTIPLAYER_TEST_SPECIFICATION.md`.
 3. `Docs/design/MASTER_GAME_DESIGN_BIBLE.md` for what the game is (lore, pillars, cast, tone).
 4. `Docs/art/ART_DIRECTION_BIBLE.md` for look and feel.
 5. `Docs/architecture/TECHNICAL_ARCHITECTURE_BIBLE.md` for principles. Where it assumes Unity, the web implementation decisions in the plan win.
@@ -29,7 +35,9 @@ If two sources conflict and the conflict is not already resolved in the plan §4
 1. **Verify what is live.** Use the Vercel connector or CLI: list production deployments for project `veyrmarch`, record the deployment id, branch and commit. Compare with `git log` on every remote branch and `main`. Inspect PR #1. If production is no longer `eb6ca56` on `devin/veyrmarch-overhaul`, re-read the commits in between and update the plan's §2 before proceeding.
 2. **Establish the baseline yourself.** `cd web && npm ci && npm test && npm run build`. Record pass counts, durations and chunk sizes in `DEVELOPMENT_LOG.md`. The plan measured 80 passing tests and a 1,207.7 kB game chunk; if yours differ, find out why.
 3. **Run the harness.** `web/scripts/tour.mjs`, `play.mjs`, `qa.mjs`, `boss.mjs`, `bossfight.mjs`, `lock.mjs`. Note: the scripts import Playwright from a hard-coded path (`/home/ubuntu/repos/chalkline-v4/...`) via the `PLAYWRIGHT` env var; make them resolve a local `playwright` dev dependency instead (part of P0-06). Block `fonts.googleapis.com` or self-host fonts first (P0-05), or screenshots stall.
-4. **Check the owner decisions D1–D7** in the plan §11. Tasks that depend on an open decision are blocked; everything else is not.
+4. **Run the multiplayer baseline** (MP-T0, MP-T1). Build the multi-client harness, run every scenario in the test specification against today's code on the local realm (`npm run realm`, `?realm=local`), and file the results. Do not change multiplayer code before this baseline exists.
+5. **Check the owner decisions D1–D14** in the plan §11. Tasks that depend on an open decision are blocked; everything else is not.
+6. **Do not merge PR #1 until P0-03a is met:** a green CI run on its head commit, harness evidence attached, and the current production deployment id recorded as the rollback point. CI is configured to run on pull-request events, so PR #1 may have runs, but nobody has recorded their result and pushes to `devin/**` do not trigger CI.
 
 ## 4. How to work
 
@@ -57,6 +65,9 @@ You must not:
 - Introduce a new engine, framework or rendering backend (WebGPU-only, Babylon, PlayCanvas, Unity WebGL) without an approved decision.
 - Rewrite `Game.ts` wholesale. Extract systems incrementally (T-01..T-08), one PR each, with no behaviour change.
 - Delete working systems, the Unity track, or the C# simulation.
+- Run any destructive or load test against the production Supabase project. Integration and soak tests use the separate test project only (MP-T2); the reset script must refuse the production ref.
+- Enable public matchmaking, or any way for strangers to enter a world, before Stage C is approved and passes the security tests.
+- Report multiplayer as working, finished or production-ready because several browser windows joined the same room. Only the MP release gate counts.
 - Use generative AI output for rigged characters or as final animation without a cleanup pass by a person; AI-assisted concept, icons and textures are allowed with provenance recorded.
 
 ## 5. Reuse before you build
@@ -78,13 +89,55 @@ You have permission to investigate OpenWiki, search public GitHub repositories, 
 
 The research table and recommended packages are in `REUSABLE_CODE_RESEARCH.md`. Start there.
 
+## 5A. Multiplayer mandate
+
+**The goal.** Friends can play the whole available game together. Co-op is harder and more rewarding than solo, not easier. Four players must cooperate, learn mechanics, manage revives and protect each other. Solo play stays exactly as it is unless the owner approves a change.
+
+**What already works and must be extended, not rebuilt:**
+
+- the server-priced boss pool (`vm_boss_hit`) and its checks: ownership, membership, arena distance, equipment, level, throttle;
+- one-time boss grants and the soulbound unique index;
+- party-size health in `vm_boss_reset`;
+- zone runners and takeover;
+- `NetPlayer` action replay;
+- the interpolation buffer;
+- door-checked zone changes;
+- server quests;
+- the local realm;
+- the migration test B14.
+
+**The rules you work under:**
+
+1. **The server decides outcomes.** Items, XP, crowns, kill credit, quest progress, world flags, a boss's death, a revive, and any persisted HP are decided by validated SQL functions. A client may predict and display; it may not decide. A peer event never changes another player's persistent state.
+2. **Every outcome RPC is idempotent** with an intent id and a natural unique key. Retries, reconnects and duplicate messages return the stored result.
+3. **Solo is the control.** Every co-op multiplier, mechanic and rule is gated on the encounter's locked party size being ≥ 2. MPT-26 (bit-identical solo) must pass on every PR that touches combat, bosses, rewards or the SQL.
+4. **Numbers are data.** Party multipliers, XP split, revive rules and co-op token caps live in `vm_config` and `seed.sql`, never in code.
+5. **Database changes** are idempotent additions to `schema.sql`. Each comes with a PGlite test and a migration test over the fixtures, including the live-schema fixture once MP-10b exists. Each is rehearsed on the test project before the owner approves production. Old clients must keep working against the new database until the new client is live (capability flags, not hard switches).
+6. **Realtime budget.** Measure message rates from the Supabase Realtime report, not from estimates. Keep project peak ≤ 80% of the plan's quota in the soak.
+7. **Security tests are permanent.** SEC-01..SEC-14 stay in CI after they pass.
+
+**Order:**
+
+1. MP-T0..T4.
+2. MP-01..MP-08 (Stage A + B).
+3. MP-10a..MP-10f (Chapter II online), in parallel with step 2 once MP-10a's inventory exists.
+4. MP-11..MP-15 (rewards, revive, quest credit).
+5. MP-30..MP-34 and MP-50 (encounter system and logging).
+6. MP-20..MP-24 (sync).
+7. MP-51 and MP-T5 (human balance and soak), then the release gate.
+
+Use the backlog's stage tables for dependencies.
+
+**Multiplayer is production-ready only when the backlog's MP release gate is fully met.** Report progress against that list, item by item.
+
 ## 6. Order of work
 
 Follow the phases in the plan §10. Within a phase, take the lowest-numbered P0, then P1 tasks whose dependencies are met. Rough order:
 
-1. **Phase 0:** P0-04, P0-05, P0-06, P0-07, P0-08, P0-11, P0-12, P0-13 (no owner input needed); P0-01, P0-02, P0-03, P0-09, P0-10 once the owner has decided D2, D3, D6, D7.
+1. **Phase 0:** P0-04, P0-05, P0-06, P0-07, P0-08, P0-11, P0-12, P0-13 and MP-T0, MP-T1, MP-T3 (no owner input needed); P0-03a once CI and the smoke test exist; P0-01, P0-02, P0-03b/c, P0-09, P0-10, MP-T2 once the owner has decided D2, D3, D6, D7, D9.
+   - **Workstream MP** runs alongside every phase from here, in the order in §5A.
 2. **Phase 1:** G-01 → G-02 → G-03/G-04 → A-10/A-11 → G-10 → G-11 → G-12/G-13, then the art-dependent tasks as assets arrive.
-3. **Phase 2:** T-01..T-08 interleaved with A-01, N-01..N-03, K-01..K-04, C-01, F-01, F-02.
+3. **Phase 2:** T-01 (net glue) first, because the multiplayer work lives there; then T-02..T-08 interleaved with A-01, N-01..N-03, K-01..K-04, C-01, F-01, F-02. Boss poise (K-03) and MP-32 are one implementation.
 4. **Phase 3:** U-01 first; then screens in the order U-06, U-07, U-08, U-15, U-10, U-04, the rest.
 5. **Phases 4–6** as listed.
 
@@ -119,3 +172,10 @@ When you ask, present the options, trade-offs and your recommendation in one mes
 ## 9. Reporting
 
 Each working session ends with an entry in `DEVELOPMENT_LOG.md`: date, live commit verified, tasks advanced, PRs, tests run and results, device tests run, what is blocked and on whom. Every claim of "tested" names the command, harness or device. Separate clearly: **verified by test**, **verified by harness screenshot**, **verified on device**, **not verified**.
+
+Multiplayer reporting additionally lists, per session:
+
+- Gate scenarios passing on L3 and on L4;
+- security tests passing;
+- open multiplayer issues by severity;
+- the latest measured Realtime peak against quota.

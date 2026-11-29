@@ -1,6 +1,6 @@
 # Asset and graphics pipeline
 
-Written 29 November 2026 against `eb6ca56`. Builds on `ART_DIRECTION_BIBLE.md` (authority for look) and `Docs/VISUAL_AUDIT.md` (22 Nov; partly superseded, see the plan §3). Task IDs refer to `Docs/programme/TRANSFORMATION_BACKLOG.md`.
+Written 29 November 2026 against `eb6ca56`; marker section revised the same day. Builds on `ART_DIRECTION_BIBLE.md` (authority for look) and `Docs/VISUAL_AUDIT.md` (22 Nov; partly superseded, see the plan §3). Task IDs refer to `Docs/programme/TRANSFORMATION_BACKLOG.md`.
 
 ## 1. Direction
 
@@ -62,7 +62,7 @@ Material standard: one lit shader (standard + painted chunk), one foliage (alpha
 ## 5. Animation pipeline
 
 - One shared humanoid skeleton (A-01). Clip names keep the KayKit names the code already uses (`1H_Melee_Attack_Chop`, `Hit_A`, `Death_A`, …) so `mobs.ts` and `ModelActor` keep working.
-- Clips carry **markers** in their names or in glTF extras: `windup_end`, `active_start`, `active_end`, `cancel_from`. Gameplay reads timings from markers (N-02), so animators change feel without code.
+- Clip **markers** (`windup_end`, `active` start and end, `cancel_from`) live in a sidecar `clips.json` next to each model. glTF has no standard animation-event field, and Blender's glTF exporter does not export action pose markers, so `tools/assets/export_markers.py` reads the pose markers in Blender and writes the JSON. For existing KayKit clips the file is written by hand once. Gameplay reads timings through one accessor with today's hard-coded values as a fallback (N-02), so animators change feel without code.
 - Runtime: a small animation layer in `engine/anim/` with a locomotion blend space (1D by speed, 2D under lock), an action slot with cross-fades, an upper-body additive slot, foot IK (N-01..N-05).
 - Root motion is **not** used for player movement (the controller and server speed checks depend on code-driven motion); attacks may add a scripted lunge curve read from markers.
 

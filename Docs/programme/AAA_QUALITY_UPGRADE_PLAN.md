@@ -1,6 +1,6 @@
 # Veyrmarch: AAA-ambition quality upgrade plan
 
-Written 29 November 2026. Audited build: branch `devin/veyrmarch-overhaul`, commit `eb6ca56`, the build serving https://veyrmarch.vercel.app.
+Written 29 November 2026; **revised the same day after the owner's review** (multiplayer audit, co-op difficulty, roadmap order, technical corrections; corrections in §13, change log in §14). Audited build: branch `devin/veyrmarch-overhaul`, commit `eb6ca56`, the build serving https://veyrmarch.vercel.app.
 
 Companion documents:
 
@@ -10,6 +10,8 @@ Companion documents:
 | `Docs/programme/TRANSFORMATION_BACKLOG.md` | Every task with an ID, priority, dependencies, effort, acceptance and tests (deliverable 5) |
 | `Docs/art/ASSET_AND_GRAPHICS_PIPELINE.md` | Rendering, 3D assets, animation, textures, audio |
 | `Docs/programme/REUSABLE_CODE_RESEARCH.md` | OpenWiki status, open-source code, asset sources, licences |
+| `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` | Multiplayer audit, authority and security design, Chapter II online, co-op challenge, rewards, revive, sync, progression |
+| `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` | Multiplayer test layers, 26 scenarios, security assertions, soak test |
 
 ## 0. Read this first
 
@@ -210,9 +212,36 @@ Each zone gets, at minimum: one hidden place with a named reward (finds exist; a
 
 Resolve C1 first. Then: weapon-family Marks that unlock one move each (idea 11), set bonuses that change play (not only numbers), boss uniques that change how old zones play (Valheim lesson in GAME_DIRECTION), cooking and draughts tied to Maker's Hands, reputation with Hearthfen that unlocks traders and dialogue.
 
-### Multiplayer (backlog M-01..M-08)
+### Multiplayer (backlog Workstream MP) — see §6A
 
-Keep the Realms architecture and every existing world. Improve: shared boss encounters with scaled health and a revive prompt, a co-op-only optional boss that needs two different Marks (idea 24), shared world events, Marks shown on the party frame, better remote animation (send action id and clip time, not only pose), and a server-side check of enemy damage numbers before any public matchmaking. Online Chapter II must be finished before any new online content.
+## 6A. Multiplayer and co-op
+
+The owner has made multiplayer a priority: co-op must be harder, not easier, than solo, and four players should have to cooperate to win. The full design is in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md`. This section is the summary that governs the roadmap.
+
+### 6A.1 What works today (code reading of `eb6ca56`; no multi-client session was run)
+
+Private invite-code worlds of up to four players; characters and inventories held on the server; shared, server-priced boss health with one-time rewards and protected uniques; shared world gates; door-checked zone changes; server-checked gathering, crafting, shops and quests; zone runners with takeover; remote players that replay whole actions with weapon and armour. Chapter I plays online. **Chapter II is shut online** (`CHAPTER2_ONLINE = false`) because the live database was never migrated to the current seed, which already contains the Chapter II content.
+
+### 6A.2 What is wrong
+
+| Problem | Effect | Fix (design §) |
+| --- | --- | --- |
+| Peer events trusted: `hit` damage, `parry`, `revive`, `hurt`, hazards, flags, runner claims | A modified client can kill foes, stun-lock bosses, revive anyone, hurt friends, or take over a zone | Receiver rules, sequence numbers, server runner lease, private authenticated channels (§2.3 Stage A) |
+| `vm_loot` pays the first member near a spawn, whether or not the foe died or they fought | Free loot farming; partners get no XP or loot | Engagements, server-checked kills, personal rewards (§2.3 Stage B, §5) |
+| Boss health scale 0.6–0.65 | Four players kill a boss in 70% of the solo time; bosses split their attacks, so each player takes about a quarter of the damage | Encounter system with the owner's curve (2.0/3.1/4.3), damage multipliers, threat, multi-target and arena attacks, poise, adds, revive pool (§4) |
+| Unlimited wakes back into a running boss fight | A party cannot wipe | Downed state, bleed-out, encounter rules (§4.7, §6) |
+| Revive is a free 0.9 s action with no server check | No risk, no cost | Server-validated 3–4 s revive with interruption, cooldown and pool (§6) |
+| Codex (Marks, Talents, bestiary) only in the browser | Progress does not follow the character to another device; finds, mining walls, naming, bounties are solo-only | Server codex, online versions of those systems (§8) |
+| Realtime: public channel; about N² × rate messages per world against a **project-wide** 100/s Free quota | One busy four-player world uses most of the project budget | Per-zone topics, send on change, urgent action starts, rate controller; plan decision D9 (§7) |
+
+### 6A.3 Authority stages
+
+- **Stage A + B (required for the private-world release):** keep Supabase Realtime and Postgres. Make the channel private and authenticated, bind senders to sessions, give runners a server lease, and move every persistent outcome to validated RPCs: kills, rewards, revives, boss parries and HP persistence.
+- **Stage C (required before public matchmaking):** an authoritative room host per world, after a costed comparison (task MP-30S, decision D10).
+
+### 6A.4 Production-ready definition
+
+The backlog's **MP release gate** is the definition: Stage A + B, Chapter II online, fair rewards, server revive, the encounter system with measured balance, smooth recoverable sync within quota, every Gate scenario in the test specification, and an accepted 60-minute soak. Four browser windows joining a room is not evidence of readiness.
 
 ## 7. UI and UX: screen-by-screen
 
@@ -242,7 +271,16 @@ Design system first (U-01): a token sheet (colour, type scale, spacing, radius, 
 
 ### 8.1 Architecture (incremental, no rewrite)
 
-`Game.ts` is one 5,377-line closure. Extract systems as they are next touched, behind small interfaces, in this order: camera, combat resolution, lock-on, player controller, lighting/time of day, net glue, codex/marks, shops/dialogue. Each extraction is its own PR with no behaviour change and a Playwright harness run before and after (backlog T-01..T-08). Target: `Game.ts` under 2,000 lines by the end of Phase 2.
+`Game.ts` is one 5,377-line closure. Extract systems as they are next touched, behind small interfaces. **Net glue goes first**, because the multiplayer workstream changes it most; then combat resolution, lock-on, player controller, camera, lighting/time of day, codex/marks, shops/dialogue. Each extraction is its own PR with no behaviour change and a Playwright harness run before and after (backlog T-01..T-08).
+
+A line count is not an architecture target. Success means:
+
+- each system has a typed interface and explicit dependencies;
+- game logic can be tested in Node without three.js or React (the pattern The Lost Storm uses);
+- rendering reads state and does not own it;
+- no new feature lands in `Game.ts` once its system exists.
+
+`Game.ts` length is tracked only as a symptom.
 
 ### 8.2 Build and download (measured locally, `eb6ca56`)
 
@@ -262,7 +300,7 @@ Reference devices to buy or borrow before Phase 1 exits: one mid-range Android (
 
 | Budget | Phone Low | Phone Medium | Desktop High |
 | --- | --- | --- | --- |
-| Frame time | 33.3 ms (30 fps) stable, p95 < 40 ms | 33.3 ms, p95 < 40 ms | 16.7 ms (60 fps), p95 < 20 ms |
+| Frame time (30 fps cap on phones, 60 on desktop) | p50 ≤ 30 ms, **p95 ≤ 33.3 ms**, p99 ≤ 50 ms; < 1% of frames over 50 ms | same | p50 ≤ 14 ms, **p95 ≤ 16.7 ms**, p99 ≤ 25 ms |
 | Draw calls per view | ≤ 120 | ≤ 180 | ≤ 400 |
 | Triangles per view | ≤ 250 k | ≤ 450 k | ≤ 1.5 M |
 | Texture memory | ≤ 96 MB | ≤ 160 MB | ≤ 512 MB |
@@ -272,7 +310,25 @@ Reference devices to buy or borrow before Phase 1 exits: one mid-range Android (
 | Zone switch | ≤ 3 s | ≤ 3 s | ≤ 1.5 s |
 | Thermal | 20 min play without the auto-downgrade dropping a tier | — | — |
 
-Today Hearthfen at Low draws ~250 calls and ~740 k triangles in the headless harness: about double the phone budget. Headless numbers are counts (valid) not times (invalid). Times come only from real devices (backlog P-01).
+A frame budget only means "holds 30 fps" if the 95th-percentile frame fits in 33.3 ms. The first version of this table allowed 40 ms at p95, which is 25 fps; that is corrected above. On phones the game caps at 30 fps; on desktop it aims at 60.
+
+Today Hearthfen at Low draws ~250 calls and ~740 k triangles in the headless harness: about double the phone budget. Headless numbers are counts (valid), not times (invalid). Times come only from real devices (backlog P0-09).
+
+**Loading.** Online play needs only the UI shell and the game chunk (~455 kB gzip together). Single player also needs PGlite (3.4 MB gzip wasm plus a 6.3 MB data file), which explains most of the 46 s title-to-play time in the headless run. Measure each step on a phone before changing anything; candidates are:
+
+- prefetch PGlite while the title screen is idle;
+- cache it in the service worker (already present);
+- show progress per step;
+- cut the six taps to a new solo character down to two.
+
+**Real-device testing.**
+
+| Item | Rule |
+| --- | --- |
+| Reference set | An iPhone 12-class phone in Safari, a current iPhone, a mid-range 2023 Android in Chrome, an integrated-GPU laptop, a discrete-GPU desktop |
+| Each run records | Device model, OS and browser versions, tier, room temperature, battery state, and a 60 s `perfLog` |
+| Thermal runs | 20 minutes continuous play on each phone, unplugged |
+| Remote device farms | Optional only (they cannot show thermal behaviour). The owner's own phones are the primary evidence |
 
 ### 8.4 Quality tiers
 
@@ -297,17 +353,20 @@ Keep Low, Medium, High; add **Ultra** for desktop. Every visual task in the back
 
 ## 10. Roadmap
 
-Phases follow dependencies, not the order in the brief: authority, measurement and asset pipeline come first because every later task depends on them. Each phase lists its exit criteria; the backlog lists the tasks.
+Revised after the owner's review. Phases follow dependencies; **multiplayer is a workstream from Phase 0 onwards**, not a late phase. Each phase lists its exit criteria; the backlog lists the tasks.
 
-| Phase | Theme | Exit criteria (all must hold) |
+| Phase / workstream | Theme | Exit criteria (all must hold) |
 | --- | --- | --- |
-| **0 — Foundations** (2–3 weeks) | Authority, measurement, safety nets | D1–D4 decided and recorded; README and governing docs say the web game is production; PR #1 merged or the production branch formally named; `THIRD_PARTY_NOTICES.md` covers every shipped asset; Playwright smoke test (title → world → one swing → save → reload) runs in CI on every PR; performance HUD and `__veyr.perf()` recorded on at least two real phones; budgets table filled with real baselines |
+| **0 — Foundations** (2–3 weeks) | Authority, measurement, safety nets | D1–D4, D8, D9, D11–D14 decided and recorded; README and governing docs say the web game is production; PR #1 has a green CI run and harness evidence on its head (P0-03a), is merged, and production deploys from `main` with identical output (P0-03b); `THIRD_PARTY_NOTICES.md` covers every shipped asset; smoke test in CI; performance HUD recorded on at least two real phones; budgets table filled with real baselines; **MP-T0..T3 done and the multiplayer baseline report filed** |
+| **MP — Multiplayer workstream** (starts in Phase 0; release gate targeted at the end of Phase 2, about 12–16 weeks) | Secure, fair, harder-together co-op | The **MP release gate** in the backlog: Stage A + B security, Chapter II online, personal rewards, server revive, encounter scaling with measured balance, sync within quota, all Gate scenarios, accepted soak |
 | **1 — Rendering and asset foundation** (6–8 weeks) | Make the world light correctly and cheaply | IBL, PBR world materials, CSM, Medium post, splat terrain, grass in all outdoor zones, LODs and culling on; Hearthfen inside the phone Medium budget on the reference Android; KTX2 pipeline live; asset licence check in CI; before/after screenshot set for all 13 harness views |
-| **2 — Character, animation and combat** (8–10 weeks) | Make fighting feel weighty | Shared humanoid rig with blended locomotion; swept hit detection; 3 weapon movesets; poise and stagger; directional reactions; Cookie and Boe re-presented with intros and new effects; `Game.ts` < 2,000 lines; harness fights Boe, Finlay, Cookie and the Grave King to the kill |
-| **3 — Interface** (4–6 weeks, can overlap Phase 2) | Premium UI on phone, pad and desktop | Design system shipped; every screen in §7 redone; controller can reach every control; touch layout editor; accessibility checklist passed; screenshots at 390x844, 844x390, 1280x720, 1920x1080 |
-| **4 — World and content density** (8+ weeks) | Reward leaving the road | Modular building kit and rock/tree sets in every outdoor zone; one hidden place, one mini-boss, one puzzle, one landmark per zone; interiors lit to plan; weather in three zones; two world events |
-| **5 — Multiplayer and stability** (4–6 weeks) | Better together, safe for strangers | Online Chapter II; shared boss scaling and revive; remote animation sync; server-side damage checks; soak test of 4 players for 60 min with no desync report |
-| **6 — Production quality** (ongoing) | Prove it | Real-device test matrix passed; error reporting live; crash-free sessions ≥ 99%; performance budgets met on all tiers; release checklist used for every deploy |
+| **2 — Character, animation and combat** (8–10 weeks) | Make fighting feel weighty | Shared humanoid rig with blended locomotion; swept hit detection; 3 weapon movesets; poise and stagger (shared with MP-32); directional reactions; Cookie and Boe re-presented with intros and co-op mechanics (MP-33); extracted systems meet the §8.1 criteria; harness fights all four bosses to the kill solo and with four bots |
+| **3 — Interface** (4–6 weeks, can overlap Phase 2) | Premium UI on phone, pad and desktop | Design system shipped; every screen in §7 redone, including party frame, downed and revive UI; controller can reach every control; touch layout editor; accessibility checklist passed; screenshots at 390x844, 844x390, 1280x720, 1920x1080 |
+| **4 — World and content density** (8+ weeks) | Reward leaving the road | Modular building kit and rock/tree sets in every outdoor zone; one hidden place, one mini-boss, one puzzle, one landmark per zone, all working online; interiors lit to plan; weather in three zones; two world events that scale with the party |
+| **5 — Co-op content and Stage C study** (6+ weeks) | Things you can only do together | Co-op doors, the Long Night, the Twin Wardens, roles from Marks; Stage C cost study delivered; public matchmaking only if the owner approves Stage C and its tests pass |
+| **6 — Production quality** (ongoing) | Prove it | Real-device test matrix passed; error reporting live; crash-free sessions ≥ 99%; performance budgets met on all tiers; multiplayer nightly suite green; release checklist used for every deploy |
+
+**Order of the first weeks** (what Devin does first): P0-04 to P0-08 and P0-11 in parallel with MP-T0, MP-T1 and MP-T3; then P0-03a/b (merge with evidence); then MP-01 to MP-03 and MP-10a/b; then MP-11 to MP-14 alongside Phase 1 rendering work.
 
 ## 11. Owner decisions needed
 
@@ -320,6 +379,29 @@ Phases follow dependencies, not the order in the brief: authority, measurement a
 | D5 | Art budget | £0 (CC0 + Blender + agent work only) / modest commissions / outsourced character team | Modest: commission the player base mesh, one rig, and the four boss models; everything else from Blender, CC0 and procedural |
 | D6 | Device purchases | Buy/borrow the reference devices in §8.3 | Yes; without them no performance claim can be made |
 | D7 | Error reporting service | Sentry (free tier) / self-hosted / none | Sentry free tier with no personal data, opt-out in Settings |
+| D8 | Realtime identity | (a) Supabase anonymous sign-in linked to device keys, (b) custom JWT minted by an Edge Function after `vm_auth`, (c) stay public | (a) if anonymous sign-ins fit the plan's auth limits; otherwise (b). Not (c) |
+| D9 | Supabase plan and test project | Free (100 messages/s per project) / Pro (500/s) | A separate free test project now; move production to Pro before inviting more than one simultaneous four-player world |
+| D10 | Stage C authoritative host | Durable Objects / Node service (Fly, Render) / none yet | None yet; decide after MP-30S with measured cost; required before public matchmaking |
+| D11 | Co-op difficulty and reward numbers | Approve the starting proposal (hp 1.0/2.0/3.1/4.3, damage 1.0/1.10/1.20/1.30, XP split 1.0/1.6/2.1/2.6) for implementation, final values after playtest | Approve as starting data |
+| D12 | Revive rules | Design §6 table, or variations | Approve the table; tune after playtest |
+| D13 | HP persistence | Stop saving HP from the client and start each session at full health | Approve |
+| D14 | Chapter II online scope | (a) wait for naming the dead online, (b) ship without it and add later | (b) if MP-10d slips past two weeks |
+
+## 11A. Risks and dependencies
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Live database differs from the repository's assumptions | Medium | High (failed migration) | Read-only inventory first (MP-10a); live-schema fixture; test project rehearsal; backup; capability flag for rollback |
+| Realtime quota hit with several worlds | High on Free | Disconnects for everyone | Rate controller, per-zone topics, D9 |
+| Supabase Auth migration breaks existing device keys | Medium | High (players lose access) | Link, never re-key; fixture test with old keys; staged rollout |
+| Co-op mechanics make solo worse by accident | Medium | High | Every mechanic gated on `n_locked ≥ 2`; MPT-26 bit-identical solo test |
+| Four SwiftShader browsers too slow for CI | High | Medium | Render-light test mode; split scenarios; nightly rather than per-PR for long ones |
+| Balance needs real players | Certain | Medium | Owner's sessions with friends (MP-51); numbers are data |
+| PR #1 merged without evidence | Low after P0-03a | High | Green CI + harness on the PR head; recorded rollback deployment |
+| Art budget not approved | Medium | High for Phase 2 | Specs and pipeline ready; KayKit fallback |
+| No reference phones | Medium | High | D6; no performance claim without them |
+
+**Dependency chain (critical path).** D8/D9 → MP-T2 → MP-04. MP-T0 → MP-01..03 → MP-11/12 → MP-30 → MP-31..34 → MP-50/51 → MP-T5 → multiplayer release. MP-10a → MP-10b..e → MP-10f (Chapter II online). P0-06/07 → P0-03a → P0-03b → every later PR.
 
 ## 12. What the player will notice, phase by phase
 
@@ -328,5 +410,26 @@ Phases follow dependencies, not the order in the brief: authority, measurement a
 - **Phase 2:** a character who looks like a person, sword swings that connect where the blade is, foes that reel, bosses that make an entrance.
 - **Phase 3:** menus that feel like a premium game, a pad that works everywhere, touch controls placed where your thumbs are.
 - **Phase 4:** a reason to leave the road in every zone.
+- **Multiplayer workstream:** friends can finish the whole game together, bosses fight back harder when four arrive, rescuing a friend is a tense moment, everyone is rewarded for helping.
 - **Phase 5:** things you can only do with a friend.
 - **Phase 6:** it just works.
+
+## 13. Technical corrections in this revision
+
+| Topic | First version | Corrected |
+| --- | --- | --- |
+| Frame-time targets | "30 fps, p95 < 40 ms" (inconsistent: 40 ms is 25 fps) | p95 ≤ 33.3 ms for 30 fps; p95 ≤ 16.7 ms for 60 fps (§8.3) |
+| PR #1 | "Merge PR #1" as one step | Evidence first (green CI on the head, harness logs, rollback id), then fast-forward merge, then the owner switches the production branch, then branch protection (P0-03a/b/c) |
+| CI | Not examined in detail | Pushes to `devin/**` do not trigger CI (only PR events do, and their results are unrecorded); push triggers added (P0-07); multiplayer suites wired (MP-T4) |
+| Animated model culling | "Expand bounds by 30%" | Precomputed per-template bounds from sampled clip poses (P0-12) |
+| Animation markers | "Markers in clip names or glTF extras" | Sidecar `clips.json` written by a Blender script; glTF has no standard event field (N-02, pipeline doc §5) |
+| `Game.ts` < 2,000 lines | Treated as an architecture target | Replaced by interface and testability criteria (§8.1) |
+| Asset licensing | KayKit and Quaternius noted | Also: generated art provenance, and the music, fonts and sounds in the same register; CI check blocks unregistered files (P0-04, P0-14) |
+| Mobile loading | Budget only | Breakdown and candidate fixes; measurement first (§8.3) |
+| Real-device testing | Device list | Matrix, recorded fields, thermal runs, farm caveat (§8.3) |
+| Multiplayer | One paragraph, Phase 5 | Full design, test specification, workstream from Phase 0, release gate (§6A) |
+
+## 14. Change log
+
+- 29 Nov 2026: first version.
+- 29 Nov 2026 (revision): §6A added; §8.1, §8.3, §10, §11 revised; §11A, §13 added.

@@ -188,3 +188,9 @@
 - Tests run: `npm test` in `web/` — 80 pass, 0 fail. `npm run build` passes; game chunk 1,207.7 kB (352.8 kB gzip).
 - Not run: .NET tests (no SDK in the environment), Unity, real devices, gamepad, audio. The game was opened in headless Chrome with software WebGL only, which proves flow, not frame rate or feel.
 - Open owner decisions: D1–D7 in the plan §11.
+
+## 2026-11-29 — Second audit: multiplayer, co-op difficulty, plan corrections (docs only)
+
+- What changed: documents only. New `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md`; the plan, mandate, backlog and pipeline doc revised (multiplayer workstream from Phase 0, release gate, decisions D8–D14, risks, frame-time and PR #1 corrections).
+- Evidence: code reading of `eb6ca56` (`web/src/net/*`, `play/remote.ts`, `Game.ts` net paths, `server/schema.sql`, `seed.sql`, `rpc.test.mjs`). The 26 server tests pass on PGlite as part of `npm test`.
+- Not run: no multi-client session (local or Supabase); no access to the live database; PR #1 check results not readable.

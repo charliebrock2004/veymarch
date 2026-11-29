@@ -15,7 +15,9 @@ Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0-01 | P0 | Rewrite the top of `README.md`, close TD-010, PROJECT_AUDIT superseded note, KNOWN_ISSUES P2-2 closed, numbers in OVERHAUL_NOTES corrected — **after** D2 is decided | D2 | Root docs | 0.5 (L) | A new reader learns in the first screen that the web build is the production game and where the plan lives | Doc review by Charlie |
 | P0-02 | P0 | Record decisions D1–D7 in `Docs/programme/DECISIONS.md` with date and owner | Charlie | Docs | 0.5 (L) | Every decision has an outcome or is marked open | — |
-| P0-03 | P0 | Merge PR #1 to `main` (fast-forward) and set Vercel production branch to `main`; previews from feature branches | D3 | Git, Vercel settings (owner action) | 0.5 (L) | `main` == production commit; a test PR gets a preview URL | Deployment check, `list_deployments` shows `main` |
+| P0-03a | P0 | **Evidence before merging PR #1.** Pushes to `devin/**` do not trigger CI (push triggers are `main`, `claude/**`, `slice/**`); CI does run on pull-request events: PR #1's checks page lists a `ci on: pull_request` workflow run (id 45140857376, jobs "sim, server, client core, Unity compile checks" and "browser reference client") and a Vercel check, but their pass/fail status could not be read in this session and none is recorded in the repository. Note that the sim job needs .NET and has never been confirmed green. On the PR head: get a green CI run (.NET + web build + `npm test`); run every harness in `web/scripts` plus the new smoke test (P0-06) and attach the output; record the current production deployment id as the rollback point; list the 98 commits by area in the PR description | P0-06, P0-07 | CI, PR #1 | 1 (M) | PR shows a green check on its head commit; harness log and rollback id in the PR | CI |
+| P0-03b | P0 | **Merge PR #1 to `main`** (fast-forward, so `main` becomes byte-identical to production `eb6ca56`), then **owner** switches Vercel's production branch to `main`. Verify the first production build from `main` serves identical asset hashes for the CSS and the same app behaviour; if anything differs, promote the recorded rollback deployment | P0-03a, D3 | Git, Vercel (owner) | 0.5 (L) | Production deployment's `githubCommitRef` = `main`, same commit; live CSS hash unchanged; smoke test against the live URL passes | Deployment check + live smoke |
+| P0-03c | P0 | Branch protection on `main`: required CI checks, PR required, no force push. Feature branches deploy as Vercel previews only | P0-03b | GitHub settings (owner) | 0.25 (L) | A direct push to `main` is refused | Manual |
 | P0-04 | P0 | Create `THIRD_PARTY_NOTICES.md` and `Docs/art/ASSET_REGISTER.csv` covering all 14 GLB files (KayKit, Quaternius), the fonts, three.js addons, PGlite, Supabase JS, and any generated art (provenance tool and date) | — | `web/public/models`, `web/public/art`, `package.json` | 1 (L) | Every file under `web/public` has a row with source URL, licence, version/commit, date fetched, modifications | Script `web/scripts/check-assets.mjs` fails CI if a public file lacks a row |
 | P0-05 | P0 | Self-host Cinzel and Alegreya Sans (SIL OFL) under `web/public/fonts`, cache in the service worker | P0-04 | `index.html`, `sw.js`, `styles.css` | 0.5 (L) | No request to `fonts.googleapis.com`; fonts render offline | Harness with network blocked after first load |
 | P0-06 | P0 | Smoke test in CI: title → new solo character → world → one swing that damages a wolf → save → reload → position and inventory restored. Uses Playwright with SwiftShader | — | `web/scripts/smoke.mjs`, `.github/workflows/ci.yml` | 2 (M) | Runs on every PR and on pushes to `main`, `devin/**`; < 10 min | CI green, deliberate break makes it red |
@@ -24,9 +26,111 @@ Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb
 | P0-09 | P0 | Baseline measurement on real devices: 13 harness views + 5-minute Hearthfen walk + Boe fight, on each reference device, all tiers. Store in `Docs/perf/BASELINE_2026-12.md` | D6, P0-08 | — | 2 + device time (M) | Table filled with measured values, device model, browser version, temperature note | Device |
 | P0-10 | P0 | Error reporting (D7): capture uncaught errors and WebGL context loss with build hash, tier, zone; no personal data; opt-out | D7 | `main.tsx`, Settings | 1 (L) | Test error appears in dashboard from a preview deploy | Manual |
 | P0-11 | P0 | Save-compatibility fixture tests: commit a v-current local codex, solo PGlite dump and realm SQL fixture; tests load them on every PR | — | `web/server/fixtures`, tests | 1.5 (M) | Breaking a save field fails CI | `npm test` |
-| P0-12 | P1 | Fix `frustumCulled = false` on all glTF meshes: compute a bounds sphere that covers the animated pose (expand by 30%) and re-enable culling | P0-08 | `engine/models.ts` | 0.5 (M) | Draw calls drop when actors are off-screen; no popping in the 13 views | Harness counts before/after |
+| P0-12 | P1 | Re-enable culling for skinned glTF actors. A skinned mesh's geometry bounds come from the bind pose, which is why culling was switched off. Fix: at template load, sample every clip the template uses at 12 points, compute the union of bone-transformed bounds once (verify `SkinnedMesh.computeBoundingSphere` behaviour in three r186; otherwise transform bone positions plus the largest skin radius), store it on the template, and use that fixed sphere for each instance. No per-frame recomputation | P0-08 | `engine/models.ts` | 1 (M) | Draw calls drop when actors are off-screen; zero visible popping in a scripted 360° camera sweep around every animated model during its widest clip | Harness counts before/after; popping sweep screenshots |
 | P0-13 | P1 | Split the 1.2 MB `Game` chunk: lazy-load bosses, music themes and zone builders already split; move the procedural texture and music generators behind dynamic import | — | Vite config, imports | 1 (M) | `Game-*.js` < 900 kB minified; no load-time regression | Build output check in CI |
 | P0-14 | P1 | Asset licence check in CI (P0-04 script) | P0-04 | CI | 0.25 (L) | — | — |
+
+## Workstream MP — Multiplayer foundation (starts in Phase 0, runs in parallel)
+
+Design: `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` (cited as "design §n"). Tests: `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` (MPT-*, SEC-*). This replaces the old Phase 5 tasks M-01..M-09, which are mapped at the end of this section.
+
+**Already built, kept and extended, not rebuilt:** server-priced shared boss pool (`vm_boss_hit`), one-time boss grants and the soulbound unique index, party-size boss health (`vm_boss_reset`), zone runners and takeover (`room.ts`), remote action replay (`NetPlayer.a/at/du/ac`), interpolation buffer (`remote.ts`), door-checked zone changes, server quests, the local realm (`dev-server.mjs`), the migration test (B14).
+
+### MP stage 1 — Verify and measure what exists
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MP-T0 | P0 | Multi-client harness: render-light test mode, `__veyr.net()` / `encounter()` / test-only `forge()`, driver library, report JSON (test spec §2.1) | P0-06 | `web/scripts/mp/*`, `Game.ts` test hooks | 4 (M) | Four contexts run in one CI job in < 15 min | Self-test scenario |
+| MP-T1 | P0 | Baseline run of MPT-01…MPT-22 against **today's** code on the local realm; mark each pass or fail and file failures as issues. Record solo boss baselines (time to kill, damage, deaths) for MPT-26 | MP-T0 | — | 2 (M) | `Docs/perf/MP_BASELINE_<date>.md` with the failing list | L3 |
+| MP-T2 | P0 | Supabase **test project**: create (owner, decision D9), seed, reset script with production guard, CI secrets | Owner | `web/scripts/mp/reset-test-project.mjs` | 1 + owner (L) | Reset refuses the production ref; L4 run possible | L4 smoke |
+| MP-T3 | P0 | Add the 3-fighter case and the per-n damage multiplier to `rpc.test.mjs` boss tests | — | `server/rpc.test.mjs` | 0.5 (L) | Tests for n = 1, 2, 3, 4 | L1 |
+| MP-T4 | P0 | CI wiring: L1 and L2 on every PR; L3 on PRs that touch multiplayer paths; nightly L3 + L4 against the test project | MP-T0, MP-T2 | `.github/workflows/*` | 1 (L) | Nightly report artefact | CI |
+| MP-T5 | P0 | 60-minute four-player soak with two real phones (test spec §5) | MP release items 1–6 | — | 1 + people (M) | `Docs/perf/MP_SOAK_<date>.md` accepted by the owner | L5 |
+| MP-T6 | P1 | Bot balance runs, 10 per boss per party size (test spec §6) | MP-30..34, MP-50 | `web/scripts/mp` | 1.5 (M) | Report shows the configured multipliers applied | L3 |
+
+### MP stage 2 — Authority and security (private-world release)
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MP-01 | P0 | Receiver-side rules: `hurt`, `hz`, `kill`, `breset`, `bmax`, snapshots only from the current runner; `revive` and `flag` ignored from peers; `parry` and `hit` checked for reach and recent swing; runner recomputes hit damage from the sender's broadcast weapon (design §2.3 A3) | MP-T0 | `Game.ts` `onEvent` (or the extracted net system, T-01) | 2 (M) | SEC-02, SEC-05, SEC-13 pass | L2, L3 |
+| MP-02 | P0 | Sequence numbers and event ids on bundles and events; stale and duplicate drop | MP-T0 | `room.ts`, `remote.ts` | 1.5 (L) | SEC-11 passes; MPT-04 jitter-free under reordering | L2 |
+| MP-03 | P0 | Runner lease on the server (`vm_claim_runner`, lease renewal in heartbeat, snapshot accepted only from the lease holder) | MP-02 | `schema.sql`, `room.ts` | 3 (M) | SEC-06, MPT-14 pass; never two runners beyond one lease period | L1, L2, L3 |
+| MP-04 | P0 | Private channels: Supabase Auth (anonymous sign-in or minted JWT) linked to device keys; RLS on `realtime.messages`; `private: true`; existing keys keep working | D8 | `supabase.ts`, `schema.sql`, Supabase settings (owner) | 4 (H) | SEC-01 passes on L4; an existing device key plays its characters unchanged | L4 |
+| MP-05 | P0 | Session-bound sender ids (`vm_enter` issues the session; presence `cid` = session) | MP-03 | `room.ts`, `schema.sql` | 1 (L) | Bundles from unknown sessions dropped | L2 |
+| MP-06 | P0 | `vm_heartbeat` stops persisting client HP; HP resets to max on enter | D13 | `schema.sql`, `Game.ts` | 0.5 (L) | SEC-10 passes; old clients still work | L1 |
+| MP-07 | P1 | `vm_boss_hit` hardening: heavy limited by weapon recovery; `behind` from server bearing; `dizzy` only inside runner-reported windows | MP-03 | `schema.sql`, boss code | 2 (M) | SEC-09 passes; legitimate play unchanged in the boss harness | L1, L3 |
+| MP-08 | P0 | Threat model sign-off: update KNOWN_ISSUES MP-2 and MP-7 with what Stage A and Stage B close and what remains for Stage C | MP-01..07 | Docs | 0.5 (L) | Owner reads and accepts | — |
+
+### MP stage 3 — Rewards, revive, progression
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MP-11 | P0 | `vm_mob_engage` + `vm_engagements` with spawn generations | MP-03 | `schema.sql`, mobs | 2 (M) | Engagement rows written once per foe per character per spawn | L1 |
+| MP-12 | P0 | `vm_mob_killed` (lease, minimum time to kill) + `vm_mob_reward` (personal XP split, personal roll, kill credit); `vm_loot` kept as a deprecated wrapper for old clients during the rollout and then removed | MP-11, D11 | `schema.sql`, `Game.ts` `claimKill` | 3 (M) | MPT-09, MPT-21, SEC-07, SEC-08 pass | L1, L3 |
+| MP-13 | P0 | Boss eligibility rules (≥ 3% damage, or a revive, or 60% arena time); grants still idempotent; cross-world unique test | MP-12 | `schema.sql` | 1 (L) | SEC-14; standing still no longer pays | L1 |
+| MP-14 | P0 | Downed state and server-validated revive (`vm_down`, `vm_revive_start/finish/cancel`), bleed-out, cooldowns, invulnerability, Shaken; UI ring, prompt, progress bar | D12, MP-05 | `schema.sql`, `Game.ts`, `App.tsx` | 4 (M) | MPT-17, 18, 19, SEC-04 pass; solo death unchanged (MPT-26) | L1, L3 |
+| MP-15 | P1 | Party quest credit: kill and boss steps credit each eligible participant | MP-12 | `schema.sql` `vm_quest_met` | 1.5 (M) | Two partners both progress `q_keep` kills | L1, L3 |
+| MP-40 | P1 | Server codex: `vm_characters.codex`, server-observed counters, rate-limited client counters, one-time `vm_codex_import` with bounds | D1 | `schema.sql`, `codex.ts`, `Game.ts` | 4 (M) | MPT-25 passes; old local codexes imported once; counters never decrease | L1, L3 |
+| MP-41 | P1 | Hidden finds online via `vm_member_flag` (per character per world) | MP-40 | `schema.sql`, `Game.ts` | 2 (L) | Finds visible and paid online | L3 |
+| MP-42 | P1 | Mining walls online as world state; hoard pays each participant once | MP-11 | same | 2 (M) | — | L1, L3 |
+| MP-43 | P2 | Bounties online, party kills count | MP-12, MP-40 | same | 2 (M) | — | L3 |
+| MP-44 | P2 | Boss rematches online in the server boss JSON | MP-13 | same | 2 (M) | — | L3 |
+
+### MP stage 4 — Chapter II online
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MP-10a | P0 | Read-only inventory of the live database (owner runs or grants read access); commit the report without personal data | Owner | `Docs/ops/LIVE_DB_INVENTORY_<date>.md` | 0.5 + owner (L) | Schema version and content counts known | — |
+| MP-10b | P0 | Live-schema fixture + migration test (design §3 step 3); `gen-seed` drift check in CI | MP-10a | `server/fixtures`, `rpc.test.mjs`, CI | 2 (M) | MPT-24 on PGlite | L1 |
+| MP-10c | P0 | Content capability: `content_version` in `vm_config`, returned by enter and heartbeat; client opens chapter roads and quest offers by capability; delete `CHAPTER2_ONLINE` | MP-10b | `zones.ts`, `Game.ts`, `schema.sql` | 1 (L) | Old client + new DB works; new client + old DB keeps roads shut | L1, L3 |
+| MP-10d | P0 | Naming the dead online (`vm_take_name`, `vm_name_dead`) **or** an owner decision to ship Chapter II online without it (D14) | D14, MP-03 | `schema.sql`, `Game.ts` | 3 (M) | Graves work online, or release notes say they do not | L1, L3 |
+| MP-10e | P0 | Scrubbed copy of live data on the test project; apply migration; run MPT-22, MPT-23, MPT-24 with four clients | MP-T2, MP-10b..d | — | 1.5 (M) | Report filed | L4 |
+| MP-10f | P0 | **Production rollout** (owner approves the window): backup, migrate, inventory diff, set `content_version`, two-phone check; rollback = set version back | MP-10e, owner | Production DB | 0.5 + owner (L) | Two friends reach the Wasteland online | L6 |
+
+### MP stage 5 — Co-op challenge
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MP-30 | P0 | Encounter system on top of `vm_boss_reset`: `vm_encounter_join`, `n_locked`, 20 s grace with proportional health, disconnect down-scale rule, `party` config (hp, dmg, poise, adds, revives), `scale` kept for old rows | D11, MP-03 | `schema.sql`, `seed.sql`, `Game.ts` | 3 (M) | MPT-07, MPT-16 pass; MPT-26 bit-identical solo | L1, L3 |
+| MP-31 | P0 | Boss damage multiplier and threat table with target switching; one multi-target and one arena-wide attack per phase at n ≥ 2, for all four bosses | MP-30 | `play/boss.ts`, `play/bosses/*` | 5 (M) | Bot runs show the patterns at n ≥ 2 and none at n = 1 | L3 |
+| MP-32 | P0 | Poise and stagger immunity for bosses (one stagger per 8 s); `vm_parry` for bosses | MP-30, MP-03 | bosses, `schema.sql` | 2 (M) | SEC-03 passes; four players cannot chain-stagger | L1, L3 |
+| MP-33 | P1 | Party-gated boss mechanics (design §4.4): Cookie and Boe first, then Finlay and the Grave King | MP-31 | bosses | 4 per boss (H) | Each mechanic has a tell and sound; absent solo | L3 + L6 |
+| MP-34 | P1 | Adds by party size and revive pool on the boss bar | MP-30, MP-14 | bosses, `App.tsx` | 2 (M) | — | L3 |
+| MP-35 | P2 | Normal pack scaling and support foes; roles from block threat, Still Hand, Ghoststep, Maker's Hands | MP-30, I-04, D1 | mobs, data | 4 (M) | — | L3 |
+| MP-36 | P2 | Two-lever co-op doors (rule type in `vm_world_flag_rules`) | MP-30 | `schema.sql`, zones | 2 (L) | — | L1, L3 |
+| MP-37 | P2 | The Long Night scaled by party (with E-06) | MP-30, E-06 | events | 4 (M) | — | L3 |
+| MP-38 | P3 | Co-op optional boss: the Twin Wardens | MP-33 | new boss | 8 (H) | — | L3 + L6 |
+| MP-39 | P1 | Party frame with Marks and revive pool; down and revive indicators | MP-14, U-06 | `App.tsx` | 2 (L) | Readable at 844x390 | Screenshot |
+| MP-45 | P1 | Co-op token ("Shared Oath") and its vendor; daily cap per boss per character | MP-13 | `schema.sql`, shops | 2 (L) | Cannot exceed the cap through reconnects | L1 |
+| MP-50 | P0 | Encounter log (`vm_encounters`, phase reports) and `balance-report.mjs` | MP-30, MP-14 | `schema.sql`, scripts | 2 (M) | Report produced from an L3 run | L1, L3 |
+| MP-51 | P0 | Human balance sessions: at least three sessions per party size per boss reached; adjust `party` config; solo within ±5% of baseline | MP-31..34, MP-50 | Data | 3 + people (H) | Metric bands in design §9 met or the owner accepts the deviation | L6 |
+
+### MP stage 6 — Synchronisation and scale
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MP-20 | P1 | Urgent action-start events; send-on-change bundles | MP-02 | `room.ts`, `Game.ts` | 1.5 (L) | Remote swing start lag < 120 ms on L4 (p95) | L3, L4 |
+| MP-21 | P1 | Sender-time interpolation with 150 ms extrapolation clamp | MP-02 | `remote.ts` | 1.5 (M) | MPT-04 error < 1.5 m p95 at 4 players | L3, L4 |
+| MP-22 | P1 | Per-zone topics for player and snapshot traffic | MP-04 | `room.ts`, `supabase.ts` | 2 (M) | MPT-11 shows no cross-zone traffic | L4 |
+| MP-23 | P1 | `sync?` resync after gaps; fetch world JSON on reconnect | MP-02 | `room.ts`, `Game.ts` | 1 (L) | MPT-13, MPT-15 pass | L3, L4 |
+| MP-24 | P1 | Rate controller with a per-world message cap and a project-level warning (replaces old M-08) | MP-20 | `room.ts` | 1 (L) | Project peak ≤ 80% of quota in the soak | L5 |
+| MP-25 | P2 | Mark charms and Talent visuals on remote players | MP-40 | `remote.ts` | 1 (L) | — | Screenshot |
+| MP-30S | P3 | **Stage C study**: authoritative room host options and costs (design §2.3 table); prototype one boss on the chosen host | D10 | — | 5 (H) | Written comparison with measured latency and monthly cost at 10 and 100 concurrent worlds | — |
+
+### MP release gate — multiplayer is production-ready only when all of these are done
+
+1. MP-T0, MP-T1, MP-T2, MP-T3.
+2. MP-01 to MP-08 (Stage A and Stage B).
+3. MP-10a to MP-10f (Chapter II online).
+4. MP-11 to MP-15 (rewards, revive, quest credit).
+5. MP-30, MP-31, MP-32, MP-34, MP-50, MP-51 (co-op challenge with measured balance).
+6. MP-20, MP-21, MP-23, MP-24 (smooth, recoverable sync within quota).
+7. Every **Gate** scenario in the test specification passes on L3 and, where listed, L4. The 60-minute soak (MP-T5) passes and its report is accepted by the owner.
+8. KNOWN_ISSUES contains no open multiplayer P0 or P1.
+
+Public matchmaking additionally requires Stage C (MP-30S, then its implementation tasks), with SEC-01..SEC-14 re-run against the host.
+
+**Old IDs mapped:** M-01 → MP-10a..f; M-02 → MP-20/21 (remote sync already exists; only latency and ordering remain); M-03 → MP-30/34/14; M-04 → MP-01..07; M-05 → MP-39; M-06 → MP-37; M-07 → MP-38; M-08 → MP-24; M-09 → MP-T5.
 
 ## Phase 1 — Rendering and asset foundation
 
@@ -62,7 +166,7 @@ Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb
 | A-04 | P2 | Foe family hero meshes: goblin, wolf, undead soldier, drowned, toy | A-01 | `play/mobs.ts` | Art 15–25; agent 3 (H) | Each family has 2–3 variants | Screenshots |
 | A-05..08 | P2 | Boss models: Cookie, Boe, Finlay, Grave King | A-01 | `play/bosses/*` | Art 8–12 each (H) | Bible silhouette rules met; phases visible on the body | Boss harness |
 | N-01 | P1 | Locomotion blend: idle/walk/run/sprint by speed, starts, stops, 180° turn, strafe blend under target lock | A-01 | new `engine/anim/locomotion.ts`, `ModelActor` | 4 (M) | No foot sliding > 5 cm at any speed in the harness capture | Harness video frames |
-| N-02 | P1 | Clip-driven attack timing: anticipation/active/recovery from clip markers; data per weapon family in `items.ts` | N-01 | `Game.ts` attack, `data/items.ts` | 4 (M) | Damage frames match blade position in captured frames | Harness |
+| N-02 | P1 | Clip-driven attack timing. glTF has no standard animation-event field and Blender's glTF exporter does not export action pose markers, so markers live in a sidecar `clips.json` per model (`{ "1H_Melee_Attack_Chop": { "windup_end": 0.21, "active": [0.24, 0.36], "cancel_from": 0.62 } }`, seconds). A Blender script (`tools/assets/export_markers.py`) writes it from pose markers; for KayKit clips it is authored by hand once. The game reads markers through one accessor with the current hard-coded `hitAt` values as fallback | N-01, A-11 | `Game.ts` attack, `engine/models.ts`, `data/items.ts`, `tools/assets` | 4 (M) | Damage frames match blade position in captured frames; a missing marker file falls back without error | Unit test of the accessor; harness |
 | N-03 | P1 | Directional hit reactions, stagger, knockdown and get-up, directional deaths for player and humanoid foes | N-01 | `ModelActor`, `mobs.ts` | 3 (M) | Hit from behind plays the back reaction | Harness |
 | N-04 | P2 | Upper-body layer (drink, cast, block while moving) | N-01 | `ModelActor` | 2 (M) | Drinking while walking does not freeze the legs | Harness |
 | N-05 | P2 | Foot IK on slopes for player and bosses | N-01 | `engine/anim/ik.ts` | 3 (H) | Feet on ground within 3 cm on 20° slopes | Harness |
@@ -86,7 +190,7 @@ Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb
 | F-03 | P2 | Fire with flicker light on all torches and hearths (light count capped per tier) | G-06 | `fx.ts` | 1.5 (M) | — | Device |
 | F-04 | P2 | Ember spell trail, impact light and scorch decal | — | `castEmber` | 1 (L) | — | Screenshot |
 | F-05..08 | P2 | Boss signature effects (thread, bell, oath blade, ash) | C-02 | bosses | 4 total (M) | — | Boss harness |
-| T-01..08 | P1 | Extract from `Game.ts`, one PR each, no behaviour change: camera, combat, lock-on, player controller, lighting, net glue, codex/marks, shops/dialogue | P0-06 | `Game.ts` → `game/systems/*` | 1–2 each (M) | `Game.ts` < 2,000 lines after all eight | Full harness before/after each |
+| T-01..08 | P1 | Extract from `Game.ts`, one PR each, no behaviour change: **net glue first** (it carries the multiplayer work), then combat resolution, lock-on, player controller, camera, lighting, codex/marks, shops/dialogue | P0-06 | `Game.ts` → `game/systems/*` | 1–2 each (M) | Each extracted system: (a) has a typed interface and receives its dependencies explicitly, not through the `Game.ts` closure; (b) imports nothing from `ui/` or `three` unless it is a rendering system; (c) has headless Node tests for its logic; (d) no new feature code is added to `Game.ts` after its system exists. Line count is reported but is **not** an acceptance criterion | Full harness before/after each; new unit tests |
 
 ## Phase 3 — Interface
 
@@ -121,7 +225,7 @@ Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb
 | E-03 | P2 | One environmental puzzle per zone | — | 1.5 each (M) | — |
 | E-04 | P2 | Hearthfen NPC day schedules | I-01 | 3 (M) | Villagers sleep, work, eat |
 | E-05 | P2 | Roaming merchant on the Kingsroad | E-04 | 1.5 (L) | — |
-| E-06 | P2 | World events: goblin raid on the road; night of the dead in the Wasteland | I-03 | 4 (M) | Both work solo and in realms |
+| E-06 | P2 | World events: goblin raid on the road; night of the dead in the Wasteland (party scaling via MP-30) | I-03, MP-30 | 4 (M) | Both work solo and in realms |
 | E-07 | P3 | Hearthfen rebuilds as bosses fall (GAME_DIRECTION idea 14) | A-20 | 6 (H) | — |
 | E-08 | P3 | Companion hound from Boe's kennel (idea 28) | A-04, I-01 | 6 (H) | — |
 | I-01 | P1 | Navmesh pathing with recast-navigation-js in interiors and towns | — | 4 (M) | Foes path round obstacles in Kennels and Keep |
@@ -139,23 +243,13 @@ Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb
 
 ## Phase 5 — Multiplayer and stability
 
-| ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
-| --- | --- | --- | --- | --- | --- |
-| M-01 | P1 | Online Chapter II and online codex (realm DB migration, idempotent, tested on PGlite and a Supabase branch) | P0-11 | 4 (M) | Existing realms open unchanged; Chapter II playable online |
-| M-02 | P1 | Remote animation sync: send action id + normalised clip time; interpolate | N-02 | 2 (M) | Remote swings match local swings in a two-browser harness |
-| M-03 | P1 | Boss scaling by party size; revive prompt | M-01 | 2 (M) | — |
-| M-04 | P2 | Server-side checks on enemy damage claims (bounds by foe kind and time) | M-01 | 3 (M) | Forged packet rejected in RPC tests |
-| M-05 | P2 | Party frame with Marks | U-06 | 1 (L) | — |
-| M-06 | P2 | Shared world events (E-06) in realms | E-06 | 2 (M) | — |
-| M-07 | P3 | Co-op boss needing two different Marks | R-02 | 5 (H) | — |
-| M-08 | P2 | Realtime event budget monitor and backoff (Supabase free tier 100 events/s) | — | 1 (L) | Warning before limit |
-| M-09 | P1 | 4-player 60-minute soak test with the local realm and two real phones on Supabase | M-02 | 2 + device (M) | No desync reports; log attached |
+Moved forward into **Workstream MP** above. Soak and device runs for multiplayer are MP-T5 (test specification §5).
 
 ## Phase 6 — Production quality
 
 | ID | Pri | Task | Depends | Effort | Acceptance |
 | --- | --- | --- | --- | --- | --- |
-| Q-01 | P0 | Release checklist (`Docs/ops/RELEASE_CHECKLIST.md`) used on every production deploy | P0-03 | 0.5 | Signed off in each release PR |
+| Q-01 | P0 | Release checklist (`Docs/ops/RELEASE_CHECKLIST.md`) used on every production deploy, including database migration steps and rollback | P0-03b | 0.5 | Signed off in each release PR |
 | Q-02 | P1 | Device matrix run before each phase exit | P0-09 | 1 per run + device | Table updated |
 | Q-03 | P1 | Visual regression: harness screenshots compared to approved set with tolerance | P0-06 | 2 | CI flags unexpected changes |
 | Q-04 | P1 | Memory soak: 30 min zone-hopping, heap growth < 10% | P0-08 | 1 | — |
