@@ -1,3 +1,4 @@
+import { rng } from "../engine/rng";
 import * as THREE from "three";
 import type { Decal, Shape } from "../engine/fx";
 import {
@@ -317,7 +318,7 @@ function makeRig(kind: MobKind): { rig: Rig; mat: THREE.MeshLambertMaterial; mou
   const mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
   let rig: Rig;
   if (kind === "wolf") rig = buildQuad({ kind: "wolf", fur: 0x55504a, belly: 0x9a9080, size: 1.25 });
-  else if (kind === "deer") rig = buildQuad({ kind: "deer", fur: 0x8a6a48, belly: 0xd8c8b0, antlers: Math.random() < 0.5 });
+  else if (kind === "deer") rig = buildQuad({ kind: "deer", fur: 0x8a6a48, belly: 0xd8c8b0, antlers: rng() < 0.5 });
   else if (kind === "horse") rig = buildRockingHorse();
   else if (kind === "goblin")
     rig = buildHuman({ skin: 0x7a8456, hair: 0x2a2018, hairStyle: "bald", shirt: 0x5a4a3a, coat: 0x7a6650, trousers: 0x3e3428, boots: 0x2a2420, ears: "goblin", headScale: 1.4, height: 1.3, frame: 0.85 });
@@ -351,7 +352,7 @@ function makeRig(kind: MobKind): { rig: Rig; mat: THREE.MeshLambertMaterial; mou
     return { rig: { group: holder, mesh: null as unknown as THREE.SkinnedMesh, bones: {}, rest: {}, sockets: {}, height: 0.4 }, mat, mouse: g };
   }
   rig.mesh.material = mat;
-  if (kind === "goblin") rig.sockets.gripR.add(weaponModel(Math.random() < 0.5 ? "club" : "spear"));
+  if (kind === "goblin") rig.sockets.gripR.add(weaponModel(rng() < 0.5 ? "club" : "spear"));
   if (kind === "redcap") rig.sockets.gripR.add(weaponModel("bigclub"));
   if (kind === "soldier") {
     rig.sockets.gripR.add(weaponModel("musket"));
@@ -366,22 +367,22 @@ function makeRig(kind: MobKind): { rig: Rig; mat: THREE.MeshLambertMaterial; mou
 
 // ------------------------------------------------------------------ new foes: bodies and gear
 
-const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const pick = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
 const shade = (c: number, k: number) => new THREE.Color(c).multiplyScalar(k).getHex();
 
 /** Bodies of the foes beyond Hearthfen. */
 function buildNew(kind: MobKind): Rig {
-  const v = 0.9 + Math.random() * 0.2;
+  const v = 0.9 + rng() * 0.2;
   switch (kind) {
     case "bandit":
       return buildHuman({
         skin: pick([0xd9b48f, 0xc49a74, 0xa87a58]), hair: pick([0x3e3a2c, 0x4a3e30, 0x34302a]), hairStyle: "hood",
         shirt: 0x6a5a44, coat: shade(0x5e4630, v), trousers: 0x3a3428, boots: 0x2a2218, belt: 0x241a12,
-        armour: { chest: "leather", hands: "leather" }, height: 1.75 + Math.random() * 0.1, frame: 0.95,
+        armour: { chest: "leather", hands: "leather" }, height: 1.75 + rng() * 0.1, frame: 0.95,
       });
     case "deserter":
       return buildHuman({
-        skin: pick([0xd9b48f, 0xc8a080, 0xb88c68]), hair: 0x3a3026, hairStyle: "short", beard: Math.random() < 0.6,
+        skin: pick([0xd9b48f, 0xc8a080, 0xb88c68]), hair: 0x3a3026, hairStyle: "short", beard: rng() < 0.6,
         shirt: 0x5a564e, coat: 0x3a4556, trousers: 0x3a3a3a, boots: 0x2a2420, belt: 0x2a1e14,
         armour: { head: "iron", chest: "iron", legs: "iron" }, height: 1.85, frame: 1.05,
       });
@@ -446,7 +447,7 @@ function buildNew(kind: MobKind): Rig {
     case "zombie":
       return buildHuman({
         skin: shade(0x8a9478, v), hair: 0x2a2a22, hairStyle: pick(["long", "bald", "short"]), shirt: 0x5a5444, coat: 0x3e3a30,
-        trousers: 0x3a362c, boots: 0x262420, belt: 0x22201a, height: 1.75 + Math.random() * 0.12, frame: 1.0,
+        trousers: 0x3a362c, boots: 0x262420, belt: 0x22201a, height: 1.75 + rng() * 0.12, frame: 1.0,
         face: "dead", eyeGlow: 0xd8f0a0,
       });
     case "ghost":
@@ -575,7 +576,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
     case "drowned": {
       // weed hanging from the head and shoulders
       const weed: Part[] = [];
-      for (let i = 0; i < 5; i++) weed.push(B(0.025, 0.22 + Math.random() * 0.12, 0.012, -0.1 + i * 0.05, 0.02, 0.1 + Math.random() * 0.04, 0x3e5a2a, 0.1, 0, (Math.random() - 0.5) * 0.4));
+      for (let i = 0; i < 5; i++) weed.push(B(0.025, 0.22 + rng() * 0.12, 0.012, -0.1 + i * 0.05, 0.02, 0.1 + rng() * 0.04, 0x3e5a2a, 0.1, 0, (rng() - 0.5) * 0.4));
       attach(Bn.head, mat, weed);
       attach(Bn.chest, mat, [
         B(0.03, 0.34, 0.012, 0.16, 0.0, 0.12, 0x2e4a22, 0, 0, 0.15), B(0.03, 0.28, 0.012, -0.14, 0.04, 0.13, 0x3e5a2a, 0, 0, -0.1),
@@ -650,7 +651,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       const trail: Part[] = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        trail.push(B(0.1, 0.4 + Math.random() * 0.2, 0.012, Math.sin(a) * 0.18, -0.5, Math.cos(a) * 0.18, 0xa8e0d8, 0, a, 0));
+        trail.push(B(0.1, 0.4 + rng() * 0.2, 0.012, Math.sin(a) * 0.18, -0.5, Math.cos(a) * 0.18, 0xa8e0d8, 0, a, 0));
       }
       attach(Bn.hips, mat, trail);
       attach(Bn.head, mat, [E(0.026, 0.03, 0.01, 0.042, 0.125, 0.12, 0x0a1a18), E(0.026, 0.03, 0.01, -0.042, 0.125, 0.12, 0x0a1a18)]);
@@ -668,7 +669,7 @@ function dress(kind: MobKind, rig: Rig, mat: THREE.Material) {
       const rags: Part[] = [];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        rags.push(B(0.09, 0.22 + Math.random() * 0.16, 0.015, Math.sin(a) * 0.2, -0.32, Math.cos(a) * 0.2, 0x3a352c, 0, a, 0));
+        rags.push(B(0.09, 0.22 + rng() * 0.16, 0.015, Math.sin(a) * 0.2, -0.32, Math.cos(a) * 0.2, 0x3a352c, 0, a, 0));
       }
       attach(Bn.hips, mat, rags);
       attach(Bn.chest, mat, [0, 1, 2].map((i) => B(0.2 - i * 0.03, 0.018, 0.02, 0, 0.1 - i * 0.06, 0.135, 0xd8d2bc)));
@@ -750,7 +751,7 @@ export class Mob {
   atk: Attack | null = null;
   decal: Decal | null = null;
   hitDone = false;
-  phase = Math.random() * 6;
+  phase = rng() * 6;
   speed = 0;
   kx = 0;
   kz = 0;
@@ -762,14 +763,14 @@ export class Mob {
   private waitT = 0;
   /** has already broken and run once this life */
   private cowed = false;
-  strafeDir = Math.random() < 0.5 ? 1 : -1;
+  strafeDir = rng() < 0.5 ? 1 : -1;
   aimX = 0;
   aimZ = 0;
   wander = 0;
   wx: number;
   wz: number;
   summoned = false;
-  idleT = Math.random() * 5;
+  idleT = rng() * 5;
   /** stable network key: a spawn key ("w1") or a toy key ("t3") */
   key = "";
   /** the player this foe is after (multiplayer: the nearest one, re-picked now and then) */
@@ -801,7 +802,7 @@ export class Mob {
     this.poser = made.mouse ? null : new Poser(this.rig);
     this.x = this.wx = homeX;
     this.z = this.wz = homeZ;
-    this.yaw = Math.random() * Math.PI * 2;
+    this.yaw = rng() * Math.PI * 2;
     this.hp = this.cfg.hp;
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
@@ -856,7 +857,7 @@ export class Mob {
     else if (this.state === "tell") a.pose(this.swing, dt, k * 0.42, 1, 14);
     else if (this.state === "active") a.pose(this.swing, dt, 0.42 + k * 0.38, 1, 30);
     else {
-      if (this.state === "recover") this.swing = this.cfg.unarmed && a.has("Unarmed_Melee_Attack_Punch_A") ? (Math.random() < 0.5 ? "Unarmed_Melee_Attack_Punch_A" : "Unarmed_Melee_Attack_Punch_B") : this.kind === "undead_knight" || this.kind === "kennelmaster" ? "2H_Melee_Attack_Chop" : this.id % 2 ? "1H_Melee_Attack_Slice_Diagonal" : Math.random() < 0.5 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Stab";
+      if (this.state === "recover") this.swing = this.cfg.unarmed && a.has("Unarmed_Melee_Attack_Punch_A") ? (rng() < 0.5 ? "Unarmed_Melee_Attack_Punch_A" : "Unarmed_Melee_Attack_Punch_B") : this.kind === "undead_knight" || this.kind === "kennelmaster" ? "2H_Melee_Attack_Chop" : this.id % 2 ? "1H_Melee_Attack_Slice_Diagonal" : rng() < 0.5 ? "1H_Melee_Attack_Chop" : "1H_Melee_Attack_Stab";
       if (this.speed > this.cfg.run * 0.75) a.pose("Running_A", dt, undefined, this.speed / 4.2);
       else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : "Walking_A", dt, undefined, this.speed / 1.5);
       else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : "Idle", dt, undefined, 1, 5);
@@ -900,7 +901,7 @@ export class Mob {
       if (Math.hypot(o.x - this.x, o.z - this.z) > 8) continue;
       o.state = "chase";
       o.aggro = true;
-      o.cd = 0.7 + Math.random() * 0.9;
+      o.cd = 0.7 + rng() * 0.9;
     }
   }
 
@@ -1190,9 +1191,9 @@ export class Mob {
       case "idle": {
         this.idleT -= dt;
         if (this.idleT <= 0) {
-          this.idleT = 3 + Math.random() * 5;
-          const a = Math.random() * Math.PI * 2;
-          const r = Math.random() * (this.kind === "deer" ? 8 : 4);
+          this.idleT = 3 + rng() * 5;
+          const a = rng() * Math.PI * 2;
+          const r = rng() * (this.kind === "deer" ? 8 : 4);
           this.wx = this.homeX + Math.cos(a) * r;
           this.wz = this.homeZ + Math.sin(a) * r;
         }
@@ -1209,7 +1210,7 @@ export class Mob {
           } else {
             this.state = "chase";
             this.aggro = true;
-            this.cd = 0.4 + Math.random() * 0.6;
+            this.cd = 0.4 + rng() * 0.6;
             if (this.kind === "wolf") this.sfx.growl();
             else if (this.kind === "goblin" || this.kind === "redcap") this.sfx.shriek();
             else if (this.kind === "soldier" || this.kind === "mouse") this.sfx.wind();
@@ -1253,13 +1254,13 @@ export class Mob {
         let atk: Attack | null = null;
         if (cfg.mix) {
           const ok = cfg.attacks.filter((a) => d <= a.range && d >= (a.min ?? 0));
-          atk = ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+          atk = ok.length ? ok[Math.floor(rng() * ok.length)] : null;
         } else atk = cfg.attacks.find((a) => d <= a.range && (this.kind !== "horse" || a.name !== "charge" || d > 4)) ?? null;
         this.waitT -= dt;
         // melee foes take turns: no more than two wind up on one target at a time
         if (atk && this.cd <= 0 && !cfg.keep && this.busyOn(p) >= 2) {
           atk = null;
-          this.cd = 0.35 + Math.random() * 0.5;
+          this.cd = 0.35 + rng() * 0.5;
           this.waitT = 1;
         }
         if (atk && this.cd <= 0) {
@@ -1290,7 +1291,7 @@ export class Mob {
             want = cfg.speed * 0.7;
             wantX = -(p.z - this.z) * this.strafeDir;
             wantZ = (p.x - this.x) * this.strafeDir;
-            if (Math.random() < dt * 0.3) this.strafeDir *= -1;
+            if (rng() < dt * 0.3) this.strafeDir *= -1;
           }
           break;
         }
@@ -1301,7 +1302,7 @@ export class Mob {
           const tz = (p.x - this.x) * this.strafeDir;
           wantX = tx + (d < 3.2 ? this.x - p.x : p.x - this.x) * 0.6;
           wantZ = tz + (d < 3.2 ? this.z - p.z : p.z - this.z) * 0.6;
-          if (Math.random() < dt * 0.3) this.strafeDir *= -1;
+          if (rng() < dt * 0.3) this.strafeDir *= -1;
         } else if (d > close) {
           want = d > 6 ? cfg.run : cfg.run * 0.7;
           wantX = p.x - this.x;
@@ -1372,7 +1373,7 @@ export class Mob {
         if (this.t <= 0) {
           this.state = "recover";
           this.t = atk.recover;
-          this.cd = atk.cooldown + Math.random() * 0.6;
+          this.cd = atk.cooldown + rng() * 0.6;
         }
         break;
       }

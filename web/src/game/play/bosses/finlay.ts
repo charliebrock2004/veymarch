@@ -1,3 +1,4 @@
+import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -687,7 +688,7 @@ export class Finlay implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + Math.random() * 0.35;
+    this.cd = t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35;
     this.go("stalk", 0);
   }
 
@@ -763,15 +764,15 @@ export class Finlay implements Boss {
         }
         this.faceTo(p.x, p.z, 4.5 * this.pace, dt);
         this.cd -= dt;
-        if (this.phaseN >= 2 && this.recentHits.length >= 3 && Math.random() < 0.5) {
+        if (this.phaseN >= 2 && this.recentHits.length >= 3 && rng() < 0.5) {
           this.recentHits = [];
-          this.side = Math.random() < 0.5 ? 1 : -1;
+          this.side = rng() < 0.5 ? 1 : -1;
           this.go("evade", 0.45);
           break;
         }
         if (this.cd <= 0) {
           // one roll per decision; nothing fits yet: look again shortly
-          const r = Math.random();
+          const r = rng();
           this.cd = 0.35;
           if (this.phaseN === 1 && d < 3.4 && r < 0.3) {
             this.press.clear();
@@ -794,14 +795,14 @@ export class Finlay implements Boss {
           }
           if (d < 3.4) {
             this.comboI = 0;
-            this.comboN = this.phaseN === 3 ? 3 : Math.random() < (this.phaseN === 1 ? 0.45 : 0.6) ? 3 : 2;
+            this.comboN = this.phaseN === 3 ? 3 : rng() < (this.phaseN === 1 ? 0.45 : 0.6) ? 3 : 2;
             this.startBlow(true);
             break;
           }
         }
         if (d > 2.6) this.mv = (this.phaseN === 1 ? 2.6 : this.phaseN === 2 ? 3.6 : 4.1) * (d > 7 ? 1.15 : 1);
         else if (this.phaseN === 1) strafe = 1.3;
-        if (Math.random() < dt * 0.4) this.side = -this.side;
+        if (rng() < dt * 0.4) this.side = -this.side;
         break;
       }
       case "tell": {
@@ -825,7 +826,7 @@ export class Finlay implements Boss {
         if (this.t <= 0) {
           this.comboI++;
           if (this.comboI < this.comboN) this.startBlow(false);
-          else if (this.phaseN === 3 && Math.random() < 0.35 && p && d > 4) {
+          else if (this.phaseN === 3 && rng() < 0.35 && p && d > 4) {
             this.tx = p.x;
             this.tz = p.z;
             this.go("lungetell", 0.6);
@@ -894,7 +895,7 @@ export class Finlay implements Boss {
         const bumped = Math.abs(s.x - nx) + Math.abs(s.z - nz) > 0.05;
         this.x = s.x;
         this.z = s.z;
-        if (Math.random() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: Math.random() - 0.5, vy: 0.8, vz: Math.random() - 0.5, life: 0.5, size: 0.35, color: 0x4a4744, a: 0.5, grav: 1 });
+        if (rng() < 0.6) env.dust.emit({ x: this.x, y: this.y + 0.15, z: this.z, vx: rng() - 0.5, vy: 0.8, vz: rng() - 0.5, life: 0.5, size: 0.35, color: 0x4a4744, a: 0.5, grav: 1 });
         this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 1.6, 24 + (this.phaseN - 2) * 3, { knock: 3 });
         if (this.t <= 0 || bumped) this.go("recover", 0.7);
         break;
@@ -958,7 +959,7 @@ export class Finlay implements Boss {
         this.updateRite(dt);
         break;
       case "weak":
-        if (Math.random() < dt * 6) env.sparks.emit({ x: this.x + Math.sin(env.time * 5) * 0.6, y: this.y + 2.2, z: this.z + Math.cos(env.time * 5) * 0.6, life: 0.5, size: 0.18, color: 0xb8d070, grav: -0.5 });
+        if (rng() < dt * 6) env.sparks.emit({ x: this.x + Math.sin(env.time * 5) * 0.6, y: this.y + 2.2, z: this.z + Math.cos(env.time * 5) * 0.6, life: 0.5, size: 0.18, color: 0xb8d070, grav: -0.5 });
         if (this.t <= 0) this.recover(0.1);
         break;
       case "stagger":
@@ -1158,10 +1159,10 @@ export class Finlay implements Boss {
         break;
       case "rite":
         over = "rite";
-        if (Math.random() < dt * 14) {
+        if (rng() < dt * 14) {
           const hx = this.x + Math.sin(this.yaw) * 0.3 + Math.cos(this.yaw) * 0.2;
           const hz = this.z + Math.cos(this.yaw) * 0.3 - Math.sin(this.yaw) * 0.2;
-          env.sparks.emit({ x: hx + (Math.random() - 0.5) * 0.3, y: this.y + 2.3 + Math.random() * 0.3, z: hz + (Math.random() - 0.5) * 0.3, vy: 0.6, life: 0.9, size: 0.16, color: 0x8aa040, grav: -0.4 });
+          env.sparks.emit({ x: hx + (rng() - 0.5) * 0.3, y: this.y + 2.3 + rng() * 0.3, z: hz + (rng() - 0.5) * 0.3, vy: 0.6, life: 0.9, size: 0.16, color: 0x8aa040, grav: -0.4 });
         }
         break;
       case "weak":

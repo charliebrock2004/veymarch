@@ -1,3 +1,4 @@
+import { rng } from "../engine/rng";
 import type * as THREE from "three";
 import { Poser, buildHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import { weaponModel } from "./weapons";
@@ -178,7 +179,7 @@ export class Npc {
     this.x = s.x;
     this.z = s.z;
     this.yaw = s.face ?? 0;
-    this.wait = Math.random() * s.wait;
+    this.wait = rng() * s.wait;
     parent.add(this.rig.group);
   }
 
@@ -217,7 +218,7 @@ export class Npc {
       this.wait -= dt;
       if (this.wait <= 0 && !goHome) {
         this.i = (this.i + 1) % def.stops.length;
-        this.wait = def.stops[this.i].wait * (0.7 + Math.random() * 0.6);
+        this.wait = def.stops[this.i].wait * (0.7 + rng() * 0.6);
       }
       if (dp < 3.2 && act === "none") this.faceYaw = Math.atan2(player.x - this.x, player.z - this.z);
     }

@@ -1,3 +1,4 @@
+import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BOSSES } from "../../data/bosses.ts";
@@ -866,7 +867,7 @@ class Boe implements Boss {
         // trots up for a pat and sits, wagging; leave him long enough and he licks
         this.faceTo(p.x, p.z, 5, dt);
         if (d > 2.0) this.mv = Math.min(3.4, (d - 1.8) * 2);
-        if (Math.random() < dt * 0.35) this.sfx.yelp();
+        if (rng() < dt * 0.35) this.sfx.yelp();
         if (this.t <= 0) {
           this.lickOn = p;
           this.go("lick", 1.5);
@@ -921,24 +922,24 @@ class Boe implements Boss {
           this.go("lift", 0.8);
           break;
         }
-        if (this.stickCd <= 0 && this.sticks.length < 2 && Math.random() < (this.phaseN === 1 ? 0.45 : 0.25)) {
-          const a = Math.random() * Math.PI * 2;
-          const r = 1.6 + Math.random() * 1.6;
+        if (this.stickCd <= 0 && this.sticks.length < 2 && rng() < (this.phaseN === 1 ? 0.45 : 0.25)) {
+          const a = rng() * Math.PI * 2;
+          const r = 1.6 + rng() * 1.6;
           const c = this.clampArena(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, 2);
           this.tx = c.x;
           this.tz = c.z;
           this.stickCd = this.phaseN === 1 ? 7 : 10;
           this.go("fetch", 2.6);
-        } else if (this.phaseN === 2 && this.pulseCd <= 0 && Math.random() < 0.55) {
-          this.pulseCd = 8 + Math.random() * 3;
+        } else if (this.phaseN === 2 && this.pulseCd <= 0 && rng() < 0.55) {
+          this.pulseCd = 8 + rng() * 3;
           this.go("pulsetell", 0.95);
         } else if (d < 3) {
-          if (this.phaseN === 2 && Math.random() < 0.4) this.startPounce(p);
+          if (this.phaseN === 2 && rng() < 0.4) this.startPounce(p);
           else this.go("niptell", 0.45);
         } else if (d > 4 || this.phaseN === 2) {
-          if (this.phaseN === 2 && Math.random() < 0.45) this.startPounce(p);
+          if (this.phaseN === 2 && rng() < 0.45) this.startPounce(p);
           else {
-            this.chain = this.phaseN === 2 && Math.random() < 0.5 ? 1 : 0;
+            this.chain = this.phaseN === 2 && rng() < 0.5 ? 1 : 0;
             this.go("chargetell", this.phaseN === 2 ? 0.65 : 0.75);
           }
         }
@@ -970,7 +971,7 @@ class Boe implements Boss {
           if (this.chain > 0) {
             this.chain--;
             this.go("chargetell", 0.6);
-          } else if (Math.random() < 0.3) this.go("roll", 0.7);
+          } else if (rng() < 0.3) this.go("roll", 0.7);
           else this.recover(0.8);
         }
         break;
@@ -1001,7 +1002,7 @@ class Boe implements Boss {
           const sx = this.x + Math.sin(this.yaw) * 1.0;
           const sz = this.z + Math.cos(this.yaw) * 1.0;
           const c = this.clampArena(sx, sz, 1.5);
-          this.addStick("k" + ++this.stickSeq + Math.random().toString(36).slice(2, 4), c.x, c.z, STICK_T);
+          this.addStick("k" + ++this.stickSeq + rng().toString(36).slice(2, 4), c.x, c.z, STICK_T);
           this.go("drop", 0.6);
         }
         break;
@@ -1033,7 +1034,7 @@ class Boe implements Boss {
           this.x = this.tx;
           this.z = this.tz;
           this.strike((q) => Math.hypot(q.x - this.x, q.z - this.z) < 2.6, 18, this.x, this.z, { knock: 2.6 });
-          if (Math.random() < 0.35) this.go("roll", 0.7);
+          if (rng() < 0.35) this.go("roll", 0.7);
           else this.recover(1.0);
         }
         break;
@@ -1075,8 +1076,8 @@ class Boe implements Boss {
         this.faceTo(p.x, p.z, 3, dt);
         if (this.t <= 0) {
           this.flyA = Math.atan2(this.x - AX, this.z - AZ);
-          this.flyDir = Math.random() < 0.5 ? 1 : -1;
-          this.go("fly", 2.4 + Math.random() * 1.2);
+          this.flyDir = rng() < 0.5 ? 1 : -1;
+          this.go("fly", 2.4 + rng() * 1.2);
         }
         break;
       case "fly": {
@@ -1191,7 +1192,7 @@ class Boe implements Boss {
     else if (this.st === "pulsetell") glow = 1 + k * 1.8;
     else if (this.st === "pulse") glow = 2.2 * (1 - k) + 0.6;
     else if (this.st === "phase") glow = 1.6 + Math.sin(time * 14) * 0.4;
-    else if (this.st === "dying") glow = this.collarFall ? 0 : Math.random() < 0.5 ? 0.9 : 0.1;
+    else if (this.st === "dying") glow = this.collarFall ? 0 : rng() < 0.5 ? 0.9 : 0.1;
     else if (this.fighting && !PRE.includes(this.st)) glow = 0.55 + Math.sin(time * 4) * 0.2 + (this.phaseN - 1) * 0.15;
     this.collarMat.emissiveIntensity = glow;
 
@@ -1214,16 +1215,16 @@ class Boe implements Boss {
         break;
       case "pulsetell":
         dc?.show(0, this.x, 0, this.z, 0, 2.2, k, { color: 0xd8281a });
-        if (Math.random() < dt * 20) env.sparks.emit({ x: this.x + Math.sin(this.yaw) * 0.9, y: 1.2, z: this.z + Math.cos(this.yaw) * 0.9, vx: (Math.random() - 0.5) * 2, vy: 1.5, vz: (Math.random() - 0.5) * 2, life: 0.4, size: 0.16, color: 0xff4a2a, grav: 2 });
+        if (rng() < dt * 20) env.sparks.emit({ x: this.x + Math.sin(this.yaw) * 0.9, y: 1.2, z: this.z + Math.cos(this.yaw) * 0.9, vx: (rng() - 0.5) * 2, vy: 1.5, vz: (rng() - 0.5) * 2, life: 0.4, size: 0.16, color: 0xff4a2a, grav: 2 });
         break;
       case "divetell":
         dc?.show(0, this.tx, 0, this.tz, 0, 2.8, k, { color: 0xc8402a });
         break;
     }
     if (this.st === "charge" || this.st === "pounce") {
-      if (Math.random() < 0.6) env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: Math.random() - 0.5, vy: 1, vz: Math.random() - 0.5, life: 0.6, size: 0.4, color: 0x6a5a48, a: 0.6, grav: 1 });
+      if (rng() < 0.6) env.dust.emit({ x: this.x, y: 0.2, z: this.z, vx: rng() - 0.5, vy: 1, vz: rng() - 0.5, life: 0.6, size: 0.4, color: 0x6a5a48, a: 0.6, grav: 1 });
     }
-    if ((this.st === "dizzy" || this.st === "land") && Math.random() < dt * 6) {
+    if ((this.st === "dizzy" || this.st === "land") && rng() < dt * 6) {
       env.sparks.emit({ x: this.x + Math.sin(time * 5) * 0.7, y: this.y + 2.0, z: this.z + Math.cos(time * 5) * 0.7, life: 0.5, size: 0.18, color: 0xffe0a0, grav: -0.5 });
     }
 
@@ -1458,7 +1459,7 @@ class Boe implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = (this.phaseN === 1 ? 0.7 : this.phaseN === 2 ? 0.35 : 0.5) + Math.random() * 0.4;
+    this.cd = (this.phaseN === 1 ? 0.7 : this.phaseN === 2 ? 0.35 : 0.5) + rng() * 0.4;
     this.go("recover", t);
   }
 
@@ -1551,7 +1552,7 @@ class Boe implements Boss {
   private addStick(id: string, x: number, z: number, t: number) {
     const mesh = new THREE.Mesh(this.stickGeo, this.stickMat);
     mesh.position.set(x, this.env.groundAt(x, z) + 0.05, z);
-    mesh.rotation.y = Math.random() * Math.PI;
+    mesh.rotation.y = rng() * Math.PI;
     mesh.castShadow = true;
     this.parent.add(mesh);
     this.sticks.push({ id, x, z, t, snapped: false, mesh, decal: this.env.decals.get() });
@@ -1599,7 +1600,7 @@ class Boe implements Boss {
 
   private dropCollar() {
     this.parent.attach(this.collar);
-    this.collarFall = { vx: (Math.random() - 0.5) * 2, vy: 2.2, vz: (Math.random() - 0.5) * 2, spin: (Math.random() - 0.5) * 8, rest: false };
+    this.collarFall = { vx: (rng() - 0.5) * 2, vy: 2.2, vz: (rng() - 0.5) * 2, spin: (rng() - 0.5) * 8, rest: false };
     const p = this.collar.position;
     this.env.sparks.burst(18, p.x, p.y, p.z, 3, 0xff4a2a, 0.5, 0.15, { up: 2 });
     this.sfx.clack();

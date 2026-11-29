@@ -1,3 +1,4 @@
+import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
 import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -1211,6 +1212,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       tip, pad: padOn,
     };
   }
+  const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
   function push() {
     if (!subs.size) return;
     const s = snapshot();
@@ -2408,17 +2410,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (d > reach + r) return;
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - P.yaw), Math.cos(Math.atan2(dx, dz) - P.yaw)));
       if (ang > arc && d > r + 0.4) return;
-      let dmg = Math.max(1, Math.round(dmgBase * chain * (0.92 + Math.random() * 0.16)));
+      let dmg = Math.max(1, Math.round(dmgBase * chain * (0.92 + rng() * 0.16)));
       // Smacko: every fourth connecting hit lands twice
       if (w.id === "wpn_smacko" && hits === 0 && (hitChain + 1) % 4 === 0) {
         dmg *= 2;
         floater("Smack!", x, P.y + 2.6, z, "crit");
       }
       // a critical blow by luck; an opening by craft (a reeling foe, or a blade in the back)
-      const crit = Math.random() < tm.crit;
+      const crit = rng() < tm.crit;
       if (crit) dmg = Math.round(dmg * CRIT_MUL);
       if (open) dmg = Math.round(dmg * 1.25 * tm.opening);
       const dealt = hit(dmg);
+      if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
       if (crit || open) {
         sparks.burst(crit ? 16 : 10, x, P.y + 1.3, z, 6, crit ? 0xfff2a0 : 0xffb070, 0.4, 0.2, { up: 2, grav: 5 });
@@ -2487,7 +2490,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const key = mobKey.get(m);
       if (key && ZONES[m.zone].indoor) deadMobs.add(key);
       const drops: [string, number][] = [];
-      for (const [id, n, ch] of m.cfg.loot) if (Math.random() < ch) drops.push([id, n]);
+      for (const [id, n, ch] of m.cfg.loot) if (rng() < ch) drops.push([id, n]);
       if (drops.length) loot(drops);
       if (m.kind === "horse") {
         say("The rocking horse is still. The painted door is free.");
@@ -5165,6 +5168,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // test hooks for the browser harness (not used by the game)
   window.__veyr = {
+    /** test hooks: fix the gameplay random stream, and read back every player strike since load */
+    seed: (n: number | null) => seedRng(n),
+    combatLog: () => combatLog.slice(),
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;

@@ -1,7 +1,6 @@
 // Keeps what the game has already loaded so it opens with no connection. Single-player saves live on
 // the device already; this only covers the files. Shared worlds still need the network.
-const CACHE = "veyrmarch-v1";
-const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
+const CACHE = "veyrmarch-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -23,7 +22,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || req.headers.has("range")) return;
   const url = new URL(req.url);
   const own = url.origin === self.location.origin;
-  if (!own && !FONT_HOSTS.includes(url.hostname)) return;
+  if (!own) return;
   // the page itself: newest when online, the last one seen when not
   if (own && req.mode === "navigate") {
     e.respondWith(
@@ -50,7 +49,7 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  // everything else (icons, manifest, fonts): network first, kept copy if that fails
+  // everything else (icons, manifest): network first, kept copy if that fails
   e.respondWith(
     fetch(req)
       .then((res) => keep(req, res))

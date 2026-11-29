@@ -1,9 +1,9 @@
 // Fixed-view screenshots and render statistics, for comparing graphics changes.
 //   node scripts/shots.mjs --url http://127.0.0.1:4173/ --out ./shots --tag before [--quality high] [--views village,forest]
-// Needs Playwright with a Chromium (this repo's agent machines: /opt/node22/lib/node_modules/playwright).
 // Software WebGL is slow (~2 fps) and its colours are close to, not identical to, a phone GPU.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tap } from "./lib/harness.mjs";
 
 const arg = (k, d) => {
   const i = process.argv.indexOf("--" + k);
@@ -14,7 +14,7 @@ const out = arg("out", "./shots");
 const tag = arg("tag", "now");
 const quality = arg("quality", "high");
 const only = arg("views", "");
-const pw = await import(process.env.PLAYWRIGHT || "/opt/node22/lib/node_modules/playwright/index.mjs");
+const pw = await import(process.env.PLAYWRIGHT || "playwright");
 mkdirSync(out, { recursive: true });
 
 // [name, x, z, yaw (0 = north, +z), hour, dungeon, camera pitch tweak]
@@ -46,6 +46,7 @@ await ctx.addInitScript((q) => {
   } catch {}
 }, quality);
 const page = await ctx.newPage();
+page.setDefaultTimeout(600000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -55,13 +56,13 @@ try {
   await page.goto(url);
   await page.waitForSelector(".vm-title", { timeout: 240000 });
   await page.screenshot({ path: join(out, `${tag}-title.png`), timeout: 180000 });
-  await page.getByRole("button", { name: /^Single Player/ }).click();
-  await page.getByRole("button", { name: "New Character" }).click();
+  await tap(page, /^Single Player/);
+  await tap(page, "New Character");
   await page.waitForSelector(".vm-creator");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(out, `${tag}-creator.png`), timeout: 180000 });
   await page.locator(".vm-creator input").fill("Shots");
-  await page.getByRole("button", { name: "Wake in Hearthfen" }).click();
+  await tap(page, "Wake in Hearthfen");
   await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
   await V("god", true);
   await page.addStyleTag({ content: ".vm-hud,.vm-touch,.vm-toast,.vm-region{opacity:0!important}" });
