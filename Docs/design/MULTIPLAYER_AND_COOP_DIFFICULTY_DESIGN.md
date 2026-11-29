@@ -1,6 +1,11 @@
 # Veyrmarch multiplayer and co-op difficulty design
 
-Written 29 November 2026 from a reading of production commit `eb6ca56` (`devin/veyrmarch-overhaul`). Companion to `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md` §6A, `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` and the MP-* tasks in `Docs/programme/TRANSFORMATION_BACKLOG.md`.
+Written 29 November 2026 from a reading of production commit `eb6ca56` (`devin/veyrmarch-overhaul`). **Revised the same day after the owner's third review:**
+
+- the trust model is now explicit (§2.0);
+- sender authority uses a server-written topic (§2.3 A6);
+- health persistence (§2.3 B) and boss reward eligibility (§5.2) were redesigned;
+- campaign-wide co-op was added (§11). Companion to `Docs/programme/AAA_QUALITY_UPGRADE_PLAN.md` §6A, `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` and the MP-* tasks in `Docs/programme/TRANSFORMATION_BACKLOG.md`.
 
 **How this was established.** By reading the code: `web/src/net/*`, `web/src/game/play/remote.ts`, the multiplayer paths of `web/src/game/Game.ts`, `web/server/schema.sql`, `seed.sql`, `dev-server.mjs`, `rpc.test.mjs`, `web/src/game/data/zones.ts` and `bosses.ts`, `web/src/ui/Online.tsx`. The 26 server tests in `rpc.test.mjs` pass on PGlite (part of the 80 in `npm test`). **No multi-client session was run for this document**, either locally or against Supabase. KNOWN_ISSUES MP-1 records a two-browser test from October, but no multi-client script is committed. Every "works" below means "the code path exists and is consistent". It does not mean "a person has played it". Section 1's last column separates the two.
 
@@ -46,6 +51,23 @@ Legend: ✅ code path complete and covered by a server test; 🟡 code path exis
 **Solo-only systems** (`sharedNow()` returns false only in single player): hidden finds and rune stones, mining gates (ore walls), naming the dead (graves; part of Chapter II's Wasteland), bounties, Talent health bonus, boss rematches (client-only). The Codex (Marks counters, bestiary, Talents, finds, bounties, mining, naming) lives in `localStorage` under `veyrmarch.codex.<characterId>`, and in single player also in PGlite (`vm_solo_meta`). **Online, the Codex is device-local and client-trusted**, so a character's Marks and Talents do not follow them to another device.
 
 ## 2. Authority and security audit
+
+### 2.0 Trust model: what each stage actually protects
+
+The client-runner architecture is **not cheat-proof**, at any stage short of Stage C. This table is the contract. Nothing outside its "protected" column may be described as secure.
+
+| Threat | Stage A + B (private invite-code worlds) | Stage C (authoritative room host) |
+| --- | --- | --- |
+| Outsiders reading or writing a world's channel | **Protected** (private channels, RLS membership) | Protected |
+| A member forging *server outcomes*: items, XP, crowns, quest progress, world flags, boss death, unique rewards, revives, persisted health beyond plausible bounds | **Protected**: only SQL functions change them, from server-known facts and validated claims | Protected |
+| A member forging another member's server-written events (revive tokens, flags, boss deaths, kills) | **Protected**: those events are written by the database on a topic members cannot write to (A6) | Protected |
+| A dishonest **runner** simulating foes unfairly (foes that never hit, dying fast within plausibility bounds, attacks aimed at one friend) | **Not protected.** The lease proves *who* runs the zone, not that it runs honestly. The minimum-kill-time check bounds *how fast* rewards can be claimed; it does **not** prove that legitimate attacks happened | Protected: the host simulates |
+| A member's own **combat health** (taking less damage, ignoring hits) | **Not protected.** Player health is simulated on that player's device | Protected: the host owns health |
+| A member faking hits on normal foes within reach and timing bounds | **Partially**: receiver rules bound reach, swing timing and damage (recomputed from the weapon); a forger can still claim plausible hits that did not connect | Protected |
+| Reward leeching by an idle member | **Partially**: eligibility needs server-recorded damage or server-recorded mechanic actions (§5.2); a member can still contribute minimally | Same, plus host-observed activity |
+| Speed and teleport hacks | **Partially**: speed-checked saves; live positions bounded by receiver plausibility | Protected |
+
+**Consequence.** Stage A + B is the right bar for friends who invited each other: it protects everything that persists and everything one friend could take from another, and it stops outsiders. It does not make a cheating friend's fights fair, and nothing short of a host can. Public matchmaking, or any way for strangers to share a world, requires Stage C (D10).
 
 ### 2.1 Who decides what
 
@@ -93,7 +115,7 @@ The plan has three stages. Stage A and Stage B are required for the private-worl
 **Stage A: make the channel and the events honest (private worlds).**
 
 1. **Authenticated, private channels.** Give every device key a Supabase Auth identity, using anonymous sign-in or a short-lived custom JWT minted by an Edge Function after `vm_auth`. Store `auth.uid()` on `vm_players`. Open channels with `private: true` and RLS policies on `realtime.messages` that allow SELECT/INSERT on topic `vm-<world>` only for current members. Turn off "Allow public access" in Realtime settings. This closes F13. It needs owner decision D8 and must keep existing device keys working: link on first sign-in, never re-key.
-2. **Bind the sender.** Presence `cid` becomes the server-issued session id returned by `vm_enter` (stored on `vm_members.session`). Receivers ignore bundles whose `c` is not a present session of a current member. Realtime does not authenticate payload fields, so this blocks outsiders and accidents, not a member who forges another member's id. Stage B handles that.
+2. **Bind the sender.** Presence `cid` becomes the server-issued session id returned by `vm_enter` (stored on `vm_members.session`). Receivers ignore bundles whose `c` is not a present session of a current member. Realtime broadcast does **not** authenticate payload fields, so a member can still put another member's session id in a bundle. Therefore no peer bundle may carry an outcome (A6), and peer bundles are trusted only for display and for the runner's own plausibility-checked inputs.
 3. **Receiver-side rules.**
    - `hurt`, `hz`, `kill`, `breset`, `bmax` and all world snapshots are accepted only from the client the receiver currently believes is runner of that zone.
    - `revive` and `flag` are no longer accepted from peers at all; they come from server results (Stage B).
@@ -101,6 +123,7 @@ The plan has three stages. Stage A and Stage B are required for the private-worl
    - `hit` is accepted only from a sender whose last bundle places them within weapon reach + 1.5 m of the foe and whose action counter shows a swing in the last 600 ms; damage is recomputed by the runner from the sender's broadcast weapon id, never taken from `d`.
 4. **Sequence numbers.** Each bundle carries `q` (a per-session counter) and `t` (sender clock in ms). Receivers drop a bundle with `q` ≤ the last applied `q` from that session (F11). Events carry their own id, `${session}:${n}`, and receivers keep a 256-entry seen-set per sender.
 5. **Runner claim through the server.** New RPC `vm_claim_runner(p_zone)`: the server grants a lease on `(world, zone)` to one session for 6 s, renewed by the runner's heartbeat (which drops to a 2 s cadence while running). A snapshot is accepted only from the session holding the lease, as reported in the heartbeat answer and the `vm_claim_runner` result. This removes self-claimed `hs` and F9. Takeover still works: when a lease lapses, the next claimant gets it.
+6. **Server-written topic for outcomes.** Every event that changes another client's state in a way that matters is written by the database, not by a client: revive tokens, world flags, boss death and reset, mob death confirmations, encounter locks and phase changes. The writing SQL function calls `realtime.send(...)` on a separate topic `vm-<world>-srv`. RLS on `realtime.messages` gives members SELECT on that topic and **no INSERT**. Clients act on outcomes only from that topic, so a member cannot forge them. (Verify in the MP-04 spike that the project's Realtime version supports database-sent broadcast on private channels with this policy shape. If it does not, fall back to clients reading outcomes from the heartbeat or RPC response, which is slower but equally safe.)
 
 **Stage B: server-validated intents for every outcome.** New or changed RPCs. All of them are `security definer`, idempotent, and keyed by a client-generated intent id stored for 10 minutes.
 
@@ -112,12 +135,12 @@ The plan has three stages. Stage A and Stage B are required for the private-worl
 | `vm_down()` / `vm_revive_start(p_target)` / `vm_revive_finish(p_target)` | `revive` event | §6 | Server-held downed state, revive timer, resource |
 | `vm_parry(p_src, p_kind)` (bosses only) | `parry` event for bosses | Boss is in an attack window (the runner reports windows in its lease heartbeat, at most 1 per 0.3 s); caller in arena; per-boss stagger immunity (§4.5) | The server answers with granted or denied; the runner applies a stagger only on a granted parry |
 | `vm_boss_hit` (changed) | — | Add: heavy blows limited by the weapon's heavy recovery (from `vm_item_defs`); `p_behind` and `p_dizzy` accepted only inside the windows the runner reported (dizzy) or when the server-computed bearing from the last broadcast position agrees (behind) | Same pool, same rewards |
-| `vm_heartbeat` (changed) | — | Ignore `p_hp` for persistence; HP resets to max on `vm_enter` | Closes F8 (decision D13) |
+| `vm_heartbeat` (changed) | — | **Bounded health persistence** instead of trusting `p_hp`: the server accepts `hp_new ≤ hp_last + regen × Δt + Σ heals of items consumed through `vm_use` since the last beat`, never above `max_hp`, and any decrease. `vm_down` sets 0; `vm_died`/wake sets the wake value. This stops free heals without resetting health each session. It is still **not** health authority: combat damage is client-simulated (§2.0) | Closes F8 as a persistence exploit (D13 revised) |
 
 Two notes on Stage B:
 
 - **Why not one RPC per hit?** The cost would be several calls a second per player through PostgREST, and the latency would make combat feel laggy. Engagement plus a server-checked minimum kill time gives most of the protection for normal foes at about one call per foe per player.
-- **What Stage B does not stop.** A modified runner can still kill a foe quickly up to the minimum-time bound, and can still decide which attacks hit which player. That is acceptable for invite-only worlds of friends. It is not acceptable for strangers: that is Stage C.
+- **What Stage B does not stop** (see §2.0). The minimum-kill-time check is a **plausibility bound on reward rate**, not proof of attacks. The runner lease identifies the simulator; it does not make it honest. Player combat health is client-side. All three are accepted under the private-world trust model and are exactly what Stage C exists to close.
 
 **Stage C: authoritative room host (before public matchmaking).** A small server process per active world runs the enemy and boss simulation at 20 Hz, using TypeScript that is shared with the client (`mobs.ts`, `boss*.ts` logic split from rendering). Clients send intents (move, attack, parry, revive) and receive snapshots. Supabase stays the database of record; the host calls the same SQL functions with a service key. Options, to be costed in task MP-30 before any choice:
 
@@ -277,7 +300,15 @@ The rewards are in §5. Every co-op boss kill, and every elite pack at n ≥ 2, 
   - **A personal loot roll** at the kind's drop table. Materials have a per-character chance multiplier of `1/n` plus a minimum of 0.4 × the solo chance. Uniques never drop from normal foes.
   - **Kill credit** for quest steps and the bestiary, full for every participant.
 - **Eligibility.** The participant engaged this foe this spawn generation (`vm_engagements`). Or they are within 30 m of the death position and were engaged with the same pack within 20 s (an assist without a last hit). Downed participants still qualify if they engaged. Players merely nearby do not.
-- **Bosses.** Keep `vm_grants` and the soulbound unique index exactly as they are. Change eligibility to "dealt at least 3% of the fight's health, **or** revived someone, **or** was engaged in the arena for 60% of the fight's duration". Remove the "stood in the arena in the last 60 s" rule. Crowns and XP per participant stay at the boss's listed value: bosses are rare and gated. The co-op token is added (§4.8).
+- **Bosses.** Keep `vm_grants` and the soulbound unique index exactly as they are. Remove the "stood in the arena in the last 60 s" rule. Eligibility needs **both** of these:
+
+  1. **Presence.** Joined the encounter (`vm_encounter_join`) and was alive and in the arena, by heartbeats at the 2 s fight cadence, for at least 50% of the fight's duration.
+  2. **Contribution**, any one of:
+     - **(a)** server-priced damage (`vm_boss_hits`) ≥ `max(3%, 35% of a fair share = 0.35/n)` of the boss's health;
+     - **(b)** two or more server-validated mechanic actions (`vm_encounter_action`: winding a key, freeing a tethered player, standing on a grave, dousing a brazier), **or** two or more validated revives;
+     - **(c)** being the target of at least 20% of the boss's attacks while blocking or dodging, as reported by the runner. This option counts only together with (a) or (b) at 1.5% damage, because runner reports are trusted only under the private-world model.
+
+  A single revive or simple presence is never enough. Under the private-world trust model a member can still contribute minimally; that is accepted and recorded in §2.0. Crowns and XP per eligible participant stay at the boss's listed value. The co-op token is added (§4.8).
 - **Idempotence.** Every reward RPC takes the intent id plus `(world, mob, spawn_gen, character)` or `(world, boss, character)` as a unique key. A reconnect, retry or replayed message returns the stored result.
 - **Never two copies of a unique.** The existing unique index plus the `vm_add_item` soulbound check stay. Add a test that two worlds killing the same boss do not give one character two copies.
 
@@ -402,3 +433,19 @@ Only features that change how people play together:
 | Party frame with Marks and the revive pool | See what friends bring | U-06 | MP-39 |
 
 Rejected for now: public matchmaking (needs Stage C); PvP (no design support in the bible); raid sizes above four (the realm cap and Realtime budget).
+
+## 11. Multiplayer across the whole campaign
+
+The full campaign must be completable together. Requirements beyond the systems above, each tracked in the backlog:
+
+| Campaign need | Rule | Task |
+| --- | --- | --- |
+| Personal openings | Each new character plays its own cold open locally before joining the shared Hearthfen | CO-01 |
+| Quest progress together | Party kills, boss kills, flags and "reach" steps credit every eligible participant; `talk` and `give` steps are personal; quest offers use each character's own book | MP-15, CO-02 |
+| Different quest stages in one world | A player whose quest asks for a boss already dead in this world completes the step on reaching the arena (the step is met by the world flag); no soft locks | CO-03 |
+| Side stories with choices (the Missing Patrol) | Choices are personal; world consequences use the world's first choice, shown to later players as "already decided" | CO-04 |
+| Naming and exploration | Names carried are personal; laid-to-rest dead are world state for that spawn; places found are personal; mining walls are world | MP-10d, MP-41, MP-42 |
+| Cutscenes and boss intros | Played for everyone in the arena; any player may skip only their own view | CO-05 |
+| Ending | Every participant in the Grave King kill gets the epilogue quest; a player who was absent gets it on their next visit, from the world flag | CO-06 |
+| Communication without voice | Pings (look + tap: "here", "danger", "help"), the party frame, the boss bar's mechanic text, and distinct audio cues for co-op mechanics | CO-07 |
+| Late joiners in a finished world | See E2E Test E3 | CO-03 |

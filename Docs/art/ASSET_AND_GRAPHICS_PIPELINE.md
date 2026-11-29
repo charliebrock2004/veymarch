@@ -102,3 +102,22 @@ Keep the synthesised system (it is small and loads instantly). Add recorded fole
 | Compressed textures | 0 | grep |
 | IBL | none | grep |
 | Hearthfen at Low (headless counts) | ~250 draw calls, ~740 k triangles | OVERHAUL_NOTES |
+
+## 11. Assets required by the gameplay design (third audit)
+
+Only what `GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md` needs. Each is listed with the cheapest acceptable route. Placeholder art is allowed while mechanics are built; final art follows the boss sheets once approved (D5 revised).
+
+| Asset | Needed by | Route | Notes |
+| --- | --- | --- | --- |
+| Grave King arena: six court niches, two ghost braziers, the dais, the bone ward | BS-01 | Blender kit pieces, reusing the Citadel's materials | Breakable braziers need a broken state |
+| Courtiers | BS-01 | KayKit skeleton variants with crown/robe attachments | Shared rig and clips |
+| The Grave King's own model, sceptre, Grave Blade | BS-01 | Commission after the sheet is approved; KayKit skeleton warrior as placeholder (today) | Bible: "takes roll", not a reskinned Finlay |
+| Toy soldiers, music-box stalls, breakable nursery blocks | RG-01, BS-02 | Blender (low-poly, palette toy red) | Toy Aggro needs an awake/asleep pose |
+| Weapons for every family per tier (≈ 10 new models) | EC-02 | Blender from a shared trim sheet; tier by material, not by new silhouette | Silhouette per family; material per tier |
+| Reforged uniques | EC-03 | Material variants of each unique (metal tint, emissive) | No new meshes |
+| Hunt elites (nine) | EX-02 | Existing foe meshes + a named attachment, scars and tint | Each needs one readable silhouette change |
+| The Ossuary Deep floors and the Wardens' Rest | EG-02 | Existing interior kits re-lit and re-dressed | No new kit |
+| Epilogue dressing in Hearthfen (bell banners, trophy plaques, Boe's bed) | CP-01 | Props from the building kit | — |
+| Vault and drop ledge markers | GX-01 | Kit trim pieces | Readable at phone size |
+| Co-op pings and mechanic icons | CO-07 | SVG in the UI icon set | Shape-coded, not colour-only |
+| Status effect visuals: rot, burn, dread | RG-03, RG-04 | Particle + material tint | Low-tier variants required |

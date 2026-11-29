@@ -1,6 +1,6 @@
 # Veyrmarch transformation backlog
 
-Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb6ca56`.
+Companion to `AAA_QUALITY_UPGRADE_PLAN.md`. Written 29 November 2026 against `eb6ca56`; revised twice the same day (multiplayer workstream; gameplay workstream G after the third audit).
 
 **How to read a row.** Effort is in agent-days for an autonomous coding agent working with the harness (a human artist's time is listed separately where art is needed). Uncertainty: L = estimate unlikely to move more than 25%, M = could double, H = could triple or the approach may change. "Harness" means the Playwright scripts in `web/scripts` run against `vite preview`. "Device" means a real phone from the reference list in the plan §8.3; a task with a device test is not done until that test has run on hardware.
 
@@ -132,6 +132,133 @@ Public matchmaking additionally requires Stage C (MP-30S, then its implementatio
 
 **Old IDs mapped:** M-01 → MP-10a..f; M-02 → MP-20/21 (remote sync already exists; only latency and ordering remain); M-03 → MP-30/34/14; M-04 → MP-01..07; M-05 → MP-39; M-06 → MP-37; M-07 → MP-38; M-08 → MP-24; M-09 → MP-T5.
 
+## Workstream G — Gameplay foundations, campaign and endgame (third audit)
+
+Design: `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md` ("campaign §n"), `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md` ("map §n"). Evidence: `GAMEPLAY_QUALITY_AUDIT.md`. Tests: `END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` (Tests A–F).
+
+**Rule.** Foundations (G1, G2) come before new content (G4–G6). New content must not be built on the single-instant hit test or the shared moveset.
+
+### G0 — Immediate fixes and test baselines (no owner input needed)
+
+| ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E2E-02 | P0 | **Capture checkpoint save fixtures from today's build** before any gameplay change: solo PGlite exports and realm fixtures at each main-quest boundary (`q_bell` … `q_wasteland`), plus mid-step states | MP-T0 | `fixtures/e2e/*` | 2 (M) | Fixtures load in today's build and are committed | E2E Test B1 |
+| CP-02 | P0 | Ending text: stop showing Finlay's text after the Grave King; show the boss-appropriate interim text until CP-01 lands | — | `App.tsx` `Ending` | 0.25 (L) | Correct text after each ending trigger | Harness |
+| CP-06 | P1 | Rename the Hearthfen villagers Holt, Elspeth, Old Maree (`npcs.ts` v1–v3) | — | `npcs.ts` | 0.25 (L) | No duplicate NPC names across zones | Unit check over all NPC tables |
+| CP-08 | P0 | Soft level gates: `q_keep` and `q_wasteland` offered below their level with a warning; server `vm_quest` start check becomes a recommendation for main quests | — | `quests.ts`, `schema.sql`, `Game.ts` objective text | 1 (L) | No "reach level N" grind prompt on the main path | L1 + E2E A |
+| E2E-01 | P0 | Campaign driver: route files, combat and boss routines, checkpoints, report (E2E spec §1) | MP-T0 | `web/scripts/e2e/*` | 5 (H) | Bot completes Act I from title on today's build | Self |
+| E2E-03 | P0 | Test A bot run on **today's** build to the Grave King; record bottlenecks as baseline | E2E-01 | — | 2 (M) | Baseline report filed | — |
+
+### G1 — Combat and movement foundations
+
+(extends Phase 2's K-, N- and A- tasks; listed here so the order is explicit)
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| K-01, N-02 | P0 | Swept hits on clip active windows (already defined) | T-02 | 8 (M) | A swing that visually misses never damages (captured frames) | Unit + harness |
+| K-02 | P0 | **Revised:** six families with the movesets, timings, stamina and poise in campaign §6.2, as data in `items.ts` | K-01 | 6 (M) | Each family's chain, heavy, charged and running attacks play; family specials work (riposte, quickstep, cleave ignore-guard, slam, brace, hyper-armour) | Harness per family; human feel test |
+| K-03 | P0 | Poise and stagger for player and foes (campaign §6.4; shares MP-32) | K-01 | 3 (M) | Poise values in data | Unit |
+| K-09 | P1 | Equip load: roll timing by load; HUD indicator | K-02 | 1.5 (L) | Light/medium/heavy rolls differ as specified | Unit + harness |
+| K-10 | P1 | Crits as poise hits; back attacks; finishers on staggered humanoids | K-03, N-03 | 3 (M) | — | Harness |
+| K-11 | P2 | Bestiary mastery earns an earlier tell cue (+60 ms) | — | 1 (L) | — | Unit |
+| K-12 | P2 | In-fight adaptation (packs switch to flanking; parried attacks used less) | I-02 | 2 (M) | Fair and readable in human test | Human |
+| GX-01 | P1 | Movement tuning: acceleration, turn rate in attacks, slope speed, vault/drop at authored ledges (no free jump) | N-01 | 3 (M) | Campaign §6.1 numbers; vault prompts only where authored | Harness |
+| GX-02 | P1 | Feedback by weapon: hit-stop, shake caps, surface impacts (F-01), haptics (U-19) | K-02 | 2 (L) | — | Human feel test |
+
+### G2 — Enemy roles and AI
+
+(refines I-01..I-06)
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| EN-01 | P1 | Assign roles per kind (campaign §6A) in data; add missing behaviours: croc surface tell, drowned grab, necromancer raise, ghost fade, Standard Bearer aura, Confessor chant, Kennelmaster whip, shield lines | K-03 | 8 (M) | Each region mixes ≥ 3 roles; each new behaviour has a tell |
+| EN-02 | P1 | Perception (sight cone, hearing), search state, caster retreat, night variants (= I-03, I-05) | I-01 | 4 (M) | Sneaking up on a camp works; breaking line of sight works |
+| EN-03 | P2 | Foe mix-ups per family (= K-08) | EN-01 | 3 (M) | ≥ 3 patterns per family |
+
+### G3 — Bosses
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| BS-01 | P0 | **Rebuild the Grave King** to campaign §7.4: new module, arena niches, braziers, court roll-call, duel, mass call, name ward; solo and co-op | K-01, K-03, MP-30, A-05..08 (placeholder art ok) | 10 (H) | Plays nothing like Finlay; naming reduces the court; all phases have tells and subtitles | Boss harness solo and n = 2, 4; human test |
+| BS-02 | P1 | Cookie upgrades (breakable blocks, attack notes, back-stitch from perch, Ember on the box cloth) | K-03 | 3 (M) | — | Boss harness |
+| BS-03 | P1 | Boe upgrades (sheathe intro choice, collar weak point, Hound Bell before the fight, sleeps not dies if P3) | P3 decision | 3 (M) | — | Boss harness |
+| BS-04 | P1 | Finlay upgrades (ring floor loss between phases, rite against edges, ending as P1) | P1 decision | 3 (M) | — | Boss harness |
+| BS-05 | P1 | Boss presentation: intros (C-01/C-02), reward cards, world-change beats per boss | C-01 | 3 (M) | Each world change in campaign §7 visible after the kill | E2E A |
+
+### G4 — Campaign, quests and story
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| CP-01 | P0 | `q_epilogue` and the ending sequence (campaign §8) with village changes from flags; credits; free play | BS-01, D17 | 4 (M) | Ending plays after the Grave King, solo and online | E2E A8, C5 |
+| CP-03 | P1 | Main quest rewrites (map §2) with **save mapping table** for in-progress steps | E2E-02 | 5 (M) | Every fixture at every step loads and can finish | E2E B |
+| CP-04 | P1 | Side quest keep/rewrite/cut (map §3) with migration (cut quests auto-complete with their old reward) | E2E-02 | 3 (M) | No in-progress quest strands | E2E B |
+| CP-05 | P1 | Six authored side stories (map §3) | CP-04, RG-* | 3 each (M) | Each has a place, a person and a turn | Human |
+| CP-07 | P2 | Tanic's two reveals (P4) | P4 decision | 1.5 (L) | — | E2E A |
+| CP-09 | P1 | Opening flow: Begin / Play with friends; first character skips world creation; 3 taps to control; link-join (campaign §2) | U-01 | 3 (M) | ≤ 3 taps; old worlds still listed | E2E A1 |
+| CP-10 | P1 | First ten minutes and first hour sequence (campaign §3, §4): cold open prompts, the sheep-pen wolf, Mara's forge lesson, the Redcap as parry teacher, prompts shown once | CP-09, K-02 | 5 (M) | Human testers use roll, block, parry, lock without reading a manual | E2E A2–A4 human |
+
+### G5 — Regions, exploration, economy
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| RG-01 | P1 | Toy Aggro (Act I) | EN-01 | 3 (M) | Toys wake while Cookie lives; stop after |
+| RG-02 | P2 | Law in Harrenvale (warn, fine, `q_oath` salute) | — | 3 (M) | Crowns sink works; never a fail state |
+| RG-03 | P1 | Knee-deep water rules and **rot** status; Rot Tonic cures | — | 3 (M) | — |
+| RG-04 | P1 | Naming (solo exists; online MP-10d) feeds the Grave King; **dread** fields | BS-01 | 2 (M) | — |
+| EX-01 | P1 | Curated exceptional places, three per region (campaign §5); **replaces E-01..E-03's per-zone checklist** | A-20..22 | 2–4 each (M) | Each place has a hint (rumour, stone, view) and a reward with a job |
+| EX-02 | P2 | Hunts replace the bounty board (nine named elites with lairs); existing bounty progress converted to crowns on first load | EN-01 | 2 each (M) | — |
+| EX-03 | P2 | Rumours bought at Odo's tavern | — | 1 (L) | — |
+| EC-01 | P1 | Remove Iron Pick from Holt's stock; Cookie's Pickaxe gates iron | — | 0.25 (L) | Owned picks kept |
+| EC-02 | P1 | Weapons for every family at every tier from iron (map §6.1) | K-02, A-11 | 4 + art (M) | — |
+| EC-03 | P1 | Reforging uniques (`vm_items.tier`), unlocked by *Maren's Name* | CP-05 | 3 (M) | Old uniques unchanged until reforged |
+| EC-04 | P1 | Crown sinks (map §7.2) | EC-03, RG-02 | 2 (L) | Economy band in E2E §4 |
+| EC-05 | P2 | Set bonuses that change play; Grave Iron 3-piece; Ruined Banner gets a use or is cut | — | 2 (L) | — |
+| EC-06 | P1 | Disciplines (= R-01, D1) | D1 | 3 (M) | Spent points kept |
+
+### G6 — Endgame
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| EG-01 | P2 | Warden Rematches online with variants and modifiers (= MP-44 + content) | BS-01..04 | 4 (M) | — |
+| EG-02 | P2 | The Ossuary Deep (five floors) and the Wardens' Rest echoes (P5) | P5 decision, BS-* | 10 (H) | — |
+| EG-03 | P2 | Mark "Sworn" rank; weapon mastery moves (R-02) | EC-06 | 4 (M) | — |
+| EG-04 | P3 | The Unshriven mode; New Game Plus | EN-02 | 5 (M) | — |
+| EG-05 | P2 | Levels 21–25 from endgame content only; verify with the XP model | CP-08 | 1 (L) | E2E level bands met |
+
+### G7 — Co-op across the campaign
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| CO-01 | P1 | Personal cold open for each new online character | CP-10 | 1 (L) | — |
+| CO-02 | P0 | Quest credit rules (MP design §11) | MP-15 | 2 (M) | E2E C2 |
+| CO-03 | P0 | No soft locks across mixed quest stages and finished worlds | CO-02 | 2 (M) | E2E E3, F5 |
+| CO-04 | P2 | Choice consequences in shared worlds | CP-05 | 1 (L) | — |
+| CO-05 | P1 | Shared intros; personal skip | C-01 | 1 (L) | — |
+| CO-06 | P0 | Epilogue for every participant and late arrivals | CP-01 | 1 (L) | E2E C5 |
+| CO-07 | P1 | Pings and audio cues for co-op mechanics (no voice needed) | U-06 | 2 (L) | Human party test completes mechanics without voice |
+
+### G8 — End-to-end tests and quality measurement
+
+| ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| E2E-04 | P0 | Test B (returning player) on every PR that touches saves, quests, items or the SQL | E2E-02 | 2 (M) | CI |
+| E2E-05 | P0 | Tests C and D on L3 nightly and L4 before release | E2E-01, MP-T2 | 3 (M) | Reports |
+| E2E-06 | P0 | Tests E and F | E2E-05 | 2 (M) | Reports |
+| E2E-07 | P0 | Human playtests at each milestone (E2E §5) | Owner | People | Forms filed |
+| E2E-08 | P1 | Opt-in anonymous telemetry (`vm_telemetry`, 90-day retention, Settings toggle) | D17 | 2 (M) | Privacy review by owner |
+| E2E-09 | P1 | Gameplay quality report per milestone (audit §9) | E2E-07 | 1 per report | Filed |
+
+### Game-complete gate
+
+The game can be called complete only when all of these hold:
+
+1. The MP release gate is met.
+2. G0–G4 and G7 are done.
+3. EX-01 is done for every region, and EC-01..EC-04 are done.
+4. EG-01 and EG-02 are done.
+5. E2E Tests A–F pass, both bot and human.
+6. The latest gameplay quality report shows every area inside its band, or the owner accepts each deviation in writing.
+
 ## Phase 1 — Rendering and asset foundation
 
 | ID | Pri | Task | Depends | Systems / files | Effort (unc.) | Acceptance | Tests |
@@ -220,9 +347,9 @@ Public matchmaking additionally requires Stage C (MP-30S, then its implementatio
 
 | ID | Pri | Task | Depends | Effort (unc.) | Acceptance |
 | --- | --- | --- | --- | --- | --- |
-| E-01 | P1 | One authored hidden place per zone (cave, crypt, treehouse) with a named reward | A-20..22 | 2 per zone (M) | 9 places, each with a rumour pointing to it |
-| E-02 | P2 | One optional mini-boss per outdoor zone | K-03 | 2 each (M) | — |
-| E-03 | P2 | One environmental puzzle per zone | — | 1.5 each (M) | — |
+| E-01 | — | **Replaced by EX-01** (curated places, not a per-zone checklist) | — | — | — |
+| E-02 | — | **Replaced by EX-02** (Hunts) | — | — | — |
+| E-03 | — | **Folded into EX-01** (puzzles only where a place needs one) | — | 1.5 each (M) | — |
 | E-04 | P2 | Hearthfen NPC day schedules | I-01 | 3 (M) | Villagers sleep, work, eat |
 | E-05 | P2 | Roaming merchant on the Kingsroad | E-04 | 1.5 (L) | — |
 | E-06 | P2 | World events: goblin raid on the road; night of the dead in the Wasteland (party scaling via MP-30) | I-03, MP-30 | 4 (M) | Both work solo and in realms |
@@ -234,7 +361,7 @@ Public matchmaking additionally requires Stage C (MP-30S, then its implementatio
 | I-04 | P2 | Family roles (shield, thrower, shaman healer; wolves flank) | I-02 | 4 (M) | — |
 | I-05 | P2 | Night variants and night-only foes | I-03 | 2 (L) | — |
 | I-06 | P2 | Named roaming elites that remember you | I-03 | 3 (M) | — |
-| R-01 | P1 | Implement D1 (evidence-gated Disciplines) with save migration that keeps spent points | D1 | 3 (M) | Old saves keep every node; new nodes need evidence |
+| R-01 | P1 | Implement D1 (evidence-gated Disciplines) with save migration that keeps spent points (= EC-06) | D1 | 3 (M) | Old saves keep every node; new nodes need evidence |
 | R-02 | P2 | Weapon-family Marks unlocking one move each | K-02, R-01 | 3 (M) | — |
 | R-03 | P2 | Set bonuses that change play | K-02 | 2 (M) | — |
 | R-04 | P2 | Boss uniques that open new ways through old zones | E-01 | 3 (M) | — |

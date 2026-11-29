@@ -194,3 +194,11 @@
 - What changed: documents only. New `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md`; the plan, mandate, backlog and pipeline doc revised (multiplayer workstream from Phase 0, release gate, decisions D8–D14, risks, frame-time and PR #1 corrections).
 - Evidence: code reading of `eb6ca56` (`web/src/net/*`, `play/remote.ts`, `Game.ts` net paths, `server/schema.sql`, `seed.sql`, `rpc.test.mjs`). The 26 server tests pass on PGlite as part of `npm test`.
 - Not run: no multi-client session (local or Supabase); no access to the live database; PR #1 check results not readable.
+
+## 2026-11-29 — Third audit: gameplay, campaign, combat, progression, endgame (docs only)
+
+- Verified: production still `dpl_3ByAL6yFN85Dz34oVKUksU7Qd4pN` @ `eb6ca56`; no new commits on any branch.
+- New: `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md`, `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`, `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md`, `Docs/programme/END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md`.
+- Revised: the plan (§6B, §10 order, §11B decisions re-audited), backlog (Workstream G, game-complete gate), mandate (§5B), multiplayer design (trust model §2.0, server-written topic, bounded HP, stricter boss eligibility, campaign co-op §11), multiplayer test spec (SEC-15..18), asset pipeline (§11).
+- Key findings from code: the Grave King is Finlay's duel recoloured (`graveking.ts`); the ending shows Finlay's text after the Grave King; level gates are hard server checks; Soulbreaker opens one solo-only wall; Iron Pick sold in Harrenvale; duplicate NPC names.
+- Not run: no campaign playthrough; pacing and economy figures are computed from data.

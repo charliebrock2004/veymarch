@@ -1,6 +1,6 @@
 # DEVIN — MASTER VEYRMARCH TRANSFORMATION MANDATE
 
-Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`; revised the same day to add the multiplayer mandate (§5A).
+Issued by Charlie Brock (owner). Prepared 29 November 2026 against production commit `eb6ca56` on `devin/veyrmarch-overhaul`; revised the same day to add the multiplayer mandate (§5A) and, after the third audit, the gameplay mandate (§5B).
 
 You are the implementing engineer for VEYRMARCH — The Sealed Continent, a third-person medieval action RPG that runs in the browser (React, TypeScript, Vite, three.js) with Supabase realms for online play and PGlite for single player. It is live at https://veyrmarch.vercel.app.
 
@@ -10,7 +10,11 @@ Your job is to execute the approved transformation in `Docs/programme/AAA_QUALIT
 - `Docs/programme/REUSABLE_CODE_RESEARCH.md` before adding any dependency or asset;
 - `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` before any change to `web/src/net`, `web/server`, enemy or boss code, rewards, revive or saves.
 
+- `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md`, `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`, `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md` and `Docs/programme/END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` before any change to combat, enemies, bosses, quests, items, economy, progression or the opening.
+
 Multiplayer is a priority for the owner. It runs as its own workstream from your first week (§5A), not after the graphics work.
+
+**Completing this project means completing the player experience**: a coherent beginning, middle, ending and post-campaign, solo and with friends. Implementing technical features is not completing it. Read §5B before you start.
 
 ## 1. The ambition, and the honest ceiling
 
@@ -21,7 +25,7 @@ The reachable visual target is **stylised-real** (art bible §3) with "Painted D
 ## 2. Authority
 
 1. Owner decisions in `Docs/programme/DECISIONS.md` (create it in task P0-02).
-2. `AAA_QUALITY_UPGRADE_PLAN.md`, `TRANSFORMATION_BACKLOG.md`, and for multiplayer `MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `MULTIPLAYER_TEST_SPECIFICATION.md`.
+2. `AAA_QUALITY_UPGRADE_PLAN.md`, `TRANSFORMATION_BACKLOG.md`, for multiplayer `MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and `MULTIPLAYER_TEST_SPECIFICATION.md`, and for gameplay `GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`, `QUEST_NARRATIVE_AND_PROGRESSION_MAP.md` and `END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md`.
 3. `Docs/design/MASTER_GAME_DESIGN_BIBLE.md` for what the game is (lore, pillars, cast, tone).
 4. `Docs/art/ART_DIRECTION_BIBLE.md` for look and feel.
 5. `Docs/architecture/TECHNICAL_ARCHITECTURE_BIBLE.md` for principles. Where it assumes Unity, the web implementation decisions in the plan win.
@@ -36,8 +40,9 @@ If two sources conflict and the conflict is not already resolved in the plan §4
 2. **Establish the baseline yourself.** `cd web && npm ci && npm test && npm run build`. Record pass counts, durations and chunk sizes in `DEVELOPMENT_LOG.md`. The plan measured 80 passing tests and a 1,207.7 kB game chunk; if yours differ, find out why.
 3. **Run the harness.** `web/scripts/tour.mjs`, `play.mjs`, `qa.mjs`, `boss.mjs`, `bossfight.mjs`, `lock.mjs`. Note: the scripts import Playwright from a hard-coded path (`/home/ubuntu/repos/chalkline-v4/...`) via the `PLAYWRIGHT` env var; make them resolve a local `playwright` dev dependency instead (part of P0-06). Block `fonts.googleapis.com` or self-host fonts first (P0-05), or screenshots stall.
 4. **Run the multiplayer baseline** (MP-T0, MP-T1). Build the multi-client harness, run every scenario in the test specification against today's code on the local realm (`npm run realm`, `?realm=local`), and file the results. Do not change multiplayer code before this baseline exists.
-5. **Check the owner decisions D1–D14** in the plan §11. Tasks that depend on an open decision are blocked; everything else is not.
-6. **Do not merge PR #1 until P0-03a is met:** a green CI run on its head commit, harness evidence attached, and the current production deployment id recorded as the rollback point. CI is configured to run on pull-request events, so PR #1 may have runs, but nobody has recorded their result and pushes to `devin/**` do not trigger CI.
+5. **Check the owner decisions D1–D19** in the plan §11 and §11B. Tasks that depend on an open decision are blocked; everything else is not.
+6. **Capture save fixtures from today's build (E2E-02)** before you change any gameplay, quest, item or SQL code. They are the proof that every later change preserves real players' progress.
+7. **Do not merge PR #1 until P0-03a is met:** a green CI run on its head commit, harness evidence attached, and the current production deployment id recorded as the rollback point. CI is configured to run on pull-request events, so PR #1 may have runs, but nobody has recorded their result and pushes to `devin/**` do not trigger CI.
 
 ## 4. How to work
 
@@ -130,9 +135,33 @@ Use the backlog's stage tables for dependencies.
 
 **Multiplayer is production-ready only when the backlog's MP release gate is fully met.** Report progress against that list, item by item.
 
+## 5B. Gameplay mandate
+
+You must:
+
+1. **Audit the real implementation before every major workstream.** Before combat, bosses, quests, economy or any region work, re-read the code and data that the design cites. Note differences in `DEVELOPMENT_LOG.md`, and update the design if the code has moved.
+2. **Preserve saves and functionality.** Every change to quests, items, progression or SQL runs E2E Test B against the fixtures from E2E-02. Never lower a level, remove an item, re-offer a finished quest, or strand an in-progress step.
+3. **Work incrementally.** One backlog ID per PR; feature flags for anything that changes feel (movesets, poise) until human feel tests pass.
+4. **Foundations before content.** G0 and G1 (swept hits, movesets, poise) come before new content. No new boss, quest or region mechanic is built on the old single-instant hit test.
+5. **Integrated systems.** A quest, its region mechanic, its rewards and their place in the economy ship together, so nothing arrives without a purpose.
+6. **Measurable feel.** Each combat and movement change states its numbers (timings, windows, poise), tests them in Node where possible, and is judged by a human feel test at the milestones in the E2E spec §5.
+7. **Test whole sequences.** Every quest and boss change runs the relevant E2E bot segment from its checkpoint to the next.
+8. **Test solo and co-op.** Every campaign change is tested solo (Test A) and at n = 2 (Test C) before merge; n = 4 nightly.
+9. **Verify rewards and saves** after every boss, quest and economy change: once-only rewards, no duplicate uniques, correct per-participant co-op rewards.
+10. **Present important moments well.** A boss kill, a new region, a Mark rank, a unique reward and the ending each get their presentation task (BS-05, C-01..C-05, CP-01) before the related feature is called done.
+11. **Reuse open source** where licences permit (§5).
+12. **Use the approved asset pipeline** (`ASSET_AND_GRAPHICS_PIPELINE.md`); placeholder art is allowed for mechanics, never as final.
+13. **Keep the backlog current.** Add discovered tasks with IDs; mark replaced ones; never delete history.
+14. **Run automated tests and human playtests** at the milestones; file the gameplay quality report (audit §9) at each.
+15. **Deploy only verified releases** through the approved GitHub → Vercel workflow (§4).
+
+**Canon.** Do not implement canon proposals P1–P5 or any new lore until the owner has decided D15–D18. Build the mechanics that do not depend on them first (BS-01 does not depend on P2).
+
+**Do not stop early.** The first visual overhaul, the first boss improvement, or the first working multiplayer session is not the end. Continue through every unblocked task until the **game-complete gate** in the backlog is met, pausing only for the blockers in §8.
+
 ## 6. Order of work
 
-Follow the phases in the plan §10. Within a phase, take the lowest-numbered P0, then P1 tasks whose dependencies are met. Rough order:
+Follow the exact order in the plan §10 ("The exact order Devin works in"); it interleaves Workstreams G and MP with the rendering phases. Within a phase, take the lowest-numbered P0, then P1 tasks whose dependencies are met. Rough order:
 
 1. **Phase 0:** P0-04, P0-05, P0-06, P0-07, P0-08, P0-11, P0-12, P0-13 and MP-T0, MP-T1, MP-T3 (no owner input needed); P0-03a once CI and the smoke test exist; P0-01, P0-02, P0-03b/c, P0-09, P0-10, MP-T2 once the owner has decided D2, D3, D6, D7, D9.
    - **Workstream MP** runs alongside every phase from here, in the order in §5A.
@@ -179,3 +208,10 @@ Multiplayer reporting additionally lists, per session:
 - security tests passing;
 - open multiplayer issues by severity;
 - the latest measured Realtime peak against quota.
+
+Gameplay reporting additionally lists, per session:
+
+- E2E segments run (bot) and their results;
+- human playtests held and the form summaries;
+- fixtures that failed to load, if any;
+- progress against the game-complete gate, item by item.

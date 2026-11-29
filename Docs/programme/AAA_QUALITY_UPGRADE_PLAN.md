@@ -12,6 +12,10 @@ Companion documents:
 | `Docs/programme/REUSABLE_CODE_RESEARCH.md` | OpenWiki status, open-source code, asset sources, licences |
 | `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` | Multiplayer audit, authority and security design, Chapter II online, co-op challenge, rewards, revive, sync, progression |
 | `Docs/programme/MULTIPLAYER_TEST_SPECIFICATION.md` | Multiplayer test layers, 26 scenarios, security assertions, soak test |
+| `Docs/programme/GAMEPLAY_QUALITY_AUDIT.md` | Third audit: every system classified, pacing and economy from data, what to keep, cut, build |
+| `Docs/design/GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md` | The player journey from first launch to endgame; combat, enemies, bosses, regions, ending |
+| `Docs/design/QUEST_NARRATIVE_AND_PROGRESSION_MAP.md` | Quests, flags, NPC arcs, progression, equipment, economy, resources, save migration |
+| `Docs/programme/END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` | Solo, two- and four-player campaign tests, mixed progression, failure recovery, human playtests |
 
 ## 0. Read this first
 
@@ -243,6 +247,45 @@ Private invite-code worlds of up to four players; characters and inventories hel
 
 The backlog's **MP release gate** is the definition: Stage A + B, Chapter II online, fair rewards, server revive, the encounter system with measured balance, smooth recoverable sync within quota, every Gate scenario in the test specification, and an accepted 60-minute soak. Four browser windows joining a room is not evidence of readiness.
 
+## 6B. Gameplay, campaign and endgame (third audit)
+
+The third audit (`GAMEPLAY_QUALITY_AUDIT.md`) found that the game's foundations are better than its whole.
+
+**What works:**
+
+- the tone;
+- fair, readable combat;
+- three distinct bosses;
+- Marks;
+- NPC reactivity;
+- the server rules.
+
+**What holds it back:**
+
+- the last boss of the available campaign (the Grave King) is Finlay's duel recoloured, and the ending shows Finlay's text;
+- one moveset for every weapon, and a single-instant hit test;
+- no through-line story;
+- errand side quests and hard level gates that force grinding;
+- uniques obsolete on arrival, and picks that open nothing;
+- zones without their own mechanic;
+- nothing after the ending;
+- co-op that asks for no teamwork.
+
+The design (`GAMEPLAY_EXPERIENCE_AND_CAMPAIGN_DESIGN.md`):
+
+- turns the nine zones into four acts and an epilogue;
+- rebuilds the opening (3 taps to control, a cold open that teaches by play);
+- gives every weapon family its own moveset;
+- assigns enemy roles;
+- writes a sheet for each boss and rebuilds the Grave King to the bible;
+- gives each region one signature mechanic and three exceptional places instead of a checklist;
+- adds reforging so uniques stay relevant, crown sinks, and an ending and epilogue;
+- adds an endgame built from rematches, hunts, a dungeon, mastery and hard modes.
+
+Canon additions are separate proposals (P1–P5) for the owner.
+
+**Priority rule.** Gameplay foundations come before content: swept hits, movesets and poise are built first. The Grave King rebuild and the ending are P0 because they are the end of the game players can reach today.
+
 ## 7. UI and UX: screen-by-screen
 
 Design system first (U-01): a token sheet (colour, type scale, spacing, radius, motion durations), self-hosted fonts, an icon style guide for painted icons, a focus ring and controller navigation model that every screen uses.
@@ -359,6 +402,7 @@ Revised after the owner's review. Phases follow dependencies; **multiplayer is a
 | --- | --- | --- |
 | **0 — Foundations** (2–3 weeks) | Authority, measurement, safety nets | D1–D4, D8, D9, D11–D14 decided and recorded; README and governing docs say the web game is production; PR #1 has a green CI run and harness evidence on its head (P0-03a), is merged, and production deploys from `main` with identical output (P0-03b); `THIRD_PARTY_NOTICES.md` covers every shipped asset; smoke test in CI; performance HUD recorded on at least two real phones; budgets table filled with real baselines; **MP-T0..T3 done and the multiplayer baseline report filed** |
 | **MP — Multiplayer workstream** (starts in Phase 0; release gate targeted at the end of Phase 2, about 12–16 weeks) | Secure, fair, harder-together co-op | The **MP release gate** in the backlog: Stage A + B security, Chapter II online, personal rewards, server revive, encounter scaling with measured balance, sync within quota, all Gate scenarios, accepted soak |
+| **G — Gameplay workstream** (starts in Phase 0; runs to the end) | A coherent campaign that plays well | G0 quick fixes and save fixtures first; combat foundations before new content; Grave King rebuild and ending; regions, quests, economy, endgame; the backlog's **game-complete gate** |
 | **1 — Rendering and asset foundation** (6–8 weeks) | Make the world light correctly and cheaply | IBL, PBR world materials, CSM, Medium post, splat terrain, grass in all outdoor zones, LODs and culling on; Hearthfen inside the phone Medium budget on the reference Android; KTX2 pipeline live; asset licence check in CI; before/after screenshot set for all 13 harness views |
 | **2 — Character, animation and combat** (8–10 weeks) | Make fighting feel weighty | Shared humanoid rig with blended locomotion; swept hit detection; 3 weapon movesets; poise and stagger (shared with MP-32); directional reactions; Cookie and Boe re-presented with intros and co-op mechanics (MP-33); extracted systems meet the §8.1 criteria; harness fights all four bosses to the kill solo and with four bots |
 | **3 — Interface** (4–6 weeks, can overlap Phase 2) | Premium UI on phone, pad and desktop | Design system shipped; every screen in §7 redone, including party frame, downed and revive UI; controller can reach every control; touch layout editor; accessibility checklist passed; screenshots at 390x844, 844x390, 1280x720, 1920x1080 |
@@ -366,7 +410,43 @@ Revised after the owner's review. Phases follow dependencies; **multiplayer is a
 | **5 — Co-op content and Stage C study** (6+ weeks) | Things you can only do together | Co-op doors, the Long Night, the Twin Wardens, roles from Marks; Stage C cost study delivered; public matchmaking only if the owner approves Stage C and its tests pass |
 | **6 — Production quality** (ongoing) | Prove it | Real-device test matrix passed; error reporting live; crash-free sessions ≥ 99%; performance budgets met on all tiers; multiplayer nightly suite green; release checklist used for every deploy |
 
-**Order of the first weeks** (what Devin does first): P0-04 to P0-08 and P0-11 in parallel with MP-T0, MP-T1 and MP-T3; then P0-03a/b (merge with evidence); then MP-01 to MP-03 and MP-10a/b; then MP-11 to MP-14 alongside Phase 1 rendering work.
+**Workstream G (gameplay)** runs alongside rendering from Phase 0. Its tasks are in the backlog (G0–G8), and its gate is the backlog's **game-complete gate**.
+
+**The exact order Devin works in:**
+
+1. **Weeks 1–2 (no owner input needed).**
+   - **Safety nets:** P0-04 to P0-08, P0-11 to P0-13.
+   - **Baselines:**
+     - MP-T0, MP-T1, MP-T3;
+     - E2E-01 and **E2E-02 (capture save fixtures from today's build before any gameplay change)**;
+     - E2E-03 (bot campaign baseline).
+   - **Quick fixes:** CP-02 (ending text), CP-06 (NPC names), CP-08 (soft level gates), EC-01 (iron pick).
+2. **Weeks 2–3.**
+   - P0-03a then P0-03b/c: merge PR #1 **only with green CI on its head, harness evidence and owner approval**.
+   - MP-01 to MP-03 (receiver rules, sequence numbers, runner lease).
+   - MP-10a (live database inventory, read-only, owner-assisted).
+3. **Weeks 3–8.**
+   - **Foundations:** T-01 (net glue), T-02 (combat extraction), then K-01/N-02 (swept hits), K-02 (movesets), K-03 (poise), N-01 (locomotion).
+   - **Rendering in parallel:** G-01 (IBL) and G-02 (materials).
+   - **Multiplayer:** MP-04 to MP-08 (Stage A + B), MP-10b–e (Chapter II rehearsal), MP-11 to MP-15 (rewards, revive, quest credit).
+4. **Weeks 8–14.**
+   - **Bosses:** BS-01 (Grave King rebuild), then CP-01 (ending and epilogue).
+   - **Encounters:** MP-30 to MP-34 (encounter system and co-op mechanics, sharing poise with K-03).
+   - **Enemies:** EN-01, EN-02.
+   - **Opening:** CP-09 and CP-10.
+   - **Co-op campaign:** CO-01 to CO-06.
+   - **Chapter II online:** MP-10f (production rollout) once the owner approves.
+5. **Weeks 14–22.**
+   - **Campaign content:** CP-03 to CP-05 (quest rewrites with save mapping, side stories), RG-01 to RG-04 (regional mechanics), EX-01 (exceptional places), EC-02 to EC-06 (equipment, reforging, sinks, Disciplines).
+   - **Boss upgrades:** BS-02 to BS-05.
+   - **Interface:** the Phase 3 UI screens.
+   - **Multiplayer release:** MP-50/51 (balance with humans), MP-20 to MP-24 (sync), then the MP-T5 soak → **multiplayer release gate**.
+6. **Weeks 22+.**
+   - **Endgame:** EG-01 to EG-05, EX-02, EX-03.
+   - **Rendering and art** as the asset pipeline delivers.
+   - **Tests:** E2E-05 to E2E-09, then human full runs → **game-complete gate**.
+
+The week numbers assume one autonomous agent plus owner availability for decisions and playtests. Art commissions run in parallel and gate only the A-* tasks.
 
 ## 11. Owner decisions needed
 
@@ -400,8 +480,43 @@ Revised after the owner's review. Phases follow dependencies; **multiplayer is a
 | PR #1 merged without evidence | Low after P0-03a | High | Green CI + harness on the PR head; recorded rollback deployment |
 | Art budget not approved | Medium | High for Phase 2 | Specs and pipeline ready; KayKit fallback |
 | No reference phones | Medium | High | D6; no performance claim without them |
+| Quest rewrites strand in-progress saves | Medium | High | E2E-02 fixtures captured before any change; mapping tables; E2E Test B on every PR |
+| Combat rebuild makes the game worse before it gets better | Medium | High | Movesets behind a feature flag until human feel tests pass; old moveset kept as fallback |
+| Canon proposals rejected late | Low | Medium | All canon additions isolated in data and dialogue; BS-01 does not depend on P2 |
+| Scope: too much content | High | High | The game-complete gate is the scope; anything not on it waits |
 
 **Dependency chain (critical path).** D8/D9 → MP-T2 → MP-04. MP-T0 → MP-01..03 → MP-11/12 → MP-30 → MP-31..34 → MP-50/51 → MP-T5 → multiplayer release. MP-10a → MP-10b..e → MP-10f (Chapter II online). P0-06/07 → P0-03a → P0-03b → every later PR.
+
+## 11B. Decisions re-audited (third review)
+
+Earlier recommendations were not carried forward automatically.
+
+| ID | Earlier recommendation | Verdict now | Reason |
+| --- | --- | --- | --- |
+| D1 | Evidence-gated Disciplines | **Keep** | Bible §10 allows points from levels; Marks stay the identity layer (quest map §5) |
+| D2 | Web is production; freeze Unity; re-evaluate after Phase 1 | **Keep** | No new evidence; nothing in the gameplay plan needs a new engine (campaign §12) |
+| D3 | Merge PR #1, production from `main` | **Keep, with conditions** | Only after P0-03a evidence and the owner's explicit approval; nothing in this planning changes branches |
+| D5 | Modest commissions (player mesh, rig, four bosses) | **Revise** | Commission the player base mesh and rig first. Commission boss models only after their redesign sheets (§7 of the campaign design) are approved and their mechanics are playable with placeholder art, so art matches the final fights |
+| D8 | Anonymous sign-in or minted JWT | **Revise to "spike first"** | Run MP-04 as a spike that tests anonymous-sign-in limits, private channels and database-sent broadcast (MP design §2.3 A6) before choosing |
+| D9 | Free test project now; Pro before more than one simultaneous four-player world | **Keep** | — |
+| D10 | No host yet; required for public matchmaking | **Keep, strengthened** | Stage C is also the only route to authoritative player health and honest foe simulation (MP design §2.0) |
+| D11 | Approve 2.0/3.1/4.3 health and 1.10–1.30 damage as starting data | **Revise** | Approve as starting data, but test **two** configurations in MP-51: the proposal, and a lower-health one (1.8/2.6/3.4) that relies on mechanics and threat. Choose by the metric bands, not by health bars |
+| D12 | Revive rules table | **Keep** | — |
+| D13 | Reset HP to full at each session | **Replace** | Bounded persistence (MP design §2.3 B). Full reset was a gameplay compromise, not authority |
+| D14 | Ship Chapter II online without naming if it slips | **Revise** | The rebuilt Grave King uses naming, so naming online (MP-10d) becomes required for Act IV online. Chapter II can still ship first with the current boss, behind the capability flag |
+| **D15** | — | **New** | Finlay vs Finster (audit K1). Recommend P1: Finlay *is* Finster; he walks into the Tear at the Keep |
+| **D16** | — | **New** | Accept the shipped campaign order (Boe on the critical path, no Black Knight or Mire Mother) and fold the Black Knight's oath into a Keep side story (audit K2) |
+| **D17** | — | **New** | Approve the ending/epilogue (campaign §8) and opt-in anonymous telemetry (audit §9) |
+| **D18** | — | **New** | Canon proposals P2–P5 (the Unmarked's name on the roll, Boe sleeps, Tanic's reveals, the Wardens' Rest) |
+| **D19** | — | **New** | Cuts and simplifications (audit §8): bounties → Hunts, errands cut, Iron Pick off sale, no free jump, three status effects only |
+
+**Unchanged constraints.**
+
+- Keep production stable.
+- Do not change the production database except through the approved MP-10f rollout.
+- Do not load-test with real players.
+- Do not enable Chapter II online before the inventory and the rehearsal.
+- Do not describe multiplayer as verified until a live session has been run and reported.
 
 ## 12. What the player will notice, phase by phase
 
@@ -433,3 +548,4 @@ Revised after the owner's review. Phases follow dependencies; **multiplayer is a
 
 - 29 Nov 2026: first version.
 - 29 Nov 2026 (revision): §6A added; §8.1, §8.3, §10, §11 revised; §11A, §13 added.
+- 29 Nov 2026 (third audit): §6B, §11B added; §10 order of work rewritten around Workstream G; risks extended; four new documents.

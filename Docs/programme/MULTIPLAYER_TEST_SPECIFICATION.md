@@ -1,6 +1,6 @@
 # Multiplayer test specification
 
-Written 29 November 2026. Covers the design in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and the MP-* backlog tasks. **Multiplayer is not production-ready until every test marked Gate in this document passes in the required environments, and the soak report is accepted by the owner.**
+Written 29 November 2026; revised the same day (SEC-15..18, campaign tests). Covers the design in `Docs/design/MULTIPLAYER_AND_COOP_DIFFICULTY_DESIGN.md` and the MP-* backlog tasks. **Multiplayer is not production-ready until every test marked Gate in this document passes in the required environments, and the soak report is accepted by the owner.**
 
 ## 1. What exists today
 
@@ -89,6 +89,16 @@ Written 29 November 2026. Covers the design in `Docs/design/MULTIPLAYER_AND_COOP
 | SEC-12 | Duplicate reward claims across reconnect | Idempotent for bosses only | Idempotent everywhere | L1 |
 | SEC-13 | Forged `flag` event | Opens gates on screen | No visible change without the server flag | L3 |
 | SEC-14 | Unique reward in a second world | One copy (soulbound) | Still one copy | L1 |
+| SEC-15 | A member broadcasts on the server-only topic `vm-<world>-srv` (fake revive token, fake boss death) | — | Insert refused by RLS; no client acts on it | L4 |
+| SEC-16 | Heartbeat claims more health than regen plus recorded consumables allow | Accepted | Clamped to the bound | L1 |
+| SEC-17 | An idle member stands in the arena for a whole boss fight | Paid | Not eligible (presence alone is not enough) | L1, L3 |
+| SEC-18 | A member revives once and does nothing else | Paid (old rule) | Not eligible | L1 |
+
+**Trust-model reminder.** Passing SEC-01…SEC-18 shows that the private-world model holds (design §2.0). It does **not** show that a dishonest runner or a member's own combat health is protected. Test reports must not claim otherwise.
+
+## 4A. Campaign-length co-op tests
+
+The full two-player and four-player campaign runs, mixed progression and failure recovery are specified in `END_TO_END_PLAYTHROUGH_TEST_SPECIFICATION.md` (Tests C, D, E, F). They are Gate tests for the multiplayer release in addition to MPT-01…26.
 
 ## 5. Soak test (MP-T5)
 
