@@ -238,6 +238,18 @@ function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: Rea
             <input type="range" min={0} max={100} step={5} value={Math.round(hud.vol[k] * 100)} onChange={(e) => api.setVolume(k, Number(e.target.value) / 100)} />
           </label>
         ))}
+        <label className="vm-vol">
+          <span>Music</span>
+          <div className="vm-seg" role="group" aria-label="Music">
+            <button className={!hud.musicMuted ? "on" : ""} aria-pressed={!hud.musicMuted} onClick={() => api.setMusicMuted(false)}>
+              On
+            </button>
+            <button className={hud.musicMuted ? "on" : ""} aria-pressed={hud.musicMuted} onClick={() => api.setMusicMuted(true)}>
+              Off
+            </button>
+          </div>
+        </label>
+        <p aria-live="polite">{hud.muted || hud.musicMuted || hud.vol.music === 0 ? "Music is off." : hud.nowPlaying ? `Now playing: ${hud.nowPlaying}.` : "Music starts with your first tap, click or key."}</p>
       </div>
       <div className="vm-field">
         <label>Controls</label>

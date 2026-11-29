@@ -1,0 +1,164 @@
+// AUD: the recorded soundtrack in a real page. Music waits for a gesture, one piece sounds at a time,
+// it is not restarted by a zone change, the bag, death and waking, or the way back to the title,
+// and the sound settings survive a reload.
+//   node scripts/music.mjs [--url http://127.0.0.1:4173/] [--out dir]
+// HEADLESS: this proves state and flow in software-rendered Chromium. Nobody hears anything here.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { arg, open } from "./lib/harness.mjs";
+
+const out = arg("out", "");
+if (out) mkdirSync(out, { recursive: true });
+const url = arg("url", "http://127.0.0.1:4173/");
+const h = await open({ url, width: 960, height: 540, quality: "low" });
+const { V, page } = h;
+const fails = [];
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails.push(what); };
+const shot = (name) => (out ? page.screenshot({ path: join(out, `music-${name}.png`) }) : null);
+const music = () => V("music");
+const sounding = (m) => (m?.decks ?? []).filter((d) => !d.paused);
+const total = (m) => Object.values(m?.starts ?? {}).reduce((a, b) => a + b, 0);
+const mode = () => V("state").then((s) => s.mode);
+const until = (fn, arg, timeout = 180000) => page.waitForFunction(fn, arg, { timeout, polling: 250 }).then(() => true, () => false);
+/** one sounding piece, the same one as before, further along, and never started again */
+let last = null;
+let starts = 1;
+const steady = async (what) => {
+  await page.waitForTimeout(2500);
+  const m = await music();
+  const on = sounding(m);
+  const t = on[0]?.time ?? -1;
+  const ok = on.length === 1 && total(m) === starts && (!last || (on[0].id === last.id && t > last.t));
+  check(ok, `${what}: one piece sounding, not restarted (${on.map((d) => `${d.id} @ ${d.time.toFixed(1)}s`).join(", ") || "none"}; starts ${JSON.stringify(m?.starts)})`);
+  if (on[0]) last = { id: on[0].id, t };
+  return m;
+};
+try {
+  // the harness mutes sound by default; this run wants it on
+  await page.goto(url);
+  await page.evaluate(() => localStorage.setItem("veyrmarch.muted", "0"));
+  await page.reload();
+  await page.waitForSelector(".vm-title");
+  await until(() => window.__veyr?.state?.().mode === "title");
+  await page.waitForTimeout(5000);
+  const requested = [];
+  page.on("request", (r) => /\/audio\//.test(r.url()) && requested.push(new URL(r.url()).pathname));
+  const m0 = await music();
+  check(!m0 || (sounding(m0).length === 0 && total(m0) === 0), `nothing plays before a gesture (${JSON.stringify(m0)})`);
+  check(await page.evaluate(() => document.querySelectorAll("audio").length === 0 && !performance.getEntriesByType("resource").some((e) => /\/audio\//.test(e.name))), "no audio file is fetched before a gesture");
+
+  // a real click on the page (not on a button): the first gesture
+  await page.mouse.click(8, 8);
+  const started = await until(() => { const m = window.__veyr.music(); return !!m && m.decks.some((d) => !d.paused && d.time > 0.5); });
+  const m1 = await music();
+  check(started && m1.cue === "menu" && m1.track === "veyrmarch_chronicle", `the menu music starts after the gesture (cue ${m1?.cue}, track ${m1?.track})`);
+  check(requested.length > 0 && requested.every((p) => p.includes("veyrmarch-chronicle")), `only the piece that plays is fetched (${[...new Set(requested)].join(", ")})`);
+  await steady("title");
+  await shot("title");
+
+  // into the world without a reload
+  await h.click("^Single Player");
+  const inPlay = () => mode().then((x) => x === "play");
+  for (let i = 0; i < 300 && !(await inPlay()); i++) {
+    if (await page.$(".vm-creator")) { await page.fill(".vm-creator input", "Music").catch(() => {}); await h.click("^(Create|Wake in Hearthfen)$"); }
+    else (await h.click("^(Continue|Play)$")) || (await h.click("^(New Character|New World|Create)"));
+    await page.waitForTimeout(1500);
+  }
+  check(await inPlay(), "reaches the world");
+  await h.settle(4);
+  await until(() => window.__veyr.music().cue === "world", null, 60000);
+  const mw = await steady("title to world");
+  check(mw.cue === "world", `the world cue has the scene (${mw.cue})`);
+
+  await h.view("kingdom", 0, 20);
+  check((await V("state")).zone === "kingdom", "moved to another zone");
+  await steady("zone change");
+
+  await V("press", "bag");
+  await h.settle(4);
+  check((await mode()) === "bag", "bag is open");
+  await steady("bag open");
+  await V("press", "close");
+  await h.settle(4);
+  await steady("bag closed");
+
+  await V("press", "pause");
+  await h.settle(2);
+  check((await mode()) === "pause", "pause menu is open");
+  await steady("pause menu");
+  await V("press", "resume");
+  await h.settle(2);
+
+  await V("god", false);
+  const blow = await V("takeBlow", 99999, "test");
+  await until(() => window.__veyr.state().mode === "dead");
+  check(blow.dead && (await mode()) === "dead", "the player dies");
+  await steady("death");
+  await V("press", "wake");
+  await until(() => window.__veyr.state().mode === "play");
+  check((await mode()) === "play", "the player wakes");
+  await steady("respawn");
+  await shot("world");
+
+  // a dungeon has no recorded music: the piece is paused where it is, the synthesised theme plays, and coming out picks it up again
+  await h.view("castle", 0, 10);
+  const parked = await until(() => { const m = window.__veyr.music(); return m.track === null && m.decks.every((d) => d.paused); });
+  const md = await music();
+  check(parked && (await V("theme")) !== "none", `indoors the recorded piece is paused and the synthesised theme plays (${await V("theme")}; ${md.decks.map((d) => `${d.id} paused @ ${d.time.toFixed(1)}s`).join(", ")})`);
+  await h.view("over", 0, 20);
+  await until(() => window.__veyr.music().decks.some((d) => !d.paused));
+  starts = 2; // taken up again, once
+  const mo = await steady("out of the dungeon");
+  check(sounding(mo)[0]?.time >= (md.decks[0]?.time ?? Infinity) - 0.5, "it resumes from where it was paused, not from the start");
+
+  await V("press", "pause");
+  await h.settle(2);
+  await V("press", "title");
+  await until(() => window.__veyr.state().mode === "title");
+  // the cue changes after the 1.5 s settle, counted in frames that software rendering makes slow
+  await until(() => window.__veyr.music().cue === "menu", null, 60000);
+  const mt = await steady("return to title");
+  check(mt.cue === "menu", `the menu cue has the scene again (${mt.cue})`);
+  const files = [...new Set(requested)];
+  check(files.length === 1, `one audio file fetched in the whole run (${files.join(", ")})`);
+
+  // preferences: set through the settings panel, reload, read back
+  await page.reload();
+  await page.waitForSelector(".vm-title");
+  await until(() => window.__veyr?.state?.().mode === "title");
+  await page.mouse.click(8, 8);
+  check(await until(() => !!window.__veyr.music()?.decks.some((d) => !d.paused && d.time > 0.5)), "after a reload the menu music starts again with a gesture");
+  await h.click("^Settings$");
+  await page.waitForSelector(".vm-vol input");
+  await page.evaluate(() => {
+    const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(v)); el.dispatchEvent(new Event("input", { bubbles: true })); };
+    const [mus, sfx] = document.querySelectorAll(".vm-vol input[type=range]");
+    set(mus, 35); set(sfx, 60);
+    document.querySelector('[aria-label="Music"] button:last-child').click();
+  });
+  await until(() => { const m = window.__veyr.music(); return m.track === null && m.decks.every((d) => d.paused); }, null, 60000);
+  const quiet = await music();
+  check(sounding(quiet).length === 0 && quiet.track === null, `music off parks the piece (${quiet.track})`);
+  const read = () => page.evaluate(() => ({
+    keys: ["veyrmarch.muted", "veyrmarch.muted.music", "veyrmarch.vol.music", "veyrmarch.vol.sfx"].map((k) => localStorage.getItem(k)),
+    ui: [...document.querySelectorAll(".vm-vol input[type=range]")].map((e) => e.value).concat(document.querySelector('[aria-label="Music"] button:last-child')?.getAttribute("aria-pressed")),
+  }));
+  const before = await read();
+  await page.reload();
+  await page.waitForSelector(".vm-title");
+  await until(() => window.__veyr?.state?.().mode === "title");
+  await h.click("^Settings$");
+  await page.waitForSelector(".vm-vol input");
+  const after = await read();
+  check(JSON.stringify(after.keys) === JSON.stringify(["0", "1", "0.35", "0.6"]), `settings are stored under the existing keys (${after.keys.join(", ")})`);
+  check(JSON.stringify(after) === JSON.stringify(before) && JSON.stringify(after.ui) === JSON.stringify(["35", "60", "true"]), `the settings panel shows them after a reload (${after.ui.join(", ")})`);
+  await page.mouse.click(8, 8);
+  await page.waitForTimeout(4000);
+  const mm = await music();
+  check(sounding(mm).length === 0 && total(mm) === 0, "with music off, a gesture after the reload starts nothing");
+  await shot("settings");
+} catch (e) { fails.push("harness: " + e.message); console.log("FAIL harness: " + e.message); }
+const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
+check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
+await h.browser.close();
+process.exit(fails.length ? 1 : 0);
