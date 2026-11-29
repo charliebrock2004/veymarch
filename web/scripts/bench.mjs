@@ -18,6 +18,9 @@ const quality = arg("quality", "low"), viewport = arg("viewport", "1280x720"), o
 const [W, H] = viewport.split("x").map(Number);
 const commit = (() => { try { return execSync("git rev-parse --short HEAD").toString().trim(); } catch { return "nogit"; } })();
 const out = arg("out", join("..", "Docs", "perf", "bench", `${new Date().toISOString().slice(0, 10)}-${commit}`));
+// read before this run writes: a repeat on the same day and commit lands on the same file
+const ref = arg("check", "");
+const other = ref ? JSON.parse(readFileSync(ref, "utf8")).scenes : null;
 mkdirSync(out, { recursive: true });
 const tag = `${quality}-${viewport}`;
 const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: W, height: H, quality, gpu: process.argv.includes("--gpu"), seed: Number(arg("seed", "1")) });
@@ -45,9 +48,7 @@ for (const s of Object.values(res.scenes)) delete s.fps; // software-renderer th
 writeFileSync(join(out, `${tag}.json`), JSON.stringify(res, null, 1));
 console.log(JSON.stringify(Object.fromEntries(Object.entries(res.scenes).map(([k, v]) => [k, COUNTS.map((c) => v[c])]))));
 let bad = res.errors.some((e) => e.startsWith("harness:")) ? 1 : 0;
-const ref = arg("check", "");
-if (ref) {
-  const other = JSON.parse(readFileSync(ref, "utf8")).scenes;
+if (other) {
   // particles, wandering mobs and late model loads run on wall-clock time, so counts repeat closely but not exactly
   const tol = Number(arg("tolerance", "0.02"));
   for (const [name, s] of Object.entries(res.scenes)) for (const c of COUNTS) {
