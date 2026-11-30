@@ -1398,3 +1398,17 @@ test("GP-quests: a late joiner receives the mission at the party's step", async 
   assert.equal((await me(b)).xp, pre.xp + WOLVES.rewards.xp);
   await assert.rejects(call("vm_quest_sync", { ...b.args, p_secret: "wrong-secret-wrong-secret-0000" }));
 });
+
+test("GP-quests: the owner's migration matches schema.sql and can be run twice", async () => {
+  const { readFileSync } = await import("node:fs");
+  const mig = readFileSync(new URL("./migrations/GP-shared_quests.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
+  assert.equal(fns.length, 6);
+  for (const f of fns) assert.ok(schema.includes(f), f.slice(0, 60));
+  await db.exec(`update vm_quests set def = def - 'shared'`);
+  await db.exec(mig);
+  await db.exec(mig);
+  const rows = (await db.pg.query(`select id from vm_quests where (def->>'shared')::boolean order by id`)).rows.map((r) => r.id);
+  assert.deepEqual(rows, QUESTS.filter((x) => x.shared).map((x) => x.id).sort());
+});
