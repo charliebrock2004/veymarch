@@ -4156,10 +4156,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; dup: boolean; xp_gained?: number; level?: number; xp?: number }>("vm_loot", { p_mob: key })
+    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
         if (r.dup) return;
+        if (r.shared) questHint();
         lootDrops(r.drops);
         const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
         if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
@@ -4349,6 +4350,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (b) b.setMax(num(ev.m, b.max));
         return;
       }
+      case "qs":
+        // a party mission moved for someone: only a hint, the realm says what this character has
+        questSync();
+        return;
       case "hz":
         if (ev.to === me) localHazard({ kind: "rite", x: num(ev.x, P.x), z: num(ev.z, P.z), r: Math.min(4, num(ev.r, 2)), t: Math.min(8, num(ev.t, 5)), dmg: Math.min(80, num(ev.d, 30)), text: typeof ev.tx === "string" ? ev.tx : undefined });
         return;
@@ -4772,8 +4777,51 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     applyProgress({ xp: c.xp, level: c.level, xp_lo: c.xp_lo, xp_hi: c.xp_hi, max_hp: c.max_hp, quests: c.quests, kill_counts: c.kill_counts }, announce);
   }
 
+  let questSyncAt = 0;
+  let questSyncing = false;
+  /**
+   * Party missions (data/quests.ts `shared`): asks the realm what this character now holds. Run on
+   * a hint from a party member and every 20 s in company, so a late joiner or a missed hint catches up.
+   */
+  function questSync() {
+    const o = online;
+    if (!o || questSyncing) return;
+    questSyncing = true;
+    questSyncAt = performance.now() + 20000;
+    rpc<{ got: string[]; character: CharacterJson; items?: StackJson[] }>("vm_quest_sync", {})
+      .then((r) => {
+        if (online !== o || !r?.character) return;
+        const was = quests;
+        applyChar(r.character);
+        let paid = false;
+        for (const [id, st] of Object.entries(quests)) {
+          const def = QUEST_BY_ID[id];
+          if (!def?.shared) continue;
+          const old = was[id];
+          if (!old) {
+            audio.quest();
+            say("Party mission: " + (def.steps[st.s]?.text ?? def.name));
+          } else if (st.done && !old.done) {
+            paid = true;
+            audio.reward();
+            showBanner(def.name, "Party mission complete");
+          } else if (st.s > old.s) {
+            say(def.steps[st.s]?.text ?? def.name);
+          }
+        }
+        // only a payment changes what is carried
+        if (paid && r.items) setItems(r.items);
+        push();
+      })
+      // a realm without the function (older SQL) has no party missions: nothing to do
+      .catch(() => { questSyncAt = performance.now() + 120000; })
+      .finally(() => { questSyncing = false; });
+  }
+  const questHint = () => online?.room.event({ k: "qs" }, true);
+
   function questTick() {
     if (!online || mode === "title" || mode === "create" || mode === "loading") return;
+    if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
     for (const id of autoStarts(quests, level)) questCall(id, "start");
     const ctx = questCtx();
     for (const id of readyToStep(quests, ctx)) {
@@ -4795,6 +4843,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (online !== o) return;
         questWait.set(id, 0);
         questResult(id, op, r);
+        if ((r as QuestJson & { party?: number }).party) questHint();
         then?.(r);
       })
       .catch((e: Error) => {
