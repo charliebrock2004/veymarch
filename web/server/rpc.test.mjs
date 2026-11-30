@@ -1338,6 +1338,10 @@ test("GP-quests: both players' kills count for both, the step passes for both, a
   assert.equal(r.party, 1);
   assert.equal((await questOf(b, "q_wolves")).s, 1);
   await assert.rejects(q(b, "q_wolves", "start"), /already have/);
+  // a request already on its way when the party passed the kill step must not pass the talk unseen
+  await assert.rejects(q(b, "q_wolves", "step"), /not yet/i);
+  assert.equal((await questOf(a, "q_wolves")).done, false);
+  await db.exec(`update vm_characters set quests = jsonb_set(quests, '{q_wolves,at}', '0') where id = '${b.c.id}'`);
   // both report the talk at once: one passes it for the party, the other finds it done
   const both = await Promise.allSettled([q(a, "q_wolves", "step"), q(b, "q_wolves", "step")]);
   assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
@@ -1363,6 +1367,14 @@ test("GP-quests: kills are not credited across lands, to those without the missi
   await place(b.c.id, a.w.id, "kingdom", 0, 0);
   const key2 = MOB_SPAWNS.filter((x) => x[1] === "wolf")[1][0];
   assert.equal((await loot(a, key2)).shared, 0, "another land");
+  // the main road is each player's own: another's claim never counts towards it
+  const mainKill = QUESTS.find((x) => x.main && x.steps.some((st) => st.k === "kill"));
+  const si = mainKill.steps.findIndex((st) => st.k === "kill");
+  const kind = mainKill.steps[si].kind;
+  const mk = MOB_SPAWNS.find((x) => x[1] === kind);
+  await db.exec(`update vm_characters set quests = quests || '{"${mainKill.id}":{"s":${si},"b":0,"done":false}}'::jsonb where id = '${b.c.id}'`);
+  await place(b.c.id, a.w.id, mk[4], mk[2], mk[3]);
+  assert.equal((await loot(a, mk[0])).shared, 0, "main road");
   assert.equal((await me(b)).kill_counts?.wolf ?? 0, 0);
 });
 

@@ -50,6 +50,11 @@ begin
   perform vm_lock_char(p_char);
   select * into v_c from vm_characters where id = p_char;
   v_st := v_c.quests -> p_quest;
+  -- a step a party member has just passed for this character: a request already on its way was
+  -- meant for the step before, and must not pass the new one unseen
+  if p_op = 'step' and v_shared and coalesce((v_st->>'at')::bigint, 0) > (extract(epoch from clock_timestamp()) * 1000)::bigint - 3000 then
+    raise exception 'Not yet';
+  end if;
   if p_op = 'start' then
     if v_st is not null then raise exception 'You already have that quest'; end if;
     for v_req in select jsonb_array_elements_text(coalesce(v_def->'requires', '[]'::jsonb)) loop
@@ -134,7 +139,8 @@ begin
           perform vm_quest_pay(v_o, v_def);
         else
           update vm_characters set quests = quests || jsonb_build_object(p_quest,
-              jsonb_build_object('s', v_s, 'b', vm_quest_baseline(v_o, v_steps->v_s), 'done', false)), updated_at = now() where id = v_o;
+              jsonb_build_object('s', v_s, 'b', vm_quest_baseline(v_o, v_steps->v_s), 'done', false,
+                                 'at', (extract(epoch from clock_timestamp()) * 1000)::bigint)), updated_at = now() where id = v_o;
         end if;
         v_party := v_party + 1;
       end loop;
@@ -169,7 +175,7 @@ begin
       v_got := v_got || to_jsonb(v_q.id);
     end if;
   end loop;
-  return jsonb_build_object('got', v_got, 'character', vm_char_json(p_char));
+  return jsonb_build_object('got', v_got, 'character', vm_char_json(p_char), 'items', vm_items_json(p_char));
 end $$;
 
 create or replace function vm_loot(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text) returns jsonb
@@ -205,15 +211,16 @@ begin
   update vm_characters set kills = kills + 1,
                            kill_counts = kill_counts || jsonb_build_object(v_s.kind, coalesce((kill_counts->>v_s.kind)::int, 0) + 1)
     where id = p_char;
-  -- a kill counts for party members in this land whose party mission or main road is, right now,
-  -- asking for this kind (a member busy in another call is passed over, not waited for)
+  -- a kill counts for party members in this land whose party mission is, right now, asking for
+  -- this kind (a member busy in another call is passed over, not waited for). Personal quests and
+  -- the main road are never credited by another's claim.
   update vm_characters c set kill_counts = c.kill_counts || jsonb_build_object(v_s.kind, coalesce((c.kill_counts->>v_s.kind)::int, 0) + 1)
   where c.id in (
     select c2.id from vm_characters c2 join vm_members m on m.character_id = c2.id
     where m.world_id = p_world and m.left_at is null and m.character_id <> p_char and m.zone = v_m.zone
       and m.last_seen > now() - interval '40 seconds'
       and exists (select 1 from vm_quests q
-                  where (coalesce((q.def->>'shared')::boolean, false) or coalesce((q.def->>'main')::boolean, false))
+                  where coalesce((q.def->>'shared')::boolean, false)
                     and c2.quests ? q.id and not coalesce((c2.quests->q.id->>'done')::boolean, false)
                     and q.def->'steps'->coalesce((c2.quests->q.id->>'s')::int, 0)->>'k' = 'kill'
                     and q.def->'steps'->coalesce((c2.quests->q.id->>'s')::int, 0)->>'kind' = v_s.kind)
