@@ -4788,12 +4788,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!o || questSyncing) return;
     questSyncing = true;
     questSyncAt = performance.now() + 20000;
-    rpc<{ got: string[]; character: CharacterJson & { items?: StackJson[] } }>("vm_quest_sync", {})
+    rpc<{ got: string[]; character: CharacterJson; items?: StackJson[] }>("vm_quest_sync", {})
       .then((r) => {
         if (online !== o || !r?.character) return;
         const was = quests;
         applyChar(r.character);
-        if (r.character.items) setItems(r.character.items);
+        let paid = false;
         for (const [id, st] of Object.entries(quests)) {
           const def = QUEST_BY_ID[id];
           if (!def?.shared) continue;
@@ -4802,12 +4802,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             audio.quest();
             say("Party mission: " + (def.steps[st.s]?.text ?? def.name));
           } else if (st.done && !old.done) {
+            paid = true;
             audio.reward();
             showBanner(def.name, "Party mission complete");
           } else if (st.s > old.s) {
             say(def.steps[st.s]?.text ?? def.name);
           }
         }
+        // only a payment changes what is carried
+        if (paid && r.items) setItems(r.items);
         push();
       })
       // a realm without the function (older SQL) has no party missions: nothing to do
