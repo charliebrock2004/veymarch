@@ -21,8 +21,8 @@ Evidence was collected through the GitHub REST API, the repositories' Git histor
 | --- | --- | --- | --- |
 | Natural person, 18 or over | Not knowable from the repository | Owner to confirm | Self-declaration |
 | GitHub account in good standing, at least 2 years old | Account `charliebrock2004` was created **2026-08-01** (GitHub API, checked 2026-12-04): about 4 months old | **Not met. Earliest possible date: 2028-08-01** | `https://api.github.com/users/charliebrock2004` → `created_at` |
-| Public open-source activity in the last 90 days | Active development of Tickwright (Apache-2.0) in December 2026, but the repository is still private. Veyrmarch is public but has no open-source licence | **Not yet met**; met once Tickwright is public and activity continues | The public commit history of `charliebrock2004/tickwright` |
-| Maintains or contributes to an OSI-licensed project | Tickwright is licensed Apache-2.0 (OSI-approved) in `charliebrock2004/tickwright`. On 2026-12-04 the repository is still **private** | **Met once the repository is public** | The repository page shows Public and the Apache-2.0 licence |
+| Public open-source activity in the last 90 days | Tickwright (Apache-2.0) is public, with public commits in December 2026. Veyrmarch is public but has no open-source licence | **Met as of 2026-12-04**, provided activity continues; it must still hold within 90 days of applying | The public commit history of `charliebrock2004/tickwright` |
+| Maintains or contributes to an OSI-licensed project | Tickwright is licensed Apache-2.0 (OSI-approved), public at `charliebrock2004/tickwright`, with documentation at https://tickwright-docs.vercel.app | **Met** | The repository page shows Public and the Apache-2.0 licence |
 | Not an Anthropic employee | Not knowable from the repository | Owner to confirm | Self-declaration |
 
 ## Maintainer track (any one route)
@@ -33,7 +33,7 @@ Evidence was collected through the GitHub REST API, the repositories' Git histor
 | 200,000+ monthly downloads | 0 | 200,000/month | No. Niche game-networking libraries rarely reach this. | — | NuGet package statistics |
 | Listed committer of a recognised foundation or language project | None found | Full | Only through long-term contribution to such a project (e.g. a .NET Foundation project), which is independent of Tickwright | Contribute to an existing foundation project until invited as a committer | The project's public committer list |
 | 100+ merged pull requests into repositories you don't own, in the last 12 months | Not visible to this session. A search returned 0, but the session's access restrictions make that search unreliable. | Likely close to the full 100 | Possible in 12 months with steady, substantive work: fixes and features in libraries the owner actually uses. Trivial or automated PRs are discounted by the terms. | Pick 3–5 projects you rely on (e.g. Unity netcode, Godot C#, MonoGame, a .NET testing library), fix real issues, follow their contribution rules | `https://github.com/search?q=is:pr+is:merged+author:charliebrock2004+-user:charliebrock2004` filtered to the last 12 months |
-| 20+ unique external contributors with merged PRs to one repository, in 12 months | 0 external contributors. Tickwright has 10 scoped issues ready for newcomers (#7–#16) but is not yet public; all Veyrmarch PRs were by the owner's AI agents | 20 | The most plausible route for Tickwright, but only with real adoption. Agents and bots working for the owner are not external contributors. | Publish; maintain [good first issues](https://github.com/charliebrock2004/tickwright/blob/main/docs/community/contribution-opportunities.md); review fast; follow the [90-day plan](https://github.com/charliebrock2004/tickwright/blob/main/docs/community/90-day-plan.md) | The repository's contributor graph; merged PRs grouped by author, excluding the owner and bots |
+| 20+ unique external contributors with merged PRs to one repository, in 12 months | 0 external contributors. Tickwright is public with 10 scoped issues ready for newcomers (#7–#16); all Veyrmarch PRs were by the owner's AI agents | 20 | The most plausible route for Tickwright, but only with real adoption. Agents and bots working for the owner are not external contributors. | Publish; maintain [good first issues](https://github.com/charliebrock2004/tickwright/blob/main/docs/community/contribution-opportunities.md); review fast; follow the [90-day plan](https://github.com/charliebrock2004/tickwright/blob/main/docs/community/90-day-plan.md) | The repository's contributor graph; merged PRs grouped by author, excluding the owner and bots |
 | OpenSSF Criticality Score 0.4+ | Not computed. A new repository with no dependents and no contributors scores very low | Large | No, in the near term. The score rewards age, dependents and contributor diversity. | — | Run the `ossf/criticality_score` tool against the published repository |
 
 ## Ecosystem Impact track
@@ -61,7 +61,7 @@ Tickwright's governance files and the 90-day plan are written to avoid all of th
 
 ## Honest path, in order
 
-1. ~~Owner approves a licence~~ (Apache-2.0, done) and makes the Tickwright repository public (see [`TICKWRIGHT_RELEASE_READINESS.md`](TICKWRIGHT_RELEASE_READINESS.md)). This meets the OSI-project requirement.
+1. ~~Owner approves a licence and makes the Tickwright repository public~~ (done 2026-12-04; documentation site live). Next: publish to NuGet (see [`TICKWRIGHT_RELEASE_READINESS.md`](TICKWRIGHT_RELEASE_READINESS.md)).
 2. The account turns 2 years old on **2028-08-01**. Do not apply before then, whatever the other numbers say.
 3. Make Veyrmarch adopt Tickwright. That is honest first use, and it keeps the library tested against a real game.
 4. Run the 90-day plan. Track external contributors and dependents monthly in the table below.
@@ -85,4 +85,4 @@ Downloads (200,000 a month), dependents (500 repositories) and the OpenSSF score
 
 | Date | Account age | OSI repo public | Merged PRs to others' repos (12 mo) | External contributors to Tickwright (12 mo) | Dependent repos / packages | Monthly downloads |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-04 | 4 months (created 2026-08-01) | Apache-2.0, still private | unverified (search returned 0) | 0 | 0 / 0 | 0 (not yet published) |
+| 2026-12-04 | 4 months (created 2026-08-01) | Apache-2.0, public | unverified (search returned 0) | 0 | 0 / 0 | 0 (not yet published) |
