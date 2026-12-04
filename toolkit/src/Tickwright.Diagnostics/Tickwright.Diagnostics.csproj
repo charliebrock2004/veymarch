@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Tickwright.Diagnostics</RootNamespace>
-    <Description>Debugging and testing tools for fixed-step simulations: allocation-free timing statistics and histograms, input recording, and replay verification that reports the first tick where two runs diverge.</Description>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Tickwright.Authority\Tickwright.Authority.csproj" />
-  </ItemGroup>
-</Project>

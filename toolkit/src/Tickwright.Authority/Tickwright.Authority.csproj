@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Tickwright.Authority</RootNamespace>
-    <Description>Server-authoritative building blocks: an intent queue with deterministic ordering, a fixed-rate authority host, client movement-claim validation, wall blockers, a lag-compensation rewind buffer and interest filtering.</Description>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Tickwright.Core\Tickwright.Core.csproj" />
-  </ItemGroup>
-</Project>

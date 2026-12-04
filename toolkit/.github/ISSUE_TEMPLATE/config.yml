@@ -1,5 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: Question or idea
-    url: https://github.com/OWNER/tickwright/discussions
-    about: Ask in Discussions rather than opening an issue.

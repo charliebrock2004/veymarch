@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Tickwright.Networking</RootNamespace>
-    <Description>Transport-independent multiplayer contracts: versioned intent envelopes, an endpoint interface with an in-process loopback implementation, client send pacing, prediction reconciliation, snapshot interpolation and a deterministic simulated network link for tests.</Description>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Tickwright.Authority\Tickwright.Authority.csproj" />
-  </ItemGroup>
-</Project>

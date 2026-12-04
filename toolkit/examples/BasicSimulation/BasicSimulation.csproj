@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\Tickwright.Diagnostics\Tickwright.Diagnostics.csproj" />
-  </ItemGroup>
-</Project>

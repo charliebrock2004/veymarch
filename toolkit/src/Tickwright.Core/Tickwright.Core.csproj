@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Tickwright</RootNamespace>
-    <Description>Fixed-timestep stepping, a tick rate type, seeded deterministic random numbers, a bounded event log and state hashing for engine-independent game simulations.</Description>
-  </PropertyGroup>
-</Project>

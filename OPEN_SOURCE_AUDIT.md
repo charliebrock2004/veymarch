@@ -2,9 +2,9 @@
 
 Date: 2026-12-04. Branch: `claude/veyrmarch-toolkit-extraction-rodil9`. Auditor: Claude (AI coding agent), working for the repository owner.
 
-Nothing has been published. No repository visibility, licence, package or release was changed. No live Supabase, Vercel, PeakSwift, Stripe or Gmail system was accessed; everything below comes from the repository contents, its Git history, public package registries and Anthropic's public programme pages.
+**Update 2026-12-04 (after owner approval):** Tickwright now lives in its own repository, [`charliebrock2004/tickwright`](https://github.com/charliebrock2004/tickwright), created from the toolkit files alone with no Veyrmarch history, and licensed under Apache-2.0. Veyrmarch's own visibility, licence and code were not changed. The duplicate `toolkit/` copy was removed from this branch. No live Supabase, Vercel, PeakSwift, Stripe or Gmail system was accessed; everything below comes from the repository contents, its Git history, public package registries and Anthropic's public programme pages.
 
-Companion documents: [`toolkit/`](toolkit) (the extracted toolkit), [`toolkit/RELEASE_READINESS.md`](toolkit/RELEASE_READINESS.md) (gates, approvals, proposed repository and packages), [`ANTHROPIC_ELIGIBILITY_REPORT.md`](ANTHROPIC_ELIGIBILITY_REPORT.md).
+Companion documents: [Tickwright](https://github.com/charliebrock2004/tickwright) (the extracted toolkit), [`TICKWRIGHT_RELEASE_READINESS.md`](TICKWRIGHT_RELEASE_READINESS.md) (gates, approvals, proposed repository and packages), [`ANTHROPIC_ELIGIBILITY_REPORT.md`](ANTHROPIC_ELIGIBILITY_REPORT.md).
 
 ---
 
@@ -57,7 +57,7 @@ graph LR
 
 ```mermaid
 graph LR
-    subgraph Tickwright["toolkit/ (new, no game code)"]
+    subgraph Tickwright["charliebrock2004/tickwright (separate repository, no game code)"]
         Core[Tickwright.Core]
         Authority[Tickwright.Authority] --> Core
         Networking[Tickwright.Networking] --> Authority
@@ -144,15 +144,15 @@ No network, file, process or environment access; no credentials; no reflection o
 | Item | Status |
 | --- | --- |
 | Veyrmarch repository licence | **None.** The repository is public but unlicensed: all rights reserved. Public visibility grants no reuse rights. |
-| Authorship of the C# simulation | Commits from the owner's accounts and from AI agents working for the owner (Claude: 46 contributions; Devin bot: 12). No other human contributor appears in the GitHub contributor list. The owner should confirm no outside person contributed. |
+| Authorship of the C# simulation | Verified 2026-12-04: GitHub's contributor list (anonymous contributors included) shows only the owner's account (134 commits, including 124 made under a local Git name that GitHub links to the owner's account), Claude (46) and the Devin bot (12). The owner confirmed being the sole human author; AI assistants worked under the owner's direction. |
 | Toolkit code | Written on this branch for this purpose, derived from the owner's simulation code. Contains no third-party code. |
 | Third-party material in Veyrmarch | KayKit and Quaternius models (CC0), ElevenLabs-generated music (ElevenLabs terms, owner's plan), web key art and zone art with **unrecorded provenance** (owner decision D26 open), Cinzel and Alegreya Sans fonts (OFL), npm libraries (MIT/ISC/Apache-2.0). **None of this is in the toolkit.** |
 | Toolkit build/test dependencies | .NET SDK (MIT), xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), coverlet (MIT), reportgenerator (Apache-2.0, CI only). None are redistributed in the packages. |
-| Proposed licence | MIT, with Apache-2.0 as the alternative: see [`toolkit/LICENSE.proposed.md`](toolkit/LICENSE.proposed.md). **Not applied.** |
+| Toolkit licence | **Apache-2.0**, chosen by the owner on 2026-12-04 and applied in the Tickwright repository (`LICENSE`, `NOTICE`, `AUTHORS.md`, package metadata). It covers only Tickwright, not Veyrmarch. |
 
 ## 6. Files that must never be copied into the public toolkit repository
 
-Everything outside `toolkit/` stays private to Veyrmarch. Specifically:
+None of the following was copied into the Tickwright repository, and none should be in future:
 
 - `Assets/**`, `ProjectSettings/**`, `Packages/manifest.json` and all `Packages/com.veyrmarch.*` source (the toolkit contains rewritten, generalised code, not these files).
 - `Packages/com.veyrmarch.content/**`: game content and tuning (items, recipes, bosses, regions, names).
@@ -165,7 +165,7 @@ Everything outside `toolkit/` stays private to Veyrmarch. Specifically:
 - Any `.env`, key, keystore or credential file, should one ever appear.
 - Anything relating to PeakSwift (none was found in this repository; PeakSwift was not accessed).
 
-The new repository should be created from `toolkit/` alone (for example `git subtree split --prefix=toolkit` or a fresh copy), **not** by forking Veyrmarch, so no game history travels with it.
+The Tickwright repository was created as a fresh repository from the toolkit files alone, not as a fork, so no game history travels with it. Its first commit was scanned for credentials, assets and personal data before pushing; CI repeats the check on every change.
 
 ## 7. Test coverage
 
@@ -176,7 +176,7 @@ The new repository should be created from `toolkit/` alone (for example `git sub
 
 ## 8. Recommended product structure
 
-Implemented as four packages sharing one version (details and rationale in [`toolkit/docs/architecture.md`](toolkit/docs/architecture.md)):
+Implemented as four packages sharing one version (details and rationale in [`docs/architecture.md`](https://github.com/charliebrock2004/tickwright/blob/main/docs/architecture.md)):
 
 - `Tickwright.Core`: no dependencies; useful on its own for any fixed-step game.
 - `Tickwright.Authority`: server-side rules hosting and validation.
@@ -189,8 +189,8 @@ Rejected alternatives: one monolithic package (forces networking on single-playe
 
 ## 9. Roadmap
 
-1. **Owner approvals** (section 10 of `toolkit/RELEASE_READINESS.md`): licence, name, repository creation, first package release.
-2. **Public 0.1 preview** and the [90-day plan](toolkit/docs/community/90-day-plan.md).
+1. **Owner approvals** (`TICKWRIGHT_RELEASE_READINESS.md`): licence, name and repository done; making it public and the first package release need the owner's hands (see that file).
+2. **Public 0.1 preview** and the [90-day plan](https://github.com/charliebrock2004/tickwright/blob/main/docs/community/90-day-plan.md).
 3. **Unity verification**, benchmarks, recording serialisation (toolkit `ROADMAP.md`).
 4. **Optional: Veyrmarch adopts Tickwright.** Replace `Movement.ValidateClaim`, `EmbeddedHost`'s stepping, `HurtboxHistory` and `Reconciler` with toolkit calls, keeping the 134 game tests green. This makes Veyrmarch the first real user (honest evidence of use) and removes duplicate code. Not done in this branch, by instruction: the game was to be preserved untouched.
 5. **Game security follow-ups** from section 4.2 (rate limiting, private Realtime channels, purge job, `npm audit fix` for dev dependencies, a gitleaks run in CI).
