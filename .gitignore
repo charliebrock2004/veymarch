@@ -11,9 +11,11 @@
 
 *.csproj
 !sim/**/*.csproj
+!toolkit/**/*.csproj
 *.unityproj
 *.sln
 !sim/Veyrmarch.sln
+!toolkit/Tickwright.sln
 *.suo
 *.tmp
 **/bin/

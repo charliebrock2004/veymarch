@@ -1,0 +1,30 @@
+<Project>
+  <!--
+    Shared settings for every project in the repository.
+
+    Libraries target netstandard2.1 (Unity 2021.2+ and Unity 6 can consume them) and net8.0.
+    The language version is pinned to C# 9 because that is the newest version Unity's compiler
+    accepts; anything newer would make the source unusable inside a Unity project.
+  -->
+  <PropertyGroup>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Default</AnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview.1</VersionSuffix>
+    <Authors>Tickwright contributors</Authors>
+    <Copyright>Copyright (c) Tickwright contributors</Copyright>
+    <!-- Licence intentionally not declared until the owner approves one. See LICENSE.proposed.md. -->
+    <PackageTags>gamedev;multiplayer;netcode;simulation;fixed-timestep;server-authoritative;unity</PackageTags>
+  </PropertyGroup>
+</Project>

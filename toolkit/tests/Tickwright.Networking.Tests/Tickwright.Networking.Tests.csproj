@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tickwright.Networking\Tickwright.Networking.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,47 @@
+name: toolkit
+
+# Builds and verifies the Tickwright toolkit (toolkit/), which is being prepared for release as a
+# separate repository. Independent of the game's ci.yml; runs only when toolkit files change.
+on:
+  push:
+    branches: [main, "claude/**", "feature/**"]
+    paths: ["toolkit/**", ".github/workflows/toolkit.yml"]
+  pull_request:
+    paths: ["toolkit/**", ".github/workflows/toolkit.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: toolkit
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: toolkit/global.json
+      - run: dotnet restore
+      - run: dotnet build -c Release --no-restore
+      - run: dotnet test -c Release --no-build
+      - run: dotnet format --verify-no-changes
+      - name: examples
+        run: |
+          dotnet run --project examples/QuickStart -c Release --no-build
+          dotnet run --project examples/BasicSimulation -c Release --no-build
+          dotnet run --project examples/MultiplayerExample -c Release --no-build
+      - run: dotnet pack -c Release --no-build -o artifacts
+      - name: vulnerable packages
+        run: |
+          dotnet list package --vulnerable --include-transitive 2>&1 | tee audit.txt
+          ! grep -E "Critical|High|Moderate|Low" audit.txt
+      - name: independence (no reference to the game or its services)
+        run: |
+          ! grep -rInE "Veyr\.|com\.veyrmarch|supabase|vercel|peakswift" --include=*.cs --include=*.csproj --include=*.props src tests examples

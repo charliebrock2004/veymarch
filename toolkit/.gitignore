@@ -1,0 +1,10 @@
+bin/
+obj/
+artifacts/
+coverage/
+TestResults/
+*.user
+.vs/
+.idea/
+*.swp
+.DS_Store
