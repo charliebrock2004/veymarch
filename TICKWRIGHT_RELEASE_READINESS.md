@@ -1,89 +1,101 @@
-# Tickwright release status and remaining steps
+# Tickwright: release status
 
-Updated 2026-12-04. Repository: https://github.com/charliebrock2004/tickwright (**private**).
+Updated 2026-12-04. Repository: https://github.com/charliebrock2004/tickwright, currently **private**, with `main` at `2cd93cd` and CI passing.
 
 ## Done and verified
 
-| Item | Evidence |
-| --- | --- |
-| Apache-2.0 applied | `LICENSE` (canonical text, SHA-256 `cfc7749b…3d30`), `NOTICE`, `AUTHORS.md`, `<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>`; the packed `.nuspec` shows `license type="expression">Apache-2.0` and includes `NOTICE` |
-| Authorship documented | `AUTHORS.md`: one human owner and maintainer, AI assistants as tools; checked against GitHub's contributor list of the source repository |
-| Separate repository, no Veyrmarch history | Created fresh from the toolkit files; 3 commits, all Tickwright |
-| Content clean | Full-history scan of the new repository: no credentials, Supabase/Vercel/PeakSwift references, personal emails, assets or game content. CI repeats the check |
-| CI runs green | `ci` on every push to `main`: build, 117 tests, examples and pack on **Linux, Windows and macOS**, plus format, vulnerable-package audit, content and licence checks |
-| Dependency updates | Dependabot is active; its first five action updates passed CI and were applied |
-| Install from a clean environment | Fresh `git clone` from GitHub → `dotnet pack` → new `dotnet new console` project with an empty package cache → `dotnet add package` from the packed folder → QuickStart runs correctly |
+- **Apache-2.0:**
+  - `LICENSE` is the canonical text.
+  - `NOTICE` is included in every package.
+  - `AUTHORS.md` describes one human owner, with AI assistants as tools.
+  - Package metadata is checked automatically by `scripts/validate-packages.sh` in CI and in the release workflow.
+- **Clean history:** all 6 commits were scanned with pattern searches, and the first 5 also with detect-secrets (the 6th only changes a doc page). They contain:
+  - no credentials;
+  - no Veyrmarch content, Supabase, Vercel or PeakSwift references;
+  - no personal email;
+  - no assets.
+- **Test-only dependencies:** MIT or Apache-2.0, and not shipped in the packages. The four libraries have no third-party dependencies.
+- **CI** runs on Linux, Windows and macOS:
+  - build with warnings as errors;
+  - 117 tests and the three examples;
+  - packaging and package validation;
+  - formatting;
+  - vulnerable-package audit;
+  - content and secret checks;
+  - workflow and script linting (actionlint, shellcheck).
+- **Hardening done today:**
+  - fixed a CI check that had silently never failed;
+  - pinned actions to commit SHAs where the SHA could be verified;
+  - every workflow declares its own minimal permissions.
+- **Release workflow:** reworked so it can be re-run safely:
+  - it builds the tagged commit once a tag exists;
+  - it creates the tag exactly once;
+  - it updates the draft release instead of creating a duplicate;
+  - it refuses a version that is already published;
+  - it publishes to NuGet with Trusted Publishing;
+  - it waits until nuget.org serves all four packages before publishing the GitHub release.
+  - The workflow is linted but **has never run**; GitHub Actions only accepts that run from you.
+- **Clean install:** fresh clone → pack → new project with an empty package cache → install → the multiplayer example runs correctly.
+- **Veyrmarch:** its 134 tests still pass, and no game code was changed.
+- **Community:**
+  - 10 genuine issues (#7–#16: 6 good first issues, 4 help wanted), each with acceptance criteria;
+  - area labels;
+  - Discussions templates;
+  - a README section on how the library works, with snippets compiled against the library.
+- **NuGet:** `Tickwright.Core`, `.Authority`, `.Networking` and `.Diagnostics` are all still unclaimed on nuget.org.
 
-## Blocked in this session (exact reasons)
+## Why the rest is not done
 
-This session's GitHub access proxy refused each of these:
+This session can only reach GitHub through a proxy that refuses repository settings, environments, security features, tags, releases and starting workflow runs. No signed-in browser or computer of yours was available, and signing in with your credentials is not something I will do. nuget.org needs your own account. Nothing below was attempted another way.
 
-| Step | Response |
-| --- | --- |
-| Make the repository public, enable Discussions | `Repository settings writes are not permitted through this proxy` |
-| Topics | `Write access to this GitHub API path is not permitted through this proxy` |
-| Private vulnerability reporting | `Write access to this GitHub API path is not permitted` |
-| Dependabot alerts, automated security fixes | `Access to this GitHub API path is not permitted` |
-| `nuget` environment | `Access to this GitHub API path is not permitted` |
-| Default Actions token permissions | `Access to this GitHub Actions path is not permitted` |
-| Branch protection / rulesets | GitHub: needs a public repository (or GitHub Pro) |
-| Push a tag, create a release | Tag push rejected (HTTP 403); `Creating, editing, or deleting releases is not permitted for this session type` |
-| Run the release workflow | The dispatch was refused by this session's permission settings |
+## Your steps
 
-NuGet publication was **not** attempted. It needs a nuget.org account that only you can create, and the release gates require the repository to be public first: a package published now would link to a repository nobody can see, and a NuGet release cannot be deleted, only unlisted.
+Do them in this order; each one is a single settings page. Steps 1–7 take about 15 minutes.
 
-## Your steps, in order (about 20 minutes)
+1. **Make it public:** https://github.com/charliebrock2004/tickwright/settings, then:
+   - Danger zone → Change visibility → **Public**.
+   - On the same page, under Features, tick **Discussions**.
+2. **Topics:** on the repository home page, click ⚙ next to About and add `gamedev`, `multiplayer`, `netcode`, `csharp`, `dotnet`, `unity`, `server-authoritative`, `fixed-timestep`, `game-networking`, `anti-cheat`.
+3. **Security:** https://github.com/charliebrock2004/tickwright/settings/security_analysis. Enable:
+   - Private vulnerability reporting
+   - Dependabot alerts
+   - Dependabot security updates
+   - Secret scanning
+   - Push protection
+4. **Actions token:** https://github.com/charliebrock2004/tickwright/settings/actions, under Workflow permissions:
+   - choose **Read repository contents and packages permissions**;
+   - untick **Allow GitHub Actions to create and approve pull requests**.
+5. **Protect `main`:** https://github.com/charliebrock2004/tickwright/settings/rules → New branch ruleset, named `main`, enforcement Active, target the default branch. Turn on:
+   - Restrict deletions
+   - Block force pushes
+   - Require a pull request before merging, with 0 required approvals
+   - Require status checks to pass, adding:
+     - `build, test, examples, pack (ubuntu-latest)`
+     - `build, test, examples, pack (windows-latest)`
+     - `build, test, examples, pack (macos-latest)`
+     - `format and dependency audit`
+     - `analyze`
+   - Add **Repository admin** to the bypass list, so you can still push an urgent fix.
+6. **Release environment:** https://github.com/charliebrock2004/tickwright/settings/environments → New environment `nuget`:
+   - Required reviewers: yourself.
+   - Deployment branches and tags: Selected → `main`.
+7. **NuGet Trusted Publishing** (your nuget.org account; no API key involved):
+   1. Sign in at https://www.nuget.org, creating an account if you don't have one.
+   2. Click your user name → **Trusted Publishing** → Add, with:
+      - Repository Owner `charliebrock2004`
+      - Repository `tickwright`
+      - Workflow File `release.yml`
+      - Environment `nuget`
+      - Package scope: push new packages and new versions, glob `Tickwright.*`
+   3. Then go to https://github.com/charliebrock2004/tickwright/settings/variables/actions → New repository variable: `NUGET_USER` = your nuget.org profile name, not your email address.
+8. **Release:** https://github.com/charliebrock2004/tickwright/actions/workflows/release.yml → Run workflow on `main`.
+   1. Run it with tag `v0.1.0-preview.1` and **publish unticked**. Check the draft release: it should have 8 files and the notes.
+   2. Run it again with **publish ticked**, and approve the `nuget` deployment when asked. Within about 30 minutes the four packages appear on nuget.org and the GitHub release is published.
 
-**1. Make it public.** Repository → Settings → General → Danger zone → Change visibility → Public. On the same page, tick **Discussions**.
+After step 8, start a session with `charliebrock2004/tickwright` attached and I will:
+- install from nuget.org into a new project with an empty cache and run the examples against it;
+- check the four package pages and every README link;
+- update the README install line and add a NuGet badge;
+- date the changelog entry.
 
-**2. Security settings.** Settings → Advanced Security (Code security on some accounts). Turn on:
-- private vulnerability reporting
-- Dependabot alerts and Dependabot security updates
-- secret scanning and push protection
-- CodeQL is already configured as a workflow and starts running once the repository is public.
-
-**3. Actions settings.** Settings → Actions → General → Workflow permissions:
-- choose **Read repository contents and packages permissions**;
-- untick "Allow GitHub Actions to create and approve pull requests".
-
-**4. Branch protection.** Settings → Rules → Rulesets → New branch ruleset, target `main`:
-- block force pushes and block deletion;
-- require a pull request (0 approvals, since you are the only maintainer);
-- require these status checks to pass:
-  - `build, test, examples, pack (ubuntu-latest)`
-  - `build, test, examples, pack (windows-latest)`
-  - `build, test, examples, pack (macos-latest)`
-  - `format and dependency audit`
-  - `analyze`
-- add yourself to the bypass list for emergencies.
-
-**5. Protected `nuget` environment.** Settings → Environments → New environment `nuget`:
-- **Required reviewers:** yourself.
-- **Deployment branches:** `main` only.
-
-**6. NuGet Trusted Publishing.** This method stores no API key anywhere.
-1. Sign in at nuget.org (create an account if needed).
-2. Go to your account → Trusted Publishing → Add policy.
-3. Set owner `charliebrock2004`, repository `tickwright`, workflow file `release.yml`, environment `nuget`.
-4. In GitHub: Settings → Secrets and variables → Actions → Variables → New repository variable: `NUGET_USER` = your nuget.org user name. This is a variable, not a secret.
-
-**7. Release.** Actions → release → Run workflow on `main`:
-1. Run it with tag `v0.1.0-preview.1` and `publish` **unticked**. Check the draft release and its 8 package files.
-2. Run it again with `publish` **ticked**, and approve the `nuget` deployment when asked.
-3. Publish the draft GitHub release.
-
-**8. Ask me to finish.** Start a session with `charliebrock2004/tickwright` attached, then I will:
-- install from nuget.org into a clean project;
-- update the README install section to drop the "until then" text;
-- add the NuGet badge;
-- open the first good-first-issues from `docs/community/contribution-opportunities.md`.
-
-## Known limitations for the release notes
-
-These are already in `.github/RELEASE_NOTES.md`:
-- the API may change before 1.0;
-- Unity is not verified in an editor;
-- no benchmarks yet;
-- replay determinism holds only on the same build and platform;
-- types are not thread-safe;
-- `MovementValidator` only knows about blockers the server models.
+Until then, NuGet publication is **not** complete.
