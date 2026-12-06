@@ -337,5 +337,15 @@
 - **Rollback target.** `dpl_4RA6jCuduzaFQTVMjMGiixKxnr8F` @ `8b1e114` (PR #35).
 - **What ships.** Per-pass calls/triangles in the benchmark and Settings > Developer overlay; `?bench=1`, `?freeze=1`, `?fixed=1` test modes; mesh category/owner tags. GX-A03: one skeleton per character, actor/zone/collider/foliage disposal, model-template release, numberless shader keys; idle zone unloading only with `localStorage["veyrmarch.ff.zoneUnload"] = "1"` (off by default, solo only, `over` and `castle` never unload).
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12 (HEADLESS, software-rendered).
-- **CI.** `browser reference client` fails its desktop location-notice check on `main` @ `18b04cc` and on PR #42 @ `0201d90` (desktop stage 6m20-6m30 vs 2m11 on the last green run @ `8b1e114`). It passed 6 of 6 local runs at `18b04cc` and `f2325bb`. Cause not confirmed; failure diagnostics added to `web/scripts/zone-notice.mjs`.
+- **CI.** `browser reference client` fails its desktop location-notice check on `main` @ `18b04cc` and on PR #42 @ `0201d90` (desktop stage 6m20-6m30 vs 2m11 on the last green run @ `8b1e114`). It passed 6 of 6 local runs at `18b04cc` and `f2325bb`. Cause not confirmed. `main` later added a kingdom warm-up visit before the timed entry (`3d38e22`, `f25de09`, merged with PR #38).
 - **Not done (accepted by the owner).** Low programs 34 against a budget of 28 (GX-A06); visual equivalence after unload not proven (thresholded pixel diffs only); 20-minute phone soak not run; with the flag on, an untouched abandoned boss resets when its zone reloads and `grave_king.fight` increments. BENCH-01, BENCH-02, P0-08, GX-A02 and GX-A03 stay `partial`.
+
+## 2026-12-06 — GP-quests: party missions shared by the realm
+
+- Task: GP-quests (PR #38)
+- What changed: Five side quests (the Castellan's Oath, Wolves at Dusk, the Missing Patrol, Feral Hounds, the Bell Witches) are shared by the realm. Taking one gives it to every eligible party member; kills in the same land advance the same step for all; each character is paid once, under a lock; late joiners and reconnects get the party's quests at the party's step (`vm_quest_sync`). The main road and hand-over quests stay personal. `web/scripts/zone-notice.mjs` now warms the kingdom before timing the location notice (first entry stalls desktop frames ~10 s on SwiftShader).
+- Files: `web/server/schema.sql`, `web/server/migrations/GP-shared_quests.sql`, `web/server/migrations/GP-heal_cap.sql`, `web/server/migrations/MP-03_runner_lease.sql`, `web/server/rpc.test.mjs`, `web/server/seed.sql`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/src/game/data/quests.ts`, `web/src/game/systems/quests.ts`, `web/src/game/systems/quests.test.ts`, `web/src/App.tsx`, `web/scripts/zone-notice.mjs`
+- Tests run: `npx tsc --noEmit`, `npm test`, `node --experimental-strip-types --test server/rpc.test.mjs`, full CI (at f25de09 before this main sync).
+- Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
+- Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
+- Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).

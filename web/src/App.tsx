@@ -1226,7 +1226,7 @@ function Journal({ api, hud }: { api: GameApi; hud: Hud }) {
           {live.length === 0 && <p className="vm-sub">No open quests. People in towns have work; talk to them.</p>}
           {live.map((j) => (
             <div key={j.id} className={`vm-quest ${j.main ? "main" : ""}`}>
-              <b>{j.name}</b>
+              <b>{j.name}{j.shared && <em> · Party mission</em>}</b>
               <span>
                 {j.step} {j.progress && <em>{j.progress}</em>}
               </span>
