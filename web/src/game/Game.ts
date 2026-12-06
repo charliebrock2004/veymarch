@@ -1589,8 +1589,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const rec = { root, glow, lid, x, z };
     findMeshes.set(f.id, rec);
     if (!zoneUnloadEnabled || !soloSession() || !findColliders.has(f.id)) {
-      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => findMeshes.has(f.id) && !broken(codex.mg, f.id));
-      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => findMeshes.has(f.id));
+      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => !sharedNow() && findMeshes.has(f.id) && !broken(codex.mg, f.id));
+      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => !sharedNow() && findMeshes.has(f.id));
       if (zoneUnloadEnabled && soloSession()) findColliders.add(f.id);
     }
     return rec;
