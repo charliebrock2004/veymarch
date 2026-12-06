@@ -4346,10 +4346,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (e.code === "KeyJ") press("attackDown");
     if (e.code === "KeyK" || e.code === "Space") {
       if (e.code === "Space" && mode === "dead") {
-        if (P.deadT >= 0.45) {
-          e.preventDefault();
-          press("wake");
-        }
+        e.preventDefault();
+        if (P.deadT >= 0.45) press("wake");
         return;
       }
       press("dodge");
