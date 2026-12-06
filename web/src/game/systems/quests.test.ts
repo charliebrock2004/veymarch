@@ -153,8 +153,7 @@ test("waiting Harrenvale deliveries leave room for the related commissions", () 
 test("only advertised Harrenvale quests surface on hosted realms", async () => {
   const book = done("q_gate", "q_oath", "q_stew", "q_coal");
   const known = ["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"];
-  const noCatalogue = async () => { throw Error("Could not find the function public.vm_quest_catalogue"); };
-  const oldIds = await hostedQuestCatalogue({ kind: "supabase", rpc: noCatalogue });
+  const oldIds = await hostedQuestCatalogue("supabase", async () => { throw Error("Unknown quest"); });
   const old = ctx({ zone: "kingdom", level: 9, hostedQuestIds: oldIds });
   const onlyCommissionsOpen = done(...QUESTS.filter((q) => !known.includes(q.id)).map((q) => q.id));
   for (const id of known) assert.equal(npcBusiness(book, QUEST_BY_ID[id].giver, 9, old), null, id);
@@ -162,15 +161,20 @@ test("only advertised Harrenvale quests surface on hosted realms", async () => {
   assert.equal(npcBusiness(done("q_gate"), "holt", 9, old)?.quest.id, "q_coal");
 
   const active = { ...book, q_odo_board: { s: 0, b: 0, done: false } };
-  assert.equal(tracked(active, oldIds), null);
-  assert.equal(journal(active, old).some((q) => q.id === "q_odo_board"), false);
+  assert.equal(tracked(active)?.id, "q_odo_board");
+  assert.equal(journal(active, old).some((q) => q.id === "q_odo_board"), true);
   const field = { ...old, x: ZONES.kingdom.ox - 60, z: 72 };
-  assert.deepEqual(readyToStep(active, field), []);
-  const rpc = async <T>(fn: string) => {
-    assert.equal(fn, "vm_quest_catalogue");
-    return ["q_odo_board"] as T;
-  };
-  const newIds = await hostedQuestCatalogue({ kind: "supabase", rpc });
+  assert.deepEqual(readyToStep(active, field), ["q_odo_board"]);
+  const deliver = { ...active, q_odo_board: { s: 2, b: 0, done: false } };
+  assert.equal(npcBusiness(deliver, "odo", 9, old)?.quest.id, "q_odo_board");
+  const calls: unknown[][] = [];
+  const newIds = await hostedQuestCatalogue("supabase", async (fn, args) => {
+    calls.push([fn, args]);
+    if (args.p_quest === "q_odo_board") throw Error("Unknown quest action");
+    if (args.p_quest === "q_wenna_road") throw Error("Failed to fetch");
+    throw Error("Unknown quest");
+  });
+  assert.deepEqual(calls, known.map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
   const migrated = { ...old, hostedQuestIds: newIds };
   assert.equal(npcBusiness(book, "odo", 9, migrated)?.quest.id, "q_odo_board");
   assert.equal(npcBusiness(book, "wenna", 9, migrated), null);
@@ -178,7 +182,7 @@ test("only advertised Harrenvale quests surface on hosted realms", async () => {
   assert.deepEqual(readyToStep(active, { ...field, hostedQuestIds: newIds }), ["q_odo_board"]);
 
   for (const kind of ["solo", "local"] as const) {
-    const hostedQuestIds = await hostedQuestCatalogue({ kind, rpc: () => assert.fail("unexpected catalogue probe") });
+    const hostedQuestIds = await hostedQuestCatalogue(kind, () => assert.fail("unexpected catalogue probe"));
     assert.equal(npcBusiness(book, "wenna", 9, { ...old, hostedQuestIds })?.quest.id, "q_wenna_road");
   }
 });

@@ -9,20 +9,4 @@ insert into vm_quests (id, def) values
   ('q_voss_lamps', '{"id":"q_voss_lamps","shared":true,"name":"Lamps on the Road","main":false,"giver":"voss","requires":["q_oath"],"level":6,"offer":["The road''s ours on parchment. I would like it to be ours after dark. Take word to the gate watch and walk as far as the old camp. I want to know where to hang the lamps."],"thanks":["Two lamps at the turn, then. I''ll pay for oil. The fortress can pay for its own dark."],"steps":[{"k":"talk","npc":"watch3","text":"Speak with Osk at the south gate","sub":"The south gate and the road below it","lines":["At the turn, where it starts to climb. Put a lamp there and a carter can see who''s asking him to stop."]},{"k":"reach","zone":"kingdom","x":96,"z":-82,"r":24,"text":"Walk the Kingsroad to the old bandit camp","sub":"The road south-east of Harrenvale"},{"k":"talk","npc":"voss","text":"Report the route to Voss","sub":"His hall at the top of town"}],"rewards":{"xp":120,"crowns":45,"items":[]}}'::jsonb)
 on conflict (id) do nothing;
 
-create or replace function vm_quest_catalogue() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from vm_quests
-$$;
-
-revoke execute on function vm_quest_catalogue() from public;
-do $$
-begin
-  if exists (select 1 from pg_roles where rolname = 'anon') then
-    grant execute on function vm_quest_catalogue() to anon;
-  end if;
-  if exists (select 1 from pg_roles where rolname = 'authenticated') then
-    grant execute on function vm_quest_catalogue() to authenticated;
-  end if;
-end $$;
-
 commit;

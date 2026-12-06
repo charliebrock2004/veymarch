@@ -31,15 +31,21 @@ function questAvailable(id: string, hostedQuestIds?: ReadonlySet<string>): boole
   return !hostedQuestIds || !harrenvaleCommissions.has(id) || hostedQuestIds.has(id);
 }
 
-export async function hostedQuestCatalogue(backend: Pick<Backend, "kind" | "rpc">): Promise<ReadonlySet<string> | undefined> {
-  if (backend.kind !== "supabase") return undefined;
-  try {
-    const ids = await backend.rpc<unknown>("vm_quest_catalogue", {});
-    if (Array.isArray(ids)) return new Set(ids.filter((id): id is string => typeof id === "string"));
-  } catch {
-    // Older hosted realms do not have the catalogue RPC.
-  }
-  return new Set();
+export async function hostedQuestCatalogue(
+  kind: Backend["kind"],
+  call: (fn: string, args: Record<string, unknown>) => Promise<unknown>,
+): Promise<ReadonlySet<string> | undefined> {
+  if (kind !== "supabase") return undefined;
+  const results = await Promise.all([...harrenvaleCommissions].map(async (id) => {
+    try {
+      // vm_quest resolves the row before rejecting a null action; neither outcome changes quest state.
+      await call("vm_quest", { p_quest: id, p_op: null });
+    } catch (error) {
+      if ((error as Error)?.message === "Unknown quest action") return id;
+    }
+    return null;
+  }));
+  return new Set(results.filter((id) => id !== null));
 }
 
 export const isActive = (book: QuestBook, id: string) => !!book[id] && !book[id].done;
@@ -100,7 +106,6 @@ export function aheadDone(q: QuestDef, st: QuestState, ctx: QuestCtx): boolean {
 export function readyToStep(book: QuestBook, ctx: QuestCtx): string[] {
   const out: string[] = [];
   for (const q of QUESTS) {
-    if (!questAvailable(q.id, ctx.hostedQuestIds)) continue;
     const st = book[q.id];
     if (!st || st.done) continue;
     const step = q.steps[st.s];
@@ -127,7 +132,6 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   | null {
   let waiting: { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean } | undefined;
   for (const q of QUESTS) {
-    if (!questAvailable(q.id, ctx.hostedQuestIds)) continue;
     const st = book[q.id];
     if (!st || st.done) continue;
     const step = q.steps[st.s];
@@ -150,9 +154,9 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
 }
 
 /** The quest the HUD follows: the first live main quest, else the first live side quest. */
-export function tracked(book: QuestBook, hostedQuestIds?: ReadonlySet<string>): QuestDef | null {
+export function tracked(book: QuestBook): QuestDef | null {
   for (const q of QUESTS) if (q.main && isActive(book, q.id)) return q;
-  for (const q of QUESTS) if (questAvailable(q.id, hostedQuestIds) && isActive(book, q.id)) return q;
+  for (const q of QUESTS) if (isActive(book, q.id)) return q;
   return null;
 }
 
@@ -194,7 +198,6 @@ export type JournalEntry = { id: string; name: string; main: boolean; /** a part
 export function journal(book: QuestBook, ctx: QuestCtx): JournalEntry[] {
   const out: JournalEntry[] = [];
   for (const q of QUESTS) {
-    if (!questAvailable(q.id, ctx.hostedQuestIds)) continue;
     const st = book[q.id];
     if (!st) continue;
     const step = q.steps[Math.min(st.s, q.steps.length - 1)];

@@ -1182,7 +1182,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world || !dun) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests, online.hostedQuestIds) : null;
+    const q = online ? tracked(quests) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -5795,7 +5795,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (realm.backend.kind === "supabase") {
         const session = online;
         session.hostedQuestIds = new Set();
-        void hostedQuestCatalogue(realm.backend).then((ids) => {
+        void hostedQuestCatalogue(realm.backend.kind, rpc).then((ids) => {
           if (online !== session) return;
           session.hostedQuestIds = ids;
           push();
