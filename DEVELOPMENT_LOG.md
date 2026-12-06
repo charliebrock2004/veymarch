@@ -417,3 +417,7 @@
 - Files: `web/src/game/data/death.ts`, `web/src/game/data/death.test.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/scripts/death-screen.mjs`, `web/package.json`, `.github/workflows/ci.yml`, `Docs/programme/backlog-src/status.py`, `Docs/programme/backlog-src/tasks.json`, `Docs/programme/TRANSFORMATION_BACKLOG.md`, `DEVELOPMENT_LOG.md`
 - Tests run: `npx tsc --noEmit`, `npm test` (235/235), `npm run build`, `npm run check:assets` (49/49, 0 failures), `node scripts/death-screen.mjs` (36/36 at 1280×720, 390×844, 844×390, HEADLESS SwiftShader), `node scripts/ui-sheet.mjs` (49/49, HEADLESS SwiftShader).
 - Not done: real-device phone and physical gamepad pass; online companion-revive screenshot (verified code path and non-blocking overlay only).
+## 2026-12-06 — U-05: region loading screens
+
+- Startup and pending zone travel now show procedural region art, the existing zone lore line and a progress indicator. Cached zones skip the overlay; the existing transition and location notice are unchanged.
+- `web/scripts/zone-loading.mjs` checks a held lazy request and immediate removal at readiness, and captures 1280×720, 390×844 and 844×390 in headless Chromium. These are viewport checks, not real-device measurements. No assets, save data or multiplayer messages were added.

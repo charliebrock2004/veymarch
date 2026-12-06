@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
@@ -6,6 +7,7 @@ import { chartPoint, type Chart } from "./game/data/chart";
 import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
+import { ZoneLoading } from "./ui/ZoneLoading";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
@@ -40,7 +42,13 @@ export default function App() {
         if (!alive || !canvas.current || !overlay.current) return;
         try {
           const g = mountGame(canvas.current, overlay.current);
-          const off = g.subscribe(setHud);
+          let zonePending = false;
+          const off = g.subscribe((next) => {
+            const ready = zonePending && next.loadingZone === null;
+            zonePending = next.loadingZone !== null;
+            if (ready) flushSync(() => setHud(next));
+            else setHud(next);
+          });
           setApi(g);
           dispose = () => {
             off();
@@ -73,6 +81,8 @@ export default function App() {
     };
   }, []);
 
+  const booting = !hud || hud.mode === "loading";
+  const loadingZone = error ? null : booting ? "over" : hud.loadingZone;
   return (
     <div className="vm-root">
       <canvas ref={canvas} className="vm-canvas" />
@@ -80,23 +90,9 @@ export default function App() {
       {error && <div className="vm-error">This device could not start WebGL: {error}</div>}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
-      {(!hud || hud.mode === "loading") && !error && <Loading progress={hud?.loading ?? 0} />}
+      {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading ?? 0 : undefined} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      {hud?.mode !== "dead" && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
-    </div>
-  );
-}
-
-function Loading({ progress }: { progress: number }) {
-  return (
-    <div className="vm-loading">
-      <div className="vm-keyart" />
-      <div className="vm-wordmark big">VEYRMARCH</div>
-      <div className="vm-tagline">The Sealed Continent</div>
-      <div className="vm-progress">
-        <i style={{ width: `${Math.round(progress * 100)}%` }} />
-      </div>
-      <div className="vm-hint">Raising Hearthfen…</div>
+      {!loadingZone && hud?.mode !== "dead" && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }

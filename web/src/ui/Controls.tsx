@@ -112,7 +112,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-knob" style={{ transform: `translate(${knob.kx}px, ${knob.ky}px)` }} />
         </div>
       ) : (
-        <div className="vm-stick vm-stick-ghost">
+        <div className="vm-stick vm-stick-ghost" onPointerDown={(e) => { if (e.pointerType !== "mouse") down(e); }}>
           <div className="vm-knob" />
         </div>
       )}

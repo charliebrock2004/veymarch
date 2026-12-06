@@ -7459,6 +7459,11 @@
    "partial",
    "feature/U-16-death-screen",
    "Painted death and respawn screen using U-01 tokens (`death.ts`, `DeathScreen` in `App.tsx`, tokenized `.vm-dead*` rules in `styles.css`). Shows \"You fell\", killer name when known, exact wake destination, \"Nothing lost\" + Much-Buried progress, online companion-revive notice over a non-blocking translucent vignette, and Wake on mouse, touch (>= 44 px), keyboard (`E`/`Enter`/`Space`), and gamepad (`A`/`Y`) with fade transition. Verified by `death.test.ts` (7/7) and `death-screen.mjs` (36/36 at 1280\u00d7720, 390\u00d7844, 844\u00d7390 in HEADLESS SwiftShader, wired into CI). Missing: real-device phone and physical gamepad pass."
+  ],
+  "U-05": [
+   "partial",
+   "feature/U-05-loading-screens",
+   "Boot and pending zone travel show procedural regional art, existing ZONES lore and determinate or indeterminate progress. The UI follows the original load promise; cached travel has no loading screen. The browser check covers startup and a cold and cached road at 1280\u00d7720, 390\u00d7844 and 844\u00d7390. No new assets, save changes or multiplayer payload changes. Not merged; no real-device pass."
   ]
  }
 }
