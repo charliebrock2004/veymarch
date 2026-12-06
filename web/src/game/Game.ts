@@ -28,7 +28,7 @@ import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
-import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
@@ -2468,7 +2468,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  const chapterShut = (p: PortalDef) => !!p.chapter && !!online && !CHAPTER2_ONLINE;
+  const chapterShut = (p: PortalDef) => !!p.chapter && questContent() < p.chapter;
   const portalOpen = (p: PortalDef) => !chapterShut(p) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
@@ -2497,6 +2497,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (!portalOpen(p)) {
+      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openSoloBoneGate();
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
@@ -4595,6 +4596,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
+        if (key === "wgc") openSoloBoneGate();
         if (r.dup) return;
         if (r.shared) questHint();
         lootDrops(r.drops);
@@ -4608,6 +4610,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       })
       .catch(netError);
+  }
+
+  function openSoloBoneGate() {
+    if (online?.realm.solo && !worldFlags.citadel_gate) {
+      void worldFlag("citadel_gate").then(() => applyWorldFlag("citadel_gate")).catch(() => {});
+    }
   }
 
   /** A blow on a boss: the server prices it against the shared health pool. Returns a local estimate for the number. */
@@ -4974,7 +4982,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ progression, quests and shops
-  const questContent = () => online && "content" in online && typeof online.content === "number" ? online.content : online?.realm.solo ? 2 : 1;
+  const questContent = () => soloSession() ? 2 : online && "content" in online && typeof online.content === "number" ? online.content : 1;
 
   function questCtx(): QuestCtx {
     return {
@@ -5330,7 +5338,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
       // the last road of this chapter ends here
-      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE)) {
+      if (id === "q_wasteland" || (id === "q_keep" && questContent() < 2)) {
         ending = id === "q_wasteland" ? "graveking" : "finlay";
         setTimeout(() => {
           if (mode === "play" || mode === "reward") {
