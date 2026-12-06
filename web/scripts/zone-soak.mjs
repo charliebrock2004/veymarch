@@ -14,6 +14,7 @@ const laps = Number(arg("laps", "3")), tier = arg("tier", "low"), url = arg("url
 const [W, H] = arg("viewport", "1280x720").split("x").map(Number);
 const out = arg("out", "soak-out");
 const idle = Number(arg("idle", "0"));
+const compareDir = arg("compare", "");
 const census = process.argv.includes("--census");
 const unload = process.argv.includes("--unload");
 mkdirSync(join(out, "shots"), { recursive: true });
@@ -71,12 +72,29 @@ async function stop(v, label) {
   const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
   const s = { label, view: v.id, zone: v.zone, programs: f.programs, textures: f.textures, geometries: f.geometries, loaded: r.loaded,
     sceneTextures: sum(r.textures), sceneGeometries: sum(r.geometries), sceneTexByOwner: r.textures, calls: Object.values(f.passes).reduce((a, p) => a + p.calls, 0),
-    glTextures: census ? await h.page.evaluate(() => window.__glTex()) : undefined };
+    glTextures: census ? await h.page.evaluate(() => window.__glTex()) : undefined,
+    glBoneTextures: census ? 0 : undefined,
+    skeletons: r.skeletons,
+    unloadWhy: label.includes(":idle") ? await h.V("unloadWhy") : undefined };
+  if (census) {
+    const key = "texStorage2D 34836x16 raw";
+    s.glBoneTextures = Object.entries(s.glTextures.by).filter(([name]) => name === key).reduce((a, [, n]) => a + n, 0);
+  }
   stops.push(s);
-  const screenshot = await h.page.screenshot({ path: join(out, "shots", `${label.replace(/[:/]/g, "-")}.png`) });
+  const screenshot = await h.page.screenshot({ path: join(out, "shots", shotName(label)) });
   screenshots.set(label, screenshot.toString("base64"));
-  console.error(`HEADLESS ${label} ${v.zone} programs ${s.programs} textures ${s.textures} (scene ${s.sceneTextures}) geometries ${s.geometries} (scene ${s.sceneGeometries}) calls ${s.calls} loaded ${r.loaded.join(",")}${census ? " gl " + s.glTextures.n : ""}`);
+  const perActor = (r.skeletons?.perActor ?? []).map((a) => a.skeletons);
+  const actorCounts = [...new Set(perActor)].sort((a, b) => a - b).map((n) => `${n}x${perActor.filter((x) => x === n).length}`).join(",");
+  const beforeActorCounts = (r.skeletons?.perActor ?? []).map((a) => a.beforeSkeletons);
+  const beforeCounts = [...new Set(beforeActorCounts)].sort((a, b) => a - b).map((n) => `${n}x${beforeActorCounts.filter((x) => x === n).length}`).join(",");
+  const mismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.boneOrderMismatches, 0);
+  const boneSetMismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.boneSetMismatches, 0);
+  const graftMismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.graftBoneOrderMismatches, 0);
+  const graftBoneSetMismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.graftBoneSetMismatches, 0);
+  console.error(`HEADLESS ${label} ${v.zone} programs ${s.programs} textures ${s.textures} (scene ${s.sceneTextures}) geometries ${s.geometries} (scene ${s.sceneGeometries}) calls ${s.calls} loaded ${r.loaded.join(",")}${census ? ` gl ${s.glTextures.n} bone-textures ${s.glBoneTextures}` : ""} skeletons ${r.skeletons?.beforeShareTotal ?? "n/a"}->${r.skeletons?.total ?? "n/a"} per-actor ${beforeCounts || "none"}->${actorCounts || "none"} shared-parent-groups ${r.skeletons?.sharedParentGroups ?? "n/a"} actors-under-shared-parents ${r.skeletons?.actorsUnderSharedParents ?? "n/a"} same-set-different-order ${mismatchCount} different-bone-set ${boneSetMismatchCount} graft-order-mismatches ${graftMismatchCount} graft-different-set ${graftBoneSetMismatchCount}`);
+  if (s.unloadWhy) console.error(`HEADLESS unloadWhy ${label} ${JSON.stringify(s.unloadWhy)}`);
 }
+const shotName = (label) => `${label.replace(/[:/]/g, "-")}.png`;
 const route = SPEC.traversal.slice(0, -1);
 const t0 = (await h.V("bench")).simNow;
 await h.page.waitForTimeout(100);
@@ -112,21 +130,28 @@ async function pixelDiff(a, b) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(ib, 0, 0);
     const db = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    let differingPixels = 0, maxChannelDelta = 0;
+    let differingPixels = 0, over16Pixels = 0, maxChannelDelta = 0, sumAbsDelta = 0;
     for (let i = 0; i < da.length; i += 4) {
-      let different = false;
+      let different = false, pixelMaxDelta = 0;
       for (let c = 0; c < 4; c++) {
         const delta = Math.abs(da[i + c] - db[i + c]);
         if (delta) different = true;
         if (delta > maxChannelDelta) maxChannelDelta = delta;
+        if (delta > pixelMaxDelta) pixelMaxDelta = delta;
+        sumAbsDelta += delta;
       }
       if (different) differingPixels++;
+      if (pixelMaxDelta > 16) over16Pixels++;
     }
     const totalPixels = canvas.width * canvas.height;
-    return { differingPixels, totalPixels, percentDiffering: differingPixels / totalPixels * 100, maxChannelDelta };
+    return {
+      differingPixels, totalPixels, percentDiffering: differingPixels / totalPixels * 100,
+      over16Pixels, percentOver16: over16Pixels / totalPixels * 100,
+      meanAbsDelta: sumAbsDelta / (totalPixels * 4), maxChannelDelta,
+    };
   }, [a, b]);
 }
-const pixelDiffs = { lap1VsLap2: {}, coldVsReturnView1: null };
+const pixelDiffs = { lap1VsLap2: {}, coldVsReturnView1: null, compare: null };
 if (laps >= 2) {
   for (const id of route.slice(1)) {
     pixelDiffs.lap1VsLap2[id] = await pixelDiff(screenshots.get(`lap1:${id}`), screenshots.get(`lap2:${id}`));
@@ -134,10 +159,26 @@ if (laps >= 2) {
   pixelDiffs.lap1VsLap2[1] = await pixelDiff(screenshots.get("lap1:return"), screenshots.get("lap2:return"));
 }
 pixelDiffs.coldVsReturnView1 = await pixelDiff(screenshots.get("cold"), screenshots.get(`lap${laps}:return`));
-for (const [id, diff] of Object.entries(pixelDiffs.lap1VsLap2)) {
-  console.error(`HEADLESS PIXEL lap1-vs-lap2 view ${id} ${diff.percentDiffering.toFixed(4)}% differing max-channel-delta ${diff.maxChannelDelta}`);
+if (compareDir) {
+  const readShot = (label) => readFileSync(join(compareDir, "shots", shotName(label))).toString("base64");
+  const lastLap = `lap${laps}`;
+  const comparison = { directory: compareDir, routes: {}, returnView1: await pixelDiff(screenshots.get(`${lastLap}:return`), readShot("lap1:return")) };
+  for (const id of route.slice(1)) {
+    comparison.routes[id] = await pixelDiff(screenshots.get(`${lastLap}:${id}`), readShot(`lap1:${id}`));
+  }
+  pixelDiffs.compare = comparison;
 }
-console.error(`HEADLESS PIXEL cold-vs-lap${laps}-return view 1 ${pixelDiffs.coldVsReturnView1.percentDiffering.toFixed(4)}% differing max-channel-delta ${pixelDiffs.coldVsReturnView1.maxChannelDelta}`);
+const printDiff = (label, diff) => console.error(
+  `HEADLESS PIXEL ${label} ${diff.percentDiffering.toFixed(4)}% differing percentOver16 ${diff.percentOver16.toFixed(4)}% meanAbsDelta ${diff.meanAbsDelta.toFixed(4)} max-channel-delta ${diff.maxChannelDelta}`,
+);
+for (const [id, diff] of Object.entries(pixelDiffs.lap1VsLap2)) {
+  printDiff(`lap1-vs-lap2 view ${id}`, diff);
+}
+printDiff(!unload && laps === 1 ? "noise before-flag cold-vs-lap1-return view 1" : `cold-vs-lap${laps}-return view 1`, pixelDiffs.coldVsReturnView1);
+if (pixelDiffs.compare) {
+  printDiff(`lap${laps}-vs-${compareDir} return view 1`, pixelDiffs.compare.returnView1);
+  for (const [id, diff] of Object.entries(pixelDiffs.compare.routes)) printDiff(`lap${laps}-vs-${compareDir} route view ${id}`, diff);
+}
 const res = { evidence: "HEADLESS", renderer: "swiftshader", tier, viewport: [W, H], laps, route: SPEC.traversal, unload, cold, last, pixelDiffs,
   texturesRatio: last.textures / cold.textures, stops, errors: h.errors };
 writeFileSync(join(out, `zone-soak-${tier}.json`), JSON.stringify(res, null, 1));
