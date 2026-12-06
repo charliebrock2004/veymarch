@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { QUESTS } from "../data/quests.ts";
+import { QUESTS, QUEST_BY_ID } from "../data/quests.ts";
 import { ITEMS } from "../data/items.ts";
 import { NODE_DEFS, MOB_LOOT, MOB_SPAWNS } from "../data/world.ts";
 import { PORTALS, ZONES, SHRINES, STATIONS } from "../data/zones.ts";
@@ -99,6 +99,29 @@ test("levels and boss health scale sensibly", () => {
 // Between quests the HUD used to fall back to the old slice's "Walk the wheat · Harrenvale road,
 // to Castellan Voss", pointing outside Harrenvale and waiting on a flag nothing sets.
 const done = (...ids: string[]): QuestBook => Object.fromEntries(ids.map((id) => [id, { s: 9, b: 0, done: true }]));
+
+test("Harrenvale commissions open in mid-game and keep deliveries personal", () => {
+  const commissions = [
+    ["q_wenna_road", "wenna", "q_gate", 5, true],
+    ["q_odo_board", "odo", "q_gate", 5, false],
+    ["q_holt_rivets", "holt", "q_gate", 6, false],
+    ["q_voss_lamps", "voss", "q_oath", 6, true],
+  ] as const;
+  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  for (const [id, giver, required, level, shared] of commissions) {
+    const q = QUEST_BY_ID[id];
+    assert.equal(q.main, false, id);
+    assert.equal(q.giver, giver, id);
+    assert.equal(q.level, level, id);
+    assert.equal(!!q.shared, shared, id);
+    assert.ok(q.steps.length >= 2 && q.steps.length <= 5, id);
+    assert.equal(q.steps.some((s) => s.k === "give"), !shared, id);
+    assert.equal(canStart({}, q, level), false, id);
+    assert.equal(canStart(done(required), q, level - 1), false, id);
+    assert.equal(npcBusiness(book, giver, level, ctx({ level, zone: "kingdom" }))?.quest.id, id);
+  }
+});
+
 const homes: Record<string, string> = { tanic: "over", sera: "over", mara: "over", penn: "over", voss: "kingdom", elspeth: "kingdom", holt: "kingdom", odo: "kingdom", aldo: "kingdom", maree: "kingdom", brannoc: "kingdom", phem: "mire", liss: "mire" };
 const home = (id: string) => (homes[id] ?? null) as QuestCtx["zone"] | null;
 

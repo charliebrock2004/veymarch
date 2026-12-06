@@ -1414,6 +1414,39 @@ test("GP-quests: a late joiner receives the mission at the party's step", async 
   await assert.rejects(call("vm_quest_sync", { ...b.args, p_secret: "wrong-secret-wrong-secret-0000" }));
 });
 
+test("Harrenvale: a party clears A Fair Toll and earns one reward per member", async () => {
+  const { a, b } = await duo("FairToll");
+  const id = "q_wenna_road";
+  await assert.rejects(q(a, id, "start"), /another quest comes first/);
+  for (const s of [a, b]) {
+    await db.pg.query("update vm_characters set quests = quests || $2::jsonb where id = $1",
+      [s.c.id, JSON.stringify({ q_gate: { s: 3, b: 0, done: true } })]);
+    await setXp(s.c.id, LEVEL_XP[4]);
+    await place(s.c.id, a.w.id, "kingdom", -92, 22);
+  }
+  assert.equal((await q(a, id, "start")).party, 1);
+  assert.deepEqual(await questOf(b, id), { s: 0, b: 0, done: false });
+  assert.equal((await q(a, id, "step")).step, 1);
+  assert.equal((await questOf(b, id)).s, 1);
+  await assert.rejects(q(a, id, "step"), /not yet/i);
+  assert.equal((await loot(a, "kb6")).shared, 1);
+  await assert.rejects(q(a, id, "step"), /not yet/i);
+  assert.equal((await loot(b, "kb7")).shared, 1);
+  assert.equal((await q(a, id, "step")).step, 2);
+  const before = await Promise.all([me(a), me(b)]);
+  const result = await q(a, id, "step");
+  assert.equal(result.done, true);
+  assert.equal(result.party, 1);
+  await assert.rejects(q(a, id, "step"), /done/);
+  for (const [i, s] of [a, b].entries()) {
+    const after = await me(s);
+    assert.equal(after.quests[id].done, true);
+    assert.equal(after.xp, before[i].xp + 140);
+    assert.equal(after.crowns, before[i].crowns + 45);
+    assert.equal(count(after.items, "cons_bread"), count(before[i].items, "cons_bread") + 2);
+  }
+});
+
 test("GP-quests: the owner's migration matches schema.sql and can be run twice", async () => {
   const { readFileSync } = await import("node:fs");
   const mig = readFileSync(new URL("./migrations/GP-shared_quests.sql", import.meta.url), "utf8");
@@ -1421,7 +1454,8 @@ test("GP-quests: the owner's migration matches schema.sql and can be run twice",
   const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
   assert.equal(fns.length, 6);
   for (const f of fns) assert.ok(schema.includes(f), f.slice(0, 60));
-  await db.exec(`update vm_quests set def = def - 'shared'`);
+  await db.exec(`update vm_quests set def = def - 'shared'
+    where id in ('q_oath', 'q_wolves', 'q_patrol', 'q_hounds', 'q_witches')`);
   await db.exec(mig);
   await db.exec(mig);
   const rows = (await db.pg.query(`select id from vm_quests where (def->>'shared')::boolean order by id`)).rows.map((r) => r.id);

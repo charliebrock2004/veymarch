@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { openDb } from "./db.mjs";
 import { load, rpcOn, satisfy } from "./fixtures/e2e/lib.mjs";
 import { QUESTS } from "../src/game/data/quests.ts";
+import { LEVEL_XP } from "../src/game/data/progression.ts";
 
 const dir = new URL("./fixtures/e2e/", import.meta.url);
 const files = readdirSync(dir).filter((f) => /^\d+-.*\.json$/.test(f)).sort();
@@ -72,6 +73,19 @@ test("a save survives the schema and seed being applied over it again", async ()
   assert.deepEqual(bag(after.items), bag(before.items));
   assert.equal(after.xp, before.xp);
   await db.pg.close();
+});
+
+test("a pre-commission Harrenvale checkpoint can start new work without replacing its quests", async (t) => {
+  const db = await openDb();
+  t.after(() => db.pg.close());
+  const fx = read("12-q_collar-step0.json");
+  const { p, char, world } = fx.ids;
+  const oldQuests = fx.tables.vm_characters.find((c) => c.id === char).quests;
+  await load(db.pg, fx.tables);
+  await db.pg.query("update vm_characters set xp = $2 where id = $1", [char, LEVEL_XP[4]]);
+  await db.pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+  const r = await rpcOn(db.pg)("vm_quest", { ...p, p_char: char, p_world: world, p_quest: "q_wenna_road", p_op: "start" });
+  assert.deepEqual(r.quests, { ...oldQuests, q_wenna_road: { s: 0, b: 0, done: false } });
 });
 
 test("the device's own record keeps every field", async () => {
