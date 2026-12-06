@@ -1351,9 +1351,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const watchedMaterials = new WeakSet<THREE.Material>();
 
   /** What a zone builder may touch. */
-  function zoneEnv(): ZoneEnv {
+  function zoneEnv(z?: ZoneId): ZoneEnv {
     return {
-      M: mats!, col: world!.col, audio,
+      M: mats!, col: z === undefined ? world!.col : world!.col.scoped(z), audio,
       flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
       setFlag: (f) => {
         if (worldFlags[f]) return;
@@ -1376,7 +1376,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         const builder = await load();
-        const b = await builder(zoneEnv());
+        const b = await builder(zoneEnv(z));
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
@@ -1797,6 +1797,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       findMeshes.delete(f.id);
     }
     collectResources(build.root, resources);
+    world!.col.drop(z);
     scene.remove(build.root);
     zones.delete(z);
     zoneLoads.delete(z);
