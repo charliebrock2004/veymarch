@@ -16,6 +16,16 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
   try {
     await h.enter("Notice");
     await V("god", true);
+    await V("teleport", 0, 40, "over");
+    let woke = false;
+    for (let i = 0; i < 300; i++) {
+      const s = await V("state");
+      const banner = await page.evaluate(() => document.querySelector(".vm-banner")?.textContent ?? "");
+      if (s.hp > 50 && s.mode === "play" && s.region === "hearthfen" && Math.abs(s.z - 40) > 5 && banner.includes("THE MARCH MARKS YOU")) { woke = true; break; }
+      await page.waitForTimeout(200);
+    }
+    if (!woke) throw new Error("cold open did not finish in Hearthfen");
+    await h.settle(10);
     const read = () => page.evaluate(() => {
       const box = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom, font: parseFloat(getComputedStyle(e.querySelector("b") ?? e).fontSize), opacity: +c.opacity, pointerEvents: c.pointerEvents, text: e.textContent }; };
       return { place: box(".vm-place"), big: box(".vm-region"), W: innerWidth, H: innerHeight, others: [".vm-vitals", ".vm-topright", ".vm-minimap", ".vm-objective", ".vm-compass"].map((q) => ({ q, ...box(q) })).filter((o) => o.w) };
