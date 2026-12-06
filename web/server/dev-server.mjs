@@ -49,6 +49,15 @@ const server = createServer((req, res) => {
         if (content === 1) await db.pg.exec("delete from vm_quests where id in ('q_wasteland', 'q_last_rites')");
         if (char) {
           await db.pg.query(
+            `delete from vm_items
+             where character_id = $1::uuid
+               and def in (
+                 select loot.item->>0
+                 from vm_bosses b
+                 cross join lateral jsonb_array_elements(b.rewards) as loot(item)
+                 where b.id = 'grave_king'
+               )`, [char]);
+          await db.pg.query(
             `update vm_characters c set xp = greatest(c.xp, 8840), updated_at = now(),
                quests = c.quests || coalesce((select jsonb_object_agg(q.id, jsonb_build_object('s', jsonb_array_length(q.def->'steps'), 'b', 0, 'done', true))
                                                from vm_quests q where not coalesce(q.def->'requires', '[]'::jsonb) ? 'q_keep'), '{}'::jsonb)

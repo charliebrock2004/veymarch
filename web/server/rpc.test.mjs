@@ -986,7 +986,7 @@ test("B11 world flags follow their rules", async () => {
   assert.equal((await call("vm_world_flag", { ...t.args, p_flag: "nursery" })).nursery, true);
 });
 
-test("B12 the local dev server still serves the realm and /dev/give", async () => {
+test("B12 the local dev server serves the realm, /dev/give, and /dev/chapter", async () => {
   const port = 21000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, ["--experimental-strip-types", new URL("./dev-server.mjs", import.meta.url).pathname, "--port", String(port)],
     { stdio: ["ignore", "pipe", "pipe"] });
@@ -1011,9 +1011,18 @@ test("B12 the local dev server still serves the realm and /dev/give", async () =
     const ch = (await rpc("vm_create_character", { p_player: id, p_secret: secret, p_name: "Dev", p_look: {} })).data;
     assert.equal((await post("/dev/give", { char: ch.id, def: "coin_crown", n: 75 })).status, 200);
     assert.equal((await post("/dev/give", { char: ch.id, def: "wpn_iron_sword", equip: true })).status, 200);
-    const after = (await rpc("vm_character", { p_player: id, p_secret: secret, p_char: ch.id })).data;
+    const args = { p_player: id, p_secret: secret, p_char: ch.id };
+    const rewards = ["wpn_grave_blade", "wpn_soulbreaker_pick", "key_crown_shard"];
+    for (const def of rewards) assert.equal((await post("/dev/give", { char: ch.id, def, equip: def === "wpn_grave_blade" })).status, 200);
+    const before = (await rpc("vm_character", args)).data;
+    assert.equal(before.weapon, "Grave King's Blade");
+    assert.ok(rewards.every((def) => before.items.some((item) => item.def === def)));
+    assert.equal((await post("/dev/chapter", { char: ch.id })).status, 200);
+    const after = (await rpc("vm_character", args)).data;
     assert.equal(after.crowns, 75);
-    assert.equal(after.weapon, "Iron Sword");
+    assert.ok(rewards.every((def) => !after.items.some((item) => item.def === def)));
+    assert.ok(after.items.some((item) => item.def === "wpn_iron_sword"));
+    assert.notEqual(after.weapon, "Grave King's Blade");
     const err = await rpc("vm_travel", { p_player: id, p_secret: secret, p_world: ch.id, p_char: ch.id, p_shrine: "hearthfen" });
     assert.match(err.error, /Not in this world/, "the new API is served");
     // /dev/place puts a saved position (world coordinates, with its zone) where a test wants it

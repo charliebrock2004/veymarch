@@ -795,7 +795,15 @@ export const SCENARIOS = [
     /** Stands at a road's mouth and uses it, as a player does; resolves once the client and the server both have the far zone. */
     const take = async (p, from, x, z, to) => {
       await p.teleport(from, x, z);
-      const went = await until(async () => { await p.V("interact"); await sleep(250); return (await p.state()).zone === to; }, { timeout: 20000, every: 300 });
+      let nextPress = 0;
+      const went = await until(async () => {
+        if ((await p.state()).zone === to) return true;
+        if (Date.now() < nextPress) return false;
+        if ((await p.state()).zone === to) return true;
+        await p.V("interact");
+        nextPress = Date.now() + 3000;
+        return false;
+      }, { timeout: 20000, every: 100 });
       if (!went.ok) return { ok: false, why: `still in ${(await p.state()).zone}; prompt: ${JSON.stringify(await p.V("prompt"))}` };
       const synced = await until(async () => {
         await p.V("beat");
@@ -882,6 +890,8 @@ export const SCENARIOS = [
     S.check("step 6 passes: both enter the Dead Citadel through the gate", into.every((d) => d.ok) && s6.ok, into.map((d) => d.why).join("; ") + `; step ${(await quest(A, "q_wasteland"))?.s}`);
 
     // ---- the Grave King
+    const aBladesBefore = before[0].items.filter((x) => x.startsWith("wpn_grave_blade:"));
+    S.note(`A's wpn_grave_blade before the Grave King: ${aBladesBefore.join(", ") || "none"}`);
     await intoArena(two, id);
     const woke = await fightOn(two, id, 60000);
     const max0 = (await serverBoss(A, id))?.max;
@@ -894,7 +904,7 @@ export const SCENARIOS = [
     S.check("the Grave King wakes for two, with two fighters' health, and falls to them", woke.ok && max0 === bossHp(BOSS[id], 2) && dead, `woke ${woke.ok} (${woke.ms} ms); max ${max0}, expected ${bossHp(BOSS[id], 2)}; dead ${dead}`);
     const done = await until(async () => (await quest(A, "q_wasteland"))?.done === true, { timeout: 60000, every: 500 });
     const after = await all(two, async (p) => ({ items: sortItems(await p.character()), c: await p.character(), enter: await p.rpc("vm_enter") }));
-    const count = (items, def) => Number(items.find((x) => x.startsWith(def + ":"))?.split(":")[1] ?? 0);
+    const count = (items, def) => items.filter((x) => x.startsWith(def + ":")).reduce((n, x) => n + Number(x.split(":")[1] ?? 0), 0);
     const drops = ["wpn_grave_blade", "wpn_soulbreaker_pick", "key_crown_shard"];
     S.check("the boss pays each fighter once: the blade, the pick and the crown shard", after.every((a, i) => drops.every((d) => count(a.items, d) - count(before[i].items, d) === 1)) && after[0].enter.world.flags.grave_king === true,
       after.map((a, i) => drops.map((d) => `${d} +${count(a.items, d) - count(before[i].items, d)}`).join(", ")).join("; "));
