@@ -4989,7 +4989,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Presence changed: add avatars for newcomers, drop the ones who left. */
   function syncPeers() {
     const o = online;
-    if (!o || !world || !dun) return;
+    if (!o || !world) return;
     for (const [cid, meta] of o.room.peers) {
       if (o.remotes.has(cid)) continue;
       // the same character reconnecting replaces its old avatar
@@ -6072,7 +6072,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return n ? { x: n.x, z: n.z } : null;
     },
     nodes: (kind: string) => (world ? world.nodes.filter((n) => n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
-    anchors: () => (world && dun ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) } : null),
+    anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {
       P.action = "none";
       attack(heavy);
