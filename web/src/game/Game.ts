@@ -28,6 +28,7 @@ import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
+import { revealSurvey } from "./data/discovery";
 import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -2401,6 +2402,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function openMap(here: string | null) {
     if (mode !== "play" && mode !== "talk") return;
+    surveyHere();
     talk = null;
     mapHere = here;
     mode = "map";
@@ -2421,11 +2423,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const land = obj.at ? wayLand.get(obj.at) : undefined;
     const now = performance.now();
     const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
+    const places = [
+      ...npcs.filter((n) => n.zone === P.zone).map((n) => ({ k: "npc" as const, x: n.x, z: n.z, label: n.def.name })),
+      ...SHOPS.filter((s) => s.zone === P.zone).map((s) => ({ k: "shop" as const, ...toWorld(s.zone, s.x, s.z), label: s.name })),
+    ];
     return chartOf({
       zone: P.zone,
       me: { x: P.x, z: P.z, yaw: P.yaw },
       shrines: discovered,
       visited: codex.z,
+      survey: codex.survey?.[P.zone],
+      places,
       objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
       allies,
     });
@@ -2536,6 +2544,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function arrived(from: ZoneId, to: ZoneId) {
+    surveyHere();
     if (to === "castle" && !flags.entered) {
       flags.entered = true;
       memberFlag("entered");
@@ -3135,6 +3144,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camYaw = P.yaw;
       snapCam();
       mode = "play";
+      surveyHere();
       showBanner("THE MARCH MARKS YOU", "You should have died on that bridge. You woke in Hearthfen instead.");
     });
   }
@@ -4367,6 +4377,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
     if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+    if (mode === "map") {
+      if (e.code === "KeyM" || e.code === "Escape") press("close");
+      return;
+    }
     keys.add(e.code);
     if (e.code === "KeyJ") press("attackDown");
     if (e.code === "KeyK" || e.code === "Space") press("dodge");
@@ -4379,7 +4393,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (e.code === "KeyM") {
       if (mode === "play") openMap(null);
-      else if (mode === "map") press("close");
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyG") press("steed");
@@ -5111,6 +5124,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     codex.z.push(z);
     checkDeeds();
   }
+  function surveyHere() {
+    if (cold || (fadeTarget === 1 && fade < 1) || P.dead || !online) return;
+    if (revealSurvey(codex.survey ??= {}, P.zone, P.x, P.z)) saveCodex(codexId, codex);
+  }
   function showTip(id: string) {
     if (codex.t.includes(id) || !TIPS[id] || mode !== "play" || (tip && performance.now() - tip.at < 9000)) return;
     codex.t.push(id);
@@ -5139,6 +5156,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     tipT -= dt;
     if (tipT > 0) return;
     tipT = 0.5;
+    surveyHere();
     noteZone(P.zone);
     let seen = false;
     for (const m of mobs) {
@@ -5799,6 +5817,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fadeThen(() => {
         beginPlay();
         if (coldDue) startCold();
+        surveyHere();
         placeAt = performance.now();
         placeBoss = false;
         setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);

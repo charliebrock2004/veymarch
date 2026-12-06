@@ -1,11 +1,14 @@
 // The map: what a player may be shown of the land they stand in. Pure, so that what is and is not
 // revealed can be tested without the game. Positions are zone-local metres; nothing here moves anything.
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toLocal, zoneAt, type ZoneId } from "./zones.ts";
+import { decodeSurvey, exploredPercent, pointRevealed } from "./discovery.ts";
 
-export type ChartMark = { k: "shrine" | "way" | "goal" | "ally"; x: number; z: number; label: string };
+export type ChartMark = { k: "shrine" | "way" | "goal" | "ally" | "npc" | "shop"; x: number; z: number; label: string };
 export type Chart = {
   zone: ZoneId;
   name: string;
+  survey: string;
+  explored: number;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** the player, zone-local, with the way they face (radians, 0 = north) */
   me: { x: number; z: number; yaw: number };
@@ -26,6 +29,9 @@ export type ChartInput = {
   shrines: ReadonlySet<string>;
   /** zone ids the player has set foot in */
   visited: readonly string[];
+  survey?: string;
+  /** NPCs and shop counters in world coordinates. */
+  places?: readonly { k: "npc" | "shop"; x: number; z: number; label: string }[];
   /** the tracked objective, world position; `land` when that position is only the way toward another land */
   objective: { x: number; z: number; text: string; land?: ZoneId } | null;
   /** companions, world positions */
@@ -34,6 +40,7 @@ export type ChartInput = {
 
 export function chartOf(i: ChartInput): Chart {
   const def = ZONES[i.zone];
+  const survey = decodeSurvey(i.survey);
   const marks: ChartMark[] = [];
   // only shrines already found: the map never reveals one
   for (const s of SHRINES) if (s.zone === i.zone && i.shrines.has(s.id)) marks.push({ k: "shrine", x: s.x, z: s.z, label: s.name });
@@ -59,6 +66,10 @@ export function chartOf(i: ChartInput): Chart {
     else alliesElsewhere.push({ name: a.name, land: i.visited.includes(a.zone) && ZONES[a.zone as ZoneId] ? ZONES[a.zone as ZoneId].name : "another land" });
   }
   const b = def.bounds;
+  for (const place of i.places ?? []) {
+    const { x, z } = toLocal(i.zone, place.x, place.z);
+    if (pointRevealed(survey, b, x, z)) marks.push({ ...place, x, z });
+  }
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   for (const m of marks) {
     m.x = clamp(m.x, b.minX, b.maxX);
@@ -68,6 +79,8 @@ export function chartOf(i: ChartInput): Chart {
   return {
     zone: i.zone,
     name: def.name,
+    survey: i.survey ?? "",
+    explored: exploredPercent(survey),
     bounds: b,
     me: { x: clamp(me.x, b.minX, b.maxX), z: clamp(me.z, b.minZ, b.maxZ), yaw: i.me.yaw },
     marks,

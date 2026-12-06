@@ -30,6 +30,8 @@ test("a codex from before the save held it still loads from the device", () => {
   const c = loadCodex("c1");
   assert.deepEqual(c.mg, ["v_over_quarry"]);
   assert.deepEqual(Object.keys(freshCodex()).filter((k) => !(k in c)), []);
+  assert.deepEqual(c.survey, {});
+  assert.notEqual(c.survey, loadCodex("different").survey);
 });
 
 test("a codex held only in the save loads on a device that has never seen it", () => {

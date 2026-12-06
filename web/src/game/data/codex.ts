@@ -2,6 +2,7 @@
 // Kept per character on this device (it is a record for the player, not a rule of the world).
 
 import { CACHES, STONES } from "./explore.ts";
+import type { Discovery } from "./discovery.ts";
 
 export type Beast = { name: string; where: string; lore: string; boss?: boolean };
 
@@ -46,6 +47,8 @@ export type Codex = {
   s: string[];
   /** zones walked */
   z: string[];
+  /** locally surveyed map cells, encoded by zone */
+  survey?: Discovery;
   crafts: number;
   parries: number;
   /** attacks rolled through */
@@ -78,7 +81,7 @@ export type Codex = {
   bn?: number;
 };
 
-export const freshCodex = (): Codex => ({ k: {}, s: [], z: [], crafts: 0, parries: 0, dodges: 0, falls: 0, m: {}, r: [], f: [], d: [], t: [] });
+export const freshCodex = (): Codex => ({ k: {}, s: [], z: [], survey: {}, crafts: 0, parries: 0, dodges: 0, falls: 0, m: {}, r: [], f: [], d: [], t: [] });
 
 export type DeedCtx = { c: Codex; level: number; shrines: number; deaths: number; kills: number };
 export type Deed = { id: string; name: string; text: string; ok: (x: DeedCtx) => boolean };

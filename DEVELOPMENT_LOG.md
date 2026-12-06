@@ -349,3 +349,11 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — U-11: Painted map with discovery
+
+- Task: U-11
+- What changed: A procedural parchment map with fog and inspectable pins. Survey follows the character in solo and online play, skips the cold open, and keeps undiscovered people and shops unnamed. A separate landscape map button preserves the overlapping interaction prompt.
+- Files: `web/src/ui/PaintedMap.tsx`, `web/src/ui/mapPaint.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/src/game/Game.ts`, `web/src/game/data/{chart,codex,discovery}.ts`, fixtures and map tests.
+- Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/map.mjs` on Vite preview, and `node scripts/map-online.mjs` on a local realm.
+- Not done: Physical-device checks and performance budgets; browser screenshots use headless Chromium/SwiftShader.
