@@ -66,10 +66,14 @@ create or replace function vm_content() returns int language sql stable security
               then 2 else 1 end
 $$;
 
+do $$
+begin
+  if to_regprocedure('public.vm_naming(uuid,uuid)') is null then
+    execute $heartbeat$
 create or replace function vm_heartbeat(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real, p_yaw real,
                                         p_dungeon boolean default null, p_hp real default null, p_play int default 0,
                                         p_zone text default null) returns jsonb
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public as $legacy$
 declare v_m vm_members; v_dt double precision; v_ok boolean := true; v_w vm_worlds; v_zone text; v_z vm_zones;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
@@ -131,6 +135,9 @@ begin
     'content', vm_content(),
     'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),
     'online', (select count(*) from vm_members where world_id = p_world and last_seen > now() - interval '40 seconds'));
+end $legacy$;
+$heartbeat$;
+  end if;
 end $$;
 
 create or replace function vm_leave(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns void

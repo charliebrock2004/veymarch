@@ -20,14 +20,17 @@ function cut(src, start, end = /\$\$;\s*$/) {
 
 export function build(src = readFileSync(new URL("../schema.sql", here), "utf8")) {
   const fn = (name) => cut(src, `create or replace function ${name}(`);
+  const legacyHeartbeat = fn("vm_heartbeat").replace("    'naming', vm_naming(p_world, p_char),\n", "");
   return [
     "-- MP-03 runner lease: what a realm built before it needs. Cut from web/server/schema.sql by",
     "-- web/server/migrations/build.mjs; do not edit by hand. Safe to run more than once. Running the",
     "-- whole of schema.sql does the same and more.",
     "begin;",
     ...["run_zone text", "run_cid text", "run_until timestamptz"].map((c) => cut(src, `alter table vm_members add column if not exists ${c};`, /;\s*$/)),
-    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_content", "vm_heartbeat", "vm_leave"].map((name) =>
-      fn(name).replace("    'naming', vm_naming(p_world, p_char),\n", "")),
+    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_content"].map(fn),
+    "do $$\nbegin\n  if to_regprocedure('public.vm_naming(uuid,uuid)') is null then\n    execute $heartbeat$\n" +
+      legacyHeartbeat.replaceAll("$$", "$legacy$") + "\n$heartbeat$;\n  end if;\nend $$;",
+    fn("vm_leave"),
     "-- the client may call vm_claim_runner; everything internal stays closed",
     "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
     "commit;",

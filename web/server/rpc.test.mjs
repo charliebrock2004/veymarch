@@ -1642,8 +1642,8 @@ function beforeGraveNaming(schema) {
     .replace(",'vm_take_name','vm_name_dead'", "");
 }
 
-test("MP-10d the generated migration adds naming to a Chapter II realm and applies twice", async () => {
-  const { buildNaming, NAMING_FILE } = await import("./migrations/build.mjs");
+test("MP-10d the generated migration applies twice and survives an MP-03 reapply", async () => {
+  const { buildNaming, NAMING_FILE, FILE } = await import("./migrations/build.mjs");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const migration = readFileSync(NAMING_FILE, "utf8");
   assert.equal(migration, buildNaming(schema));
@@ -1655,6 +1655,15 @@ test("MP-10d the generated migration adds naming to a Chapter II realm and appli
     await pg.exec("create role anon");
     await pg.exec(migration);
     await pg.exec(migration);
+    await pg.exec(readFileSync(FILE, "utf8"));
+    const secret = "test-naming-migration-0123456789";
+    const { rows: [{ id }] } = await pg.query("select vm_register($1) as id", [secret]);
+    const { rows: [{ c }] } = await pg.query("select vm_create_character($1,$2,'Naming', '{}') as c", [id, secret]);
+    const { rows: [{ w }] } = await pg.query("select vm_create_world($1,$2,'Naming world') as w", [id, secret]);
+    const args = [id, secret, w.id, c.id];
+    await pg.query("select vm_enter($1,$2,$3,$4)", args);
+    const { rows: [{ h }] } = await pg.query("select vm_heartbeat($1,$2,$3,$4,1.5,-22,0,p_zone => 'over') as h", args);
+    assert.deepEqual(h.naming?.laid, [], "MP-03 must not replace the naming-capable heartbeat");
     const sql = "select x, z from vm_graves() where id = $1";
     for (const g of GRAVES) assert.deepEqual((await pg.query(sql, [g.id])).rows, [{ x: g.x, z: g.z }]);
     const grants = await pg.query(`select proname, has_function_privilege('anon', oid, 'execute') as allowed
