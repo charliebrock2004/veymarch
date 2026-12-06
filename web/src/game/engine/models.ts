@@ -3,6 +3,7 @@ import { tag } from "./tag";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { ktx2Plugin } from "./ktx2";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -15,7 +16,15 @@ export function loadModel(url: string): Promise<ModelTemplate> {
   const hit = pending.get(url);
   if (hit) return hit;
   loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const p = loader.loadAsync(url).then((g) => {
+  // GX-B02: with veyrmarch.ff.ktx2 on, a model's atlas comes from its KTX2 file (a loader per model, as the plugin is per model)
+  const plugin = ktx2Plugin(url);
+  let l = loader;
+  if (plugin) {
+    l = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    // ahead of the loader's own WebP texture plugin: the first to answer wins (`pluginCallbacks` is not in three's types)
+    (l as unknown as { pluginCallbacks: unknown[] }).pluginCallbacks.unshift(plugin);
+  }
+  const p = l.loadAsync(url).then((g) => {
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -89,6 +98,19 @@ export class ModelActor {
     if (c.skin !== undefined) jobs.push([0, 0, c.skin]);
     if (c.hair !== undefined) jobs.push([1, 0, c.hair]);
     if (c.coat !== undefined) jobs.push([0, 1, c.coat], [1, 1, c.coat]);
+    // GX-B02: a compressed (KTX2) atlas cannot be drawn to a canvas. Swap in the image from the .glb, then repaint.
+    const packed = new Set(this.allMats.map((m) => m.map).filter((t): t is THREE.Texture => !!t?.userData.embedded));
+    if (packed.size) {
+      Promise.all([...packed].map((t) => (t.userData.embedded as () => Promise<THREE.Texture>)().then((e) => [t, e] as const))).then((pairs) => {
+        const plain = new Map(pairs);
+        for (const m of this.allMats) {
+          const e = m.map && plain.get(m.map);
+          if (e) { m.map = e; m.needsUpdate = true; }
+        }
+        this.recolour(c);
+      }, () => {});
+      return this;
+    }
     const done = new Map<THREE.Texture, THREE.Texture>();
     for (const m of this.allMats) {
       const src = m.map;
