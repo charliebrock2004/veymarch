@@ -7419,6 +7419,11 @@
    "partial",
    "feature/U-20-phone-layout",
    "Behind `veyrmarch.ff.u20` (off). `ui-layout.mjs` (in CI) stands by a cache with the prompt, a hint and the objective up and compares bounding boxes with notch insets: on today's layout it finds 4 overlaps at 390\u00d7844 and 4 at 844\u00d7390; with the flag on, none, and every box is inside the safe area, at both phone sizes and at 1280\u00d7720 and 1920\u00d71080. Missing: a layout grid (these are targeted rules), the zone title and banner still cross the objective in portrait while they show, boss bar and party list not measured, VR-02 pixel diff, a real phone and pad pass, the HUD \u2264 1 ms measurement"
+  ],
+  "P0-13": [
+   "done",
+   "feature/P0-13-faster-load",
+   "`Game-*.js` cut from 1,306.02 kB to 435.48 kB minified (159.58 kB gzip) via dynamic `import()` for `world/dungeon.ts`, `play/boss.ts`, `engine/music.ts`, and `KTX2Loader` plus a `three` manual chunk; first-load JS before title interactive dropped 508,113 B \u2192 472,402 B (HEADLESS Chromium, SwiftShader; not device performance). Adjacent zones/bosses preload on zone entry; `dist/sw.js` precaches all built chunks in background with `{ ignoreVary: true }` and loads title + `castle`/`kingdom` offline after one visit; `npm run check:bundle` enforces `Game-*.js < 900 kB` in CI. Verified: `tsc --noEmit`, `npm test` (228/228), `check:assets`, `check:bundle`, `smoke.mjs` (12/12), `endings.mjs` (4/4), `music.mjs` (31/31), `music-fight.mjs` (12/12)"
   ]
  }
 }

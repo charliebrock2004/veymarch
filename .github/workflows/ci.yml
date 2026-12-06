@@ -48,6 +48,7 @@ jobs:
           fi
       - run: npm test
       - run: npm run build
+      - run: npm run check:bundle
       - run: npx playwright install --with-deps chromium
       - name: smoke (title, new character, a swing, save, reload)
         timeout-minutes: 30
