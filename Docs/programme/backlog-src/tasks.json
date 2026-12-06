@@ -7347,8 +7347,18 @@
   ],
   "E2E-02": [
    "partial",
-   "PR #2",
-   "38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; one single-player file written by the game's own \"Save to file\" (`solo-export.mjs`, 5 MB), opened by the fixtures test. Missing: single-player files at the later checkpoints, which need the campaign bot (E2E-01) to play there"
+   "PR #2, E2E-01 PR",
+   "38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; three single-player files written by the game's own \"Save to file\": the mill cache (`solo-export.mjs`), and after `q_cookie` and after `q_gate` as the campaign bot left them, all opened by the fixtures test under today's schema. Missing: single-player files after Act I (the bot has no routes there yet), and the single-player files are opened, not played on to their next step"
+  ],
+  "E2E-01": [
+   "done",
+   "E2E-01 PR",
+   "`web/scripts/e2e/bot.mjs` with one route file per Act I quest plays `q_bell`, `q_cookie` and `q_gate` from the title screen through the real controls, with a checkpoint, report row and screenshot per main-quest step. Three complete runs on `10afe53` at low quality, 960x540 (48, 57 and 70 minutes under SwiftShader). It is not quick or sure at Cookie: 4, 5 and 9 attempts, the last being the final try allowed; no CI job, because a run is far over 15 minutes. Hooks added: `progress` (read-only) and the state field on `toys`"
+  ],
+  "E2E-03": [
+   "partial",
+   "E2E-01 PR",
+   "`--kill-share` 0.5, 0.75 and 1.0 measured over Act I and filed in `Docs/design/sim/E2E-03_BOT_VS_SIMULATOR_2026-11-29.md`. Act I end XP is within 10% of the simulator at all three (-1%, -3%, -8%); XP at the Cookie fight is not (-20%, -26%, -39%), because the simulator counts foes off the road. Missing: every gate and boss after Act I (no routes for `q_oath` onward), so the `q_keep` and `q_wasteland` warnings at 50% (CP-08 turned the refusals into warnings) were not observed; grind time"
   ],
   "P0-11": [
    "done",
