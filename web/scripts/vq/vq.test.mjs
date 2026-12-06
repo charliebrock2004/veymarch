@@ -54,13 +54,13 @@ test("validate rejects a bad closeClip", () => {
   assert.ok(validate(d).some((p) => p.includes("bad closeClip")));
 });
 
-test("--baseline with an alternate scenes file requires --out", () => {
+for (const extra of [[], ["--out"]]) test("--baseline with an alternate scenes file requires --out DIR " + extra.join(" "), () => {
   const dir = mkdtempSync(join(tmpdir(), "vq-scenes-file-"));
   const scenesFile = join(dir, "vq-scenes.json");
   const d = copy();
   d.scenes = d.scenes.filter((s) => s.set !== "extra");
   writeFileSync(scenesFile, JSON.stringify(d));
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./vq.mjs", import.meta.url)), "capture", "--baseline", "--scenes-file", scenesFile], {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./vq.mjs", import.meta.url)), "capture", "--baseline", "--scenes-file", scenesFile, ...extra], {
     cwd: process.cwd(),
     encoding: "utf8",
     timeout: 10000,
