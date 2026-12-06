@@ -4549,13 +4549,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function worldFlag(f: string) {
+    const o = online;
     return rpc<Record<string, boolean>>("vm_world_flag", { p_flag: f }).then((flagsNow) => {
-      online?.room.event({ k: "flag", f }, true);
+      if (o && online === o) {
+        if (o.room.sessionBound && flagsNow[f] === true) applyWorldFlag(f);
+        o.room.event({ k: "flag", f }, true);
+      }
       return flagsNow;
     });
   }
 
-  /** World progress made by anyone (an event, or the server's answer to a heartbeat). */
+  /** World progress made by anyone (a legacy peer event or an authoritative realm response). */
   function applyWorldFlag(f: string) {
     worldFlags[f] = true;
     if (f === "slab" && !flags.slab) {

@@ -160,6 +160,10 @@ export class Room {
     this.onPeers();
   }
 
+  get sessionBound() {
+    return this.sessions.cid !== undefined;
+  }
+
   refreshSessions() {
     const now = performance.now();
     if (!this.sessions.cid || !this.session || this.left || this.readingSessions || now < this.nextSessionRead) return;

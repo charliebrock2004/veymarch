@@ -334,6 +334,8 @@ export const SCENARIOS = [
     const set = await A.V("setWorldFlag", "gate");
     const card0 = (await A.rpc("vm_profile")).worlds.find((w) => w.code === A.code);
     S.check("one player opens the Green Gate and the server sets the flag", typeof set === "boolean" && card0?.gate === true, `server gate ${card0?.gate}; the asking client's own view straight after: ${set}`);
+    if (process.env.MP_STAGE_A !== "0")
+      S.check("the requesting session applies the server flag before its next heartbeat", set === true);
     const open = await until(async () => (await all(S.P, (p) => p.net())).every((n) => n.flags.gate === true), { timeout: 15000, every: 150 });
     S.check("every client opens the gate within one heartbeat (5 s)", open.ok && Date.now() - t0 <= 5000 + SLACK, `${Date.now() - t0} ms`);
     const again = await B.V("setWorldFlag", "gate");
