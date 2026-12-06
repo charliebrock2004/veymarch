@@ -122,6 +122,10 @@ create table if not exists vm_grants (
 -- ------------------------------------------------------------------ migrations for existing databases (idempotent)
 -- a member who left (or was removed) keeps their history but frees the seat
 alter table vm_members add column if not exists left_at timestamptz;
+-- MP-03: the zone this member's client simulates (its runner lease), the connection that holds it, and when it lapses
+alter table vm_members add column if not exists run_zone text;
+alter table vm_members add column if not exists run_cid text;
+alter table vm_members add column if not exists run_until timestamptz;
 alter table vm_players add column if not exists imports int not null default 0;
 alter table vm_boss_hits add column if not exists fire boolean not null default false;
 -- a deleted world keeps its rows (members' history) but is gone from every list and code lookup
@@ -732,6 +736,58 @@ end $$;
 -- a portal from your old zone to the new one, near where you last stood, and open (its world
 -- flag set). After death or on first entry (no saved position) you may wake anywhere. Clients
 -- that only know "castle or not" leave p_zone out and send p_dungeon.
+-- MP-03 runner lease. One client simulates a zone's foes; the others show what it sends. The server
+-- says which: a lease on (world, zone) held by one member's connection for vm_lease_ms(), renewed by
+-- that connection claiming again. When it lapses the next claimant gets it.
+create or replace function vm_lease_ms() returns int language sql immutable set search_path = pg_catalog as $$ select 6000 $$;
+
+-- Who holds the lease on a zone now (null when nobody does): the connection, its character, and the time left.
+create or replace function vm_lease_of(p_world uuid, p_zone text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('zone', m.run_zone, 'cid', m.run_cid, 'ch', m.character_id,
+                            'ms', ceil(extract(epoch from m.run_until - now()) * 1000)::int)
+    from vm_members m
+   where m.world_id = p_world and m.run_zone = p_zone and m.run_until > now() and m.left_at is null
+   order by m.run_until desc limit 1
+$$;
+
+-- Ask to run a zone (or keep running it). Answers who holds the lease either way, so a client that is
+-- refused learns whom to follow. p_release gives the lease up (walking out of the zone).
+create or replace function vm_claim_runner(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_zone text, p_cid text,
+                                           p_release boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_held jsonb;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  if p_cid is null or length(p_cid) < 4 or length(p_cid) > 40 then raise exception 'Bad connection id'; end if;
+  -- one claim at a time per world, so two claimants cannot both be granted
+  perform 1 from vm_worlds where id = p_world for update;
+  select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
+  if not found then raise exception 'Not in this world'; end if;
+  if p_release then
+    update vm_members set run_zone = null, run_cid = null, run_until = null
+      where world_id = p_world and character_id = p_char and run_zone = p_zone and run_cid = p_cid;
+    return jsonb_build_object('granted', false, 'lease', vm_lease_of(p_world, p_zone));
+  end if;
+  -- only a zone the server has this member standing in (the heartbeat's position check decides that)
+  if v_m.zone is distinct from p_zone then
+    return jsonb_build_object('granted', false, 'why', 'zone', 'lease', vm_lease_of(p_world, p_zone));
+  end if;
+  select vm_lease_of(p_world, p_zone) into v_held;
+  if v_held is not null and (v_held->>'ch')::uuid <> p_char then
+    return jsonb_build_object('granted', false, 'lease', v_held);
+  end if;
+  -- the same character on another connection: a reopened tab takes its own lease over once the old
+  -- connection has stopped renewing (it renews every 2 s); two live tabs do not take it from each other
+  if v_held is not null and v_held->>'cid' <> p_cid and (v_held->>'ms')::int > vm_lease_ms() - 2500 then
+    return jsonb_build_object('granted', false, 'lease', v_held);
+  end if;
+  -- free, lapsed, or mine
+  update vm_members set run_zone = p_zone, run_cid = p_cid, run_until = now() + vm_lease_ms() * interval '1 millisecond'
+    where world_id = p_world and character_id = p_char;
+  return jsonb_build_object('granted', true, 'lease', vm_lease_of(p_world, p_zone));
+end $$;
+
 create or replace function vm_heartbeat(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real, p_yaw real,
                                         p_dungeon boolean default null, p_hp real default null, p_play int default 0,
                                         p_zone text default null) returns jsonb
@@ -786,9 +842,16 @@ begin
   update vm_characters set hp = least(greatest(coalesce(p_hp, hp), 0), max_hp),
                            play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
     where id = p_char;
+  -- MP-03: a lease on a zone this member has left is given up. The heartbeat does not renew a lease: it does
+  -- not know which connection is calling, and a second tab would keep a closed tab's lease alive.
+  if v_m.run_zone is not null and v_m.run_zone is distinct from (case when v_ok then v_zone else v_m.zone end) then
+    update vm_members set run_zone = null, run_cid = null, run_until = null where world_id = p_world and character_id = p_char;
+  end if;
   select * into v_w from vm_worlds where id = p_world;
   return jsonb_build_object('ok', v_ok, 'zone', case when v_ok then v_zone else v_m.zone end,
-    'hour', v_w.hour, 'day', v_w.day, 'flags', v_w.flags, 'boss', v_w.boss, 'now', now(), 'content', vm_content(),
+    'hour', v_w.hour, 'day', v_w.day, 'flags', v_w.flags, 'boss', v_w.boss, 'now', now(),
+    'content', vm_content(),
+    'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),
     'online', (select count(*) from vm_members where world_id = p_world and last_seen > now() - interval '40 seconds'));
 end $$;
 
@@ -804,7 +867,8 @@ create or replace function vm_leave(p_player uuid, p_secret text, p_world uuid, 
 language plpgsql security definer set search_path = public as $$
 begin
   perform vm_own_char(p_player, p_secret, p_char);
-  update vm_members set last_seen = now() - interval '10 minutes' where world_id = p_world and character_id = p_char;
+  update vm_members set last_seen = now() - interval '10 minutes', run_zone = null, run_cid = null, run_until = null
+    where world_id = p_world and character_id = p_char;
 end $$;
 
 -- Sleeping on the bedroll moves the clock on (to morning, or by two hours), but only when nobody
@@ -1440,7 +1504,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_buy','vm_sell','vm_travel'];
+  'vm_quest','vm_buy','vm_sell','vm_travel','vm_claim_runner'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

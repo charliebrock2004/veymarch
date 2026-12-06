@@ -88,7 +88,7 @@ export type EnterJson = {
 
 export type Profile = { characters: CharacterJson[]; worlds: WorldCard[] };
 
-export type HeartbeatJson = { ok: boolean; hour: number; day: number; flags: Record<string, boolean>; boss: Record<string, BossJson | undefined>; now: string; online: number; content?: number };
+export type HeartbeatJson = { ok: boolean; hour: number; day: number; flags: Record<string, boolean>; boss: Record<string, BossJson | undefined>; now: string; online: number; zone?: string; lease?: { zone: string; cid: string; ch: string; ms: number } | null; content?: number };
 
 const KEY = "veyrmarch.player";
 
