@@ -3888,7 +3888,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
     }
-    const solved = env.col.resolve(P.x, P.z, 0.42);
+    const solved = env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;
     P.z = solved.z;
     {
@@ -4465,8 +4465,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+    if (chestKey) {
+      if (e.code === "Escape") build("closeChest");
+      return;
+    }
     if (e.code === "KeyB") { build("toggle"); return; }
-    if (chestKey && e.code === "Escape") { build("closeChest"); return; }
     if (building) {
       if (e.code === "KeyR") { build("rotate"); return; }
       if (e.code === "KeyX") { build("removal"); return; }

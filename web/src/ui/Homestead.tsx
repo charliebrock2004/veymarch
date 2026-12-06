@@ -6,9 +6,17 @@ const glyphs = { floor: Layers, wall: BrickWall, doorway: DoorOpen, roof: House,
 
 export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; api: GameApi; pad: boolean }) {
   if (home.chest) return (
-    <div className="vm-home-modal" role="dialog" aria-label="Storage chest">
-      <section className="vm-home-panel vm-storage">
-        <header><div><small>HEARTHFEN · PERSONAL PLOT</small><h2>Storage chest</h2></div><button aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button></header>
+    <div className="vm-home-modal" role="dialog" aria-modal="true" aria-label="Storage chest">
+      <section className="vm-home-panel vm-storage vm-scroll" onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.target !== (event.shiftKey ? first : last)) return;
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }}>
+        <header><div><small>HEARTHFEN · PERSONAL PLOT</small><h2>Storage chest</h2></div><button autoFocus aria-label="Close chest" onClick={() => api.build("closeChest")}><X size={18} /></button></header>
         <p>Transfer one item at a time. Equipped, modified and key items stay with you.</p>
         <div className="vm-storage-columns">
           <section aria-label="Chest contents"><h3>In the chest</h3>{home.chest.stock.length === 0 && <p>Nothing stored yet.</p>}

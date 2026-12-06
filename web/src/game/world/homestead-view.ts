@@ -12,6 +12,7 @@ const cloth = 0x286a64;
 const radians = (p: Piece) => p.turn * Math.PI / 2;
 const deckY = 0.16;
 const stairSteps = 8;
+const stairRun = 1.6;
 
 function model(draw: (box: (x: number, y: number, z: number, w: number, h: number, d: number, color: number, rot?: number) => void,
   cylinder: (x: number, y: number, z: number, top: number, base: number, h: number, color: number, sides?: number, tip?: number) => void) => void) {
@@ -53,9 +54,11 @@ function builtin(kind: PieceKind): THREE.BufferGeometry {
     } else if (kind === "stairs") {
       for (let i = 1; i <= stairSteps; i++) {
         const y = i * (PLOT.height + 0.1) / stairSteps;
-        const z = -1 + (i - 0.5) * 2 / stairSteps;
-        box(0, y - 0.06, z, 1.76, 0.12, 2 / stairSteps, oak);
-        for (const x of [-0.75, 0.75]) box(x, y / 2 - 0.06, z, 0.17, y, 2 / stairSteps, timber);
+        const start = -1 + (i - 1) * stairRun / stairSteps;
+        const end = i === stairSteps ? 1 : start + stairRun / stairSteps;
+        const z = (start + end) / 2;
+        box(0, y - 0.06, z, 1.76, 0.12, end - start, oak);
+        for (const x of [-0.75, 0.75]) box(x, y / 2 - 0.06, z, 0.17, y, end - start, timber);
       }
     } else if (kind === "chest") {
       box(0, 0.35, 0, 1.12, 0.58, 0.68, oak);
@@ -177,7 +180,8 @@ export function createHomesteadView(col: Colliders) {
           const yaw = radians(p);
           matrix.makeRotationY(yaw).setPosition(at.x, yOf(p), at.z);
           batch.mesh.setMatrixAt(index, matrix);
-          for (const [dx, dz, w, d] of BUILD[p.kind].collision ?? []) scoped.box(at.x + dx * Math.cos(yaw) + dz * Math.sin(yaw), at.z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, d, yaw);
+          const top = p.kind === "wall" || p.kind === "doorway" ? PLOT.height : undefined;
+          for (const [dx, dz, w, d] of BUILD[p.kind].collision ?? []) scoped.box(at.x + dx * Math.cos(yaw) + dz * Math.sin(yaw), at.z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, d, yaw, undefined, undefined, top);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.mesh.computeBoundingSphere();
@@ -216,7 +220,7 @@ export function createHomesteadView(col: Colliders) {
         else if (p.kind === "roof" && previous >= PLOT.height - 0.3) y = Math.max(y, PLOT.height + 0.1);
         else if (p.kind === "stairs") {
           const localZ = dx * Math.sin(radians(p)) + dz * Math.cos(radians(p));
-          const step = THREE.MathUtils.clamp(Math.ceil((localZ + 1) * stairSteps / 2), 1, stairSteps) * (PLOT.height + 0.1) / stairSteps;
+          const step = THREE.MathUtils.clamp(Math.ceil((localZ + 1) * stairSteps / stairRun), 1, stairSteps) * (PLOT.height + 0.1) / stairSteps;
           if (step <= previous + 0.42) y = Math.max(y, step);
         }
       }

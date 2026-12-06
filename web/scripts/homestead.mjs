@@ -93,6 +93,30 @@ for (const { width, height, touch } of [{ width: 1280, height: 720, touch: false
     else await page.keyboard.press("KeyE");
     const chest = page.getByRole("dialog", { name: "Storage chest" });
     await chest.waitFor();
+    if (touch) {
+      const section = chest.locator(".vm-storage");
+      const area = await section.evaluate((panel) => {
+        panel.style.maxHeight = "145px";
+        const rect = panel.getBoundingClientRect();
+        return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.bottom - 24) };
+      });
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [area] });
+      for (let dy = 15; dy <= 90; dy += 15) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...area, y: area.y - dy }] });
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForFunction(() => document.querySelector(".vm-storage").scrollTop > 0);
+      await section.evaluate((panel) => { panel.style.maxHeight = ""; panel.scrollTop = 0; });
+    } else {
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close chest");
+      await page.keyboard.press("Shift+Tab");
+      assert.match(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), /^Store /);
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Close chest");
+      await page.keyboard.press("Tab");
+      assert.match(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), /^Store /);
+    }
     await tap(page, "Store Wood");
     await button("Take Wood").waitFor();
     await tap(page, "Take Wood");
@@ -119,4 +143,27 @@ for (const { width, height, touch } of [{ width: 1280, height: 720, touch: false
   } finally {
     await browser.close();
   }
+}
+
+const climb = await open({ url, width: 960, height: 540, query: "?bench=1&fixed=1&hold=1&tier=low&seed=31", seed: 31 });
+try {
+  const { enter, page, V, errors } = climb;
+  await enter("Stairwright");
+  await V("homesteadReload", [part("stairs", 2, 6), part("wall", 2, 7), part("roof", 2, 7)]);
+  const walk = async (z, yaw) => {
+    await V("teleport", 11, z, "over");
+    await V("face", yaw);
+    await page.keyboard.down("KeyW");
+    await V("step", 40);
+    await page.keyboard.up("KeyW");
+    return V("state");
+  };
+  const wall = await walk(-36.8, Math.PI);
+  assert.ok(wall.z > -39 && wall.y < 2.4, JSON.stringify(wall));
+  const roof = await walk(-41.6, 0);
+  assert.ok(roof.z > -39 && roof.z < -37 && roof.y >= 2.4, JSON.stringify(roof));
+  assert.deepEqual(errors, []);
+  console.log("PASS walking up stairs, over the supporting wall, and onto the roof");
+} finally {
+  await climb.browser.close();
 }

@@ -930,7 +930,7 @@ input {
   box-shadow: 0 0 0 1px #15100b;
 }
 .vm-home-modal { position: absolute; z-index: 11; inset: 0; display: grid; place-items: center; background: #18110ac4; }
-.vm-storage { width: min(565px, calc(100vw - 28px)); max-height: 85dvh; overflow: auto; padding: 14px; }
+.vm-storage { width: min(565px, calc(100vw - 28px)); max-height: 85dvh; overflow: auto; padding: 14px; touch-action: pan-y; }
 .vm-storage-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .vm-storage h3 { margin: 4px 0; }
 .vm-storage-columns button { width: 100%; justify-content: space-between; padding: 5px 8px; margin: 3px 0; text-align: left; }
