@@ -23,6 +23,7 @@ try {
   await press(/^New Character$/);
   await page.locator(".vm-creator input").fill("Forge Check", { timeout: 90000 });
   await press(/^(Create|Wake in Hearthfen)$/);
+  await press(/^Continue$/);
   await press(/^New World$/);
   await press(/^Create$/);
   await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
