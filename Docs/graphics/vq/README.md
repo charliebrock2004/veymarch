@@ -78,7 +78,7 @@ The stored close-camera baseline was compared with the previous HEADLESS baselin
 
 - The 37 non-character images with comparable dimensions had a median difference of 3.4; 28 of the 38 comparable images were at or under 5.
 - The new full-frame close-ups are 1280×720, versus the previous crops of 512×576 for VQ-char-1 and 320×396 for VQ-char-2, so their differences are not measured.
-- Possible non-character regressions above 10: `VQ-boss-cookie-intro` 23.37, `VQ-kennel-1` 21.96 and `VQ-over-3` 12.44. `VQ-boss-cookie-intro` remains especially variable because the intro camera frames an animated model at point-blank range.
+- Non-character images above 10: `VQ-boss-cookie-intro` 23.37, `VQ-kennel-1` 21.96 and `VQ-over-3` 12.44. None of them is caused by the close camera: regional scenes run before the character scenes, and the hook is reset after each scene. The pairs show live mobs, whose AI is not seeded. In `VQ-kennel-1` a hound stands in a different place, with its red attack marker on the floor in front of the player. In `VQ-over-3` the orange ring around the player and the green figure are in the old image but not the new one. `VQ-boss-cookie-intro` remains especially variable because the intro camera frames an animated model at point-blank range.
 - Other largest comparable differences: `VQ-char-3` 9.50, `VQ-citadel-2` 7.54 and `VQ-kingdom-2` 7.44.
 
 ## Open faults found by the baseline

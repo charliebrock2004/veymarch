@@ -15,12 +15,12 @@ STATUS = {
         "their clips remain the fallback for older builds. The clean baseline manifest is commit `3efe00c`, "
         "`gameCommit=3efe00c`, `dirty=false`. Compared with the prior baseline, 38 same-size images have median "
         "difference 3.4/255 (37 non-character images also have median 3.4/255); 28/38 are at or under 5. The three "
-        "close-camera images changed dimensions. Possible non-character outliers over 10/255: VQ-boss-cookie-intro "
-        "23.37, VQ-kennel-1 21.96, VQ-over-3 12.44. Settle-until-lighting-stable holds the hour every frame",
+        "close-camera images changed dimensions. Non-character outliers over 10/255: VQ-boss-cookie-intro "
+        "23.37, VQ-kennel-1 21.96, VQ-over-3 12.44; the pairs show live (unseeded) mobs moving and attacking, not the close camera. Settle-until-lighting-stable holds the hour every frame",
         "Desktop High on a real GPU and Low/Medium on a named phone are not captured (no hardware): `--gpu` and `--cdp` "
         "exist but have never been run. No setWeather: the game has no weather system yet (card GX-E05), so every scene "
         "uses the zone's built-in weather; vq.mjs calls setWeather when it exists. Night measures 51% of "
-        "noon brightness against a 35% rule: filed in Docs/graphics/vq/README.md, not fixed. Cookie intro frame and the Tanic close-up are "
+        "noon brightness against a 35% rule: filed in Docs/graphics/vq/README.md, not fixed. Cookie intro frame, the Tanic close-up and scenes with live mobs are "
         "not repeatable. Baseline is under Docs/graphics/vq/, not Docs/graphics/evidence/<date>/",
     ),
     "GX-A05": ("done",
