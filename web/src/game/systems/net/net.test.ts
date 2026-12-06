@@ -35,6 +35,16 @@ test("MP-05 does not change receiver behavior if the realm supplied no session",
   assert.equal(sessions.allows("legacy-connection", undefined, 50000), true);
 });
 
+test("MP-05 a Stage A receiver recognizes the issued ID of a flag-off sender", () => {
+  const sender = new Sessions("sender-session", false);
+  const receiver = new Sessions("receiver-session", true);
+  receiver.learn([{ cid: "sender-session", ch: "character", ms: 1000 }], 1000);
+  assert.equal(sender.cid, "sender-session");
+  assert.equal(receiver.allows(sender.cid!, { ch: "character" }, 1001), true);
+  assert.equal(receiver.allows("unknown", { ch: "character" }, 1001), false);
+  assert.equal(sender.allows("legacy-connection", undefined, 1001), true);
+});
+
 for (const n of [2, 3, 4])
   test(`MP-01 with ${n} players: runner-only events are taken from the runner and from nobody else`, () => {
     const peers = ["run", "p1", "p2", "p3"].slice(0, n);

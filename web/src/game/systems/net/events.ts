@@ -15,13 +15,15 @@ export function mpA(): boolean {
 
 export type PeerSession = { cid: string; ch: string; ms: number };
 
-/** No issued local session means the realm still uses the legacy protocol. */
+/** The issued ID labels outgoing bundles even when receiver validation is off. */
 export class Sessions {
   readonly cid: string | undefined;
+  readonly validates: boolean;
   private roster = new Map<string, { ch: string; until: number }>();
 
-  constructor(cid: string | undefined) {
+  constructor(cid: string | undefined, stageA = true) {
     this.cid = cid;
+    this.validates = stageA && !!cid;
   }
 
   learn(list: PeerSession[], requestedAt: number) {
@@ -29,7 +31,7 @@ export class Sessions {
   }
 
   allows(cid: string, present: { ch: string } | undefined, now: number): boolean {
-    if (!this.cid) return true;
+    if (!this.validates) return true;
     const session = this.roster.get(cid);
     return !!session && session.ch === present?.ch && now < session.until;
   }

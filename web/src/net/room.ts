@@ -92,7 +92,7 @@ export class Room {
 
   constructor(backend: Backend, worldId: string, character: { id: string; name: string; look: unknown }, zone: string,
     private session?: { cid: string; read: () => Promise<PeerSession[]> }) {
-    this.sessions = new Sessions(this.stageA ? session?.cid : undefined);
+    this.sessions = new Sessions(session?.cid, this.stageA);
     this.cid = this.sessions.cid ?? (Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4));
     this.zone = zone;
     this.me = { cid: this.cid, ch: character.id, name: character.name, look: character.look, j: this.joinedAt, z: zone };
@@ -161,12 +161,12 @@ export class Room {
   }
 
   get sessionBound() {
-    return this.sessions.cid !== undefined;
+    return this.sessions.validates;
   }
 
   refreshSessions() {
     const now = performance.now();
-    if (!this.sessions.cid || !this.session || this.left || this.readingSessions || now < this.nextSessionRead) return;
+    if (!this.sessionBound || !this.session || this.left || this.readingSessions || now < this.nextSessionRead) return;
     this.nextSessionRead = now + 1000;
     this.readingSessions = true;
     void this.session.read().then((list) => {

@@ -352,5 +352,5 @@
 
 ## 2026-12-06 — MP-05: realm-issued peer sessions
 
-- With Stage A enabled, realm-issued presence IDs replace client-chosen IDs. Receivers drop bundles unless the sender has matching presence and a current realm session. Realms without session support and clients without Stage A keep their existing behavior.
+- Where available, realm-issued presence IDs replace client-chosen IDs. Stage A receivers drop bundles unless the sender has matching presence and a current realm session. Realms without session support keep the legacy path.
 - `web/server/migrations/MP-05_peer_sessions.sql` is additive, repeatable, and has not been applied to the live realm. Session IDs are public labels, not authenticated broadcast senders.
