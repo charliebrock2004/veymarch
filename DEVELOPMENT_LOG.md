@@ -322,3 +322,11 @@
 - Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/music.mjs` (HEADLESS Chromium, software-rendered).
 - Rights: `main` gained the asset gate while this was in progress. The four delivery files are registered `confirmed` on `Docs/audio/RIGHTS_ELEVENLABS.md` (owner's ElevenLabs Starter receipt, the owner's statement of when the tracks were generated, and the clauses of ElevenLabs' Music Terms). The Opus files are in Ogg (`.opus`) because the gate's `audio` class does not list `.webm`.
 - Not done: nobody has listened to it. Levels, crossfade feel, the choice of piece per scene, iOS Safari and every real device are unverified. The pieces were measured (loudness, silence, envelope, spectrum), not heard.
+
+### 2026-12-06: GX-B02 (KTX2 pipeline, flag off) released to production
+
+- **Production.** `dpl_Eb8hmWTynvScxVu4PCXhBtiJtarv` on project `veyrmarch`, built from `main` @ `af10113` (PR #30), READY, aliased to `veyrmarch.vercel.app`. Bundle `assets/index-vp9n5zth.js` (was `assets/index-DYfqEUCz.js`). Created with `create_deployment`; the merge alone had not changed the alias.
+- **Rollback target.** `dpl_GXLF8ZjMsef9rbDsjz2rnqGtU2Gb` @ `da82d1f` (PR #33).
+- **Served.** `/basis/basis_transcoder.js`, `/basis/basis_transcoder.wasm` and the `/textures/*.ktx2` files return 200 from `veyrmarch.vercel.app`.
+- **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `node scripts/measure-ktx2.mjs --url https://veyrmarch.vercel.app/ --runs 1` (HEADLESS, software-rendered; not device performance): flag off 44.62 MB in 35 scene textures, no KTX2 requests; flag on 19.29 MB, 6 KTX2 loads, 0 failures; transcoder blocked, all 6 fall back to the embedded images.
+- **Not tested.** No save from the previous build was loaded in this one (this release changes no save code). No realm character, no real device, no visual review of the KTX2 atlases. GX-B02 stays `partial`.
