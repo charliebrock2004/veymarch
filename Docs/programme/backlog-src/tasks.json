@@ -7400,6 +7400,11 @@
    "feature/MP-01-security",
    "`vm_claim_runner` and three columns on `vm_members` in `schema.sql`: a 6 s lease per world and zone, renewed by the holder's claim every 2 s (not by the heartbeat, which cannot tell a second tab of the same character from the holder), given up on leaving the zone or the world; the heartbeat answer names the holder. With `veyrmarch.ff.mpA` the client takes its role and its snapshots from the lease. MPT-14 passes; 9 tests in `rpc.test.mjs` (n = 1..4, lapse, renewal, release, the old client's calls). Against a realm without the function the client falls back to the old election (all 22 scenarios run that way: MPT-14 fails as before, nothing else changes). The SQL for the owner is `web/server/migrations/MP-03_runner_lease.sql`; it has not been run on the live realm. Missing: in MPT-20 SEC-06 passes only when the forger does not itself hold the lease (the scenario does not pick who holds it); E2E-02 fixtures were not re-checked beyond `fixtures.test.mjs`"
   ],
+  "MP-15": [
+   "partial",
+   "PR #38 (GP-quests)",
+   "The shared side-mission flow, party kill and step credit, one-time rewards and late-join sync are implemented and covered by the RPC tests. Missing: MP-15 requires the MPT and SEC scenarios at n = 1, 2, 3, 4 and solo-equivalence MPT-26; no MPT scenario was added or run, and the four-client driver was not run locally. The pre-sync CI run on f25de09 passed 6/6 checks but did not verify these MP-15 scenarios."
+  ],
   "U-01": [
    "partial",
    "feature/U-01-design-tokens",
