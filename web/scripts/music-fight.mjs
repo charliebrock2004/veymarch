@@ -47,6 +47,9 @@ try {
   check(foes.length > 0 && far(calm.x, calm.z) > 60, `a quiet place and a foe exist in the starting zone (${foes.length} foes, nearest to the quiet place ${far(calm.x, calm.z).toFixed(0)} m)`);
   await V("teleport", calm.x, calm.z, p0.zone);
   const calmed = await cueIs("world");
+  // a slow runner can still be fading out a fight from the spawn point: wait for one piece, not a fixed 3 s
+  const alone = () => until(() => window.__veyr.music().decks.filter((d) => !d.paused).length === 1, null, 60000);
+  await alone();
   await page.waitForTimeout(3000);
   const m0 = await music();
   check(calmed && sounding(m0).length === 1, `away from any foe the world cue has the scene (${desc(m0)})`);
@@ -56,7 +59,13 @@ try {
   // stand beside the nearest thing that fights
   const foe = (await V("mobs")).filter((m) => !CALM.has(m.k)).sort((a, b) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(b.x - p0.x, b.z - p0.z))[0];
   await V("teleport", foe.x, foe.z - 2, p0.zone);
-  const fought = await cueIs("combat");
+  let fought = await cueIs("combat", 60000);
+  // the foe may have wandered off between the reading and the teleport on a slow runner: go to where it is now
+  for (let i = 0; i < 4 && !fought; i++) {
+    const now = (await V("mobs")).filter((m) => !CALM.has(m.k)).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z))[0];
+    await V("teleport", now.x, now.z - 2, p0.zone);
+    fought = await cueIs("combat", 60000);
+  }
   const m1 = await music();
   check(fought && m1.track === "war_of_the_veyrmarch", `a fight brings in War of the Veyrmarch (${desc(m1)})`);
   await page.waitForTimeout(6000);
@@ -68,6 +77,7 @@ try {
   // leave: the fight ends, the hold passes, the world piece carries on
   await V("teleport", calm.x, calm.z, p0.zone);
   const back = await cueIs("world");
+  await alone();
   await page.waitForTimeout(3000);
   const m3 = await music();
   const on3 = sounding(m3);

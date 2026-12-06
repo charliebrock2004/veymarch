@@ -16,6 +16,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { ModelActor, dressAdventurer, poseAdventurer } from "./engine/models";
+import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
@@ -307,6 +308,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
   const perfHud = createPerfHud(renderer, () => quality);
+  initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -5220,6 +5222,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     combatLog: () => combatLog.slice(),
+    sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
