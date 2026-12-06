@@ -22,6 +22,27 @@ STATUS = {
         "noon brightness against a 35% rule: filed in Docs/graphics/vq/README.md, not fixed. Cookie intro frame, the Tanic close-up and scenes with live mobs are "
         "not repeatable. Baseline is under Docs/graphics/vq/, not Docs/graphics/evidence/<date>/",
     ),
+    "GX-A02": ("partial",
+               "web/src/game/engine/perfhud.ts (per-pass counter shared by the overlay and web/scripts/bench.mjs), "
+               "web/scripts/bench/views.json, web/scripts/bench/validate.mjs; merged in PR #6 @ 18b04cc",
+               "HEADLESS only: CI job `benchmark method validation and Low cold views 1-6` passes (validation scene on Low, Medium, High; "
+               "two Low cold runs agree exactly on calls and triangles). The overlay lists calls and triangles by pass; "
+               "`npm test` covers the percentile maths",
+               "Everything BENCH-01 still lacks (see Docs/programme status for BENCH-01): Low traversal views 1-6 outside +-2% of the "
+               "2026-11-29 baseline for hearthfen (bed position), keep and waste; warm/traversal/disposal runs at Medium and High and "
+               "the other viewports; exact repeat at Medium and High; no real-device run or overlay screenshot"),
+    "GX-A03": ("partial",
+               "web/src/game/Game.ts (zone unload behind localStorage veyrmarch.ff.zoneUnload=1, solo only), "
+               "web/src/game/engine/models.ts, refcount.ts (+ refcount.test.ts), web/src/game/world/collide.ts, "
+               "web/scripts/zone-soak.mjs; merged in PR #42 @ 9db72cf",
+               "HEADLESS Low 1280x720, `node scripts/zone-soak.mjs --laps 2 --unload --idle 130`: growth plateaus after one lap "
+               "(not a leak); with unloading on, both idle stops hold 42 textures against cold 35 (limit 42); geometries 92 vs 80. "
+               "Portal re-entry into an unloaded zone, dead-mob respawn timing across an unload and title resume (18 mobs, same keys, "
+               "187 calls / 104,750 triangles before and after) checked. Low cold calls and triangles equal the stored baseline; seeded "
+               "combat logs stay byte-identical",
+               "Programs 34 at idle against a Low budget of 28 (cold 31; GX-A06). Visual equivalence not proven: thresholded pixel "
+               "diffs only, no manual review. 20-minute phone soak not run. With the flag on, an untouched abandoned boss resets on "
+               "zone reload and the save's grave_king.fight increments (owner accepted). Unloading is off by default"),
     "GX-A05": ("done",
                "web/scripts/check-assets.mjs, web/scripts/check-assets.test.mjs, web/scripts/fixtures/asset-gate/, "
                "Docs/art/ASSET_REGISTER.csv (class, web_delivery_ok, rights_evidence, placement), "
