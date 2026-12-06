@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-new-items: mid- and late-game crafting
+
+- Added three weapon upgrades across tiers 5–7, a Grave Iron shield and a healing roast made from a new boar drop. The five recipes use existing stations and all visuals are reused or procedural.
+- Regenerated the realm seed. Catalog, realm crafting, and old-save/seed reapply checks passed in `npm test`; EC-00 output was identical before and after. Recipe level gates are tracked separately.
