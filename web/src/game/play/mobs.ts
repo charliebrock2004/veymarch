@@ -10,6 +10,7 @@ import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
+import { selectDisposable, type DisposeLater } from "../engine/dispose";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -782,6 +783,7 @@ export class Mob {
   /** true on clients that do not run the world: positions and states come from snapshots */
   puppet = false;
   private net: { x: number; z: number; yaw: number } | null = null;
+  private disposed = false;
 
   /** The local player is near enough to hear this foe and feel its blows land. */
   get heard() {
@@ -820,6 +822,7 @@ export class Mob {
 
   /** Swap the procedural body for the loaded model; the foe's weapon moves to the model's hand. */
   private wear(worn: Worn, tpl: ModelTemplate, clips: ModelTemplate) {
+    if (this.disposed) return;
     const g = this.rig.group;
     const held = this.rig.sockets.gripR?.children[0];
     for (const c of g.children) c.visible = false;
@@ -832,6 +835,7 @@ export class Mob {
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);
       actor.handR.add(held);
+      actor.ownGeometry(held);
     }
     g.add(actor.root);
     this.actor = actor;
@@ -876,6 +880,35 @@ export class Mob {
     this.rig.group.parent?.remove(this.rig.group);
     this.env.decals.release(this.decal);
     this.decal = null;
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.remove();
+    PACK.delete(this);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    const actor = this.actor;
+    actor?.dispose(defer);
+    this.actor = null;
+    const actorObjects = new Set<THREE.Object3D>();
+    actor?.root.traverse((o) => actorObjects.add(o));
+    const mouseObjects = new Set<THREE.Object3D>();
+    this.mouse?.traverse((o) => mouseObjects.add(o));
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>([this.mat]);
+    this.rig.group.traverse((o) => {
+      if (actorObjects.has(o)) return;
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      if (mouseObjects.has(o)) {
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+      }
+    });
+    for (const resource of selectDisposable(geometries, new Set())) dispose(resource);
+    for (const resource of selectDisposable(materials, new Set())) dispose(resource);
+    if (this.rig.mesh?.skeleton) dispose(this.rig.mesh.skeleton);
   }
 
   reset() {

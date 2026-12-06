@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../../engine/tag";
 import { CACHE_DEFS } from "../../data/world.ts";
 import { ZONES } from "../../data/zones.ts";
 import { Batch, boxUV, grassGeo, rockGeo, tint, treeGeo } from "../../engine/kit";
@@ -347,7 +348,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   }
   const ashGeo = new THREE.BufferGeometry();
   ashGeo.setAttribute("position", new THREE.BufferAttribute(ashPos, 3));
-  const ash = new THREE.Points(ashGeo, new THREE.PointsMaterial({ map: glowTex(), color: 0xe0dcd4, size: 0.3, transparent: true, opacity: 0.7, depthWrite: false }));
+  const ash = tag(new THREE.Points(ashGeo, new THREE.PointsMaterial({ map: glowTex(), color: 0xe0dcd4, size: 0.3, transparent: true, opacity: 0.7, depthWrite: false })), "fx");
   ash.frustumCulled = false;
   root.add(ash);
 
@@ -355,7 +356,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   const wispGeo = new THREE.SphereGeometry(0.16, 6, 4);
   const wisps = Array.from({ length: 18 }, (_, i) => {
     const home = i < 6 ? TOWERS[i % 3] : i < 12 ? GATE : { x: VILLAGE.x, z: VILLAGE.z };
-    const m = new THREE.Mesh(wispGeo, wispMat);
+    const m = tag(new THREE.Mesh(wispGeo, wispMat), "fx");
     root.add(m);
     return { m, hx: home.x + (Math.random() - 0.5) * 16, hz: home.z + (Math.random() - 0.5) * 16, ph: Math.random() * 10 };
   });
