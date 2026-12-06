@@ -331,6 +331,15 @@
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `node scripts/measure-ktx2.mjs --url https://veyrmarch.vercel.app/ --runs 1` (HEADLESS, software-rendered; not device performance): flag off 44.62 MB in 35 scene textures, no KTX2 requests; flag on 19.29 MB, 6 KTX2 loads, 0 failures; transcoder blocked, all 6 fall back to the embedded images.
 - **Not tested.** No save from the previous build was loaded in this one (this release changes no save code). No realm character, no real device, no visual review of the KTX2 atlases. GX-B02 stays `partial`.
 
+### 2026-12-06: BENCH-01/BENCH-02/P0-08 (PR #6) and GX-A03 (PR #42) released to production
+
+- **Production.** `dpl_8rm7ZsxJaEWGJ76qqCggzcHd7nm7` on project `veyrmarch`, built from `main` @ `9db72cf` (PR #42, on top of PR #6 @ `18b04cc`), READY, aliased to `veyrmarch.vercel.app`. Created with `create_deployment`; the merges alone had not changed the alias.
+- **Rollback target.** `dpl_4RA6jCuduzaFQTVMjMGiixKxnr8F` @ `8b1e114` (PR #35).
+- **What ships.** Per-pass calls/triangles in the benchmark and Settings > Developer overlay; `?bench=1`, `?freeze=1`, `?fixed=1` test modes; mesh category/owner tags. GX-A03: one skeleton per character, actor/zone/collider/foliage disposal, model-template release, numberless shader keys; idle zone unloading only with `localStorage["veyrmarch.ff.zoneUnload"] = "1"` (off by default, solo only, `over` and `castle` never unload).
+- **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12 (HEADLESS, software-rendered).
+- **CI.** `browser reference client` fails its desktop location-notice check on `main` @ `18b04cc` and on PR #42 @ `0201d90` (desktop stage 6m20-6m30 vs 2m11 on the last green run @ `8b1e114`). It passed 6 of 6 local runs at `18b04cc` and `f2325bb`. Cause not confirmed. `main` later added a kingdom warm-up visit before the timed entry (`3d38e22`, `f25de09`, merged with PR #38).
+- **Not done (accepted by the owner).** Low programs 34 against a budget of 28 (GX-A06); visual equivalence after unload not proven (thresholded pixel diffs only); 20-minute phone soak not run; with the flag on, an untouched abandoned boss resets when its zone reloads and `grave_king.fight` increments. BENCH-01, BENCH-02, P0-08, GX-A02 and GX-A03 stay `partial`.
+
 ## 2026-12-06 — GP-quests: party missions shared by the realm
 
 - Task: GP-quests (PR #38)
