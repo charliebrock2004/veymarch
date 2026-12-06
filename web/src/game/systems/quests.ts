@@ -94,21 +94,38 @@ export function autoStarts(book: QuestBook, level: number): string[] {
   return QUESTS.filter((q) => q.main && q.offer.length === 0 && canStart(book, q, level)).map((q) => q.id);
 }
 
+const commissionAfterDelivery: Readonly<Record<string, string | undefined>> = {
+  q_coal: "q_holt_rivets",
+  q_stew: "q_odo_board",
+  q_hides: "q_holt_rivets",
+};
+
 /** What an NPC has for you: a quest to offer, a step that is about them, or nothing. */
 export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: QuestCtx):
   | { kind: "offer"; quest: QuestDef }
   | { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean }
   | null {
+  let waiting: { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean } | undefined;
   for (const q of QUESTS) {
     const st = book[q.id];
     if (!st || st.done) continue;
     const step = q.steps[st.s];
     if (!step || step.npc !== npc || (step.k !== "talk" && step.k !== "give")) continue;
     const ready = step.k === "talk" || anyCount(ctx, step.item!) >= (step.n ?? 1);
-    return { kind: "step", quest: q, step, ready };
+    const business = { kind: "step" as const, quest: q, step, ready };
+    if (waiting) {
+      if (ready && q.id === commissionAfterDelivery[waiting.quest.id]) return business;
+    } else if (!ready && commissionAfterDelivery[q.id]) {
+      waiting = business;
+    } else {
+      return business;
+    }
   }
-  for (const q of QUESTS) if (q.giver === npc && q.offer.length && canStart(book, q, level)) return { kind: "offer", quest: q };
-  return null;
+  for (const q of QUESTS) {
+    if (waiting && q.id !== commissionAfterDelivery[waiting.quest.id]) continue;
+    if (q.giver === npc && q.offer.length && canStart(book, q, level)) return { kind: "offer", quest: q };
+  }
+  return waiting ?? null;
 }
 
 /** The quest the HUD follows: the first live main quest, else the first live side quest. */

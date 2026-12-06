@@ -122,6 +122,34 @@ test("Harrenvale commissions open in mid-game and keep deliveries personal", () 
   }
 });
 
+test("waiting Harrenvale deliveries leave room for the related commissions", () => {
+  const state = (s: number) => ({ s, b: 0, done: false });
+  for (const [npc, old, commission, oldItem, newItem] of [
+    ["holt", "q_coal", "q_holt_rivets", "mat_coal", "mat_iron"],
+    ["odo", "q_stew", "q_odo_board", "cons_roast", "mat_meat"],
+  ]) {
+    const book = done("q_gate");
+    const supplies = (item: string) => ctx({ count: (id) => id === item ? 4 : 0 });
+    assert.equal(npcBusiness(book, npc, 7, ctx())?.quest.id, old);
+    book[old] = state(0);
+    const offer = npcBusiness(book, npc, 7, ctx());
+    assert.equal(offer?.kind, "offer");
+    assert.equal(offer?.quest.id, commission);
+    assert.equal(npcBusiness(book, npc, 7, supplies(oldItem))?.quest.id, old);
+    book[commission] = state(2);
+    assert.equal(npcBusiness(book, npc, 7, supplies(newItem))?.quest.id, commission);
+    const waiting = npcBusiness(book, npc, 7, ctx());
+    assert.equal(waiting?.quest.id, old);
+    assert.equal(waiting?.kind === "step" && waiting.ready, false);
+  }
+
+  const book: QuestBook = { ...done("q_gate"), q_hides: state(0), q_holt_rivets: state(0) };
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_holt_rivets");
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx({ count: (id) => id === "mat_hound_hide" ? 3 : 0 }))?.quest.id, "q_hides");
+  delete book.q_holt_rivets;
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_hides");
+});
+
 const homes: Record<string, string> = { tanic: "over", sera: "over", mara: "over", penn: "over", voss: "kingdom", elspeth: "kingdom", holt: "kingdom", odo: "kingdom", aldo: "kingdom", maree: "kingdom", brannoc: "kingdom", phem: "mire", liss: "mire" };
 const home = (id: string) => (homes[id] ?? null) as QuestCtx["zone"] | null;
 
