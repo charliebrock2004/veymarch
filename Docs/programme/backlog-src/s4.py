@@ -1,8 +1,33 @@
 from model import T
+
+T('GP-base-stations', pri='P2', stage=4, lane='GP',
+  outcome='Return to your homestead to craft optional gear and supplies',
+  behaviour='Five buildable solo stations, each with two tiers. Personal chests supply base recipes; town recipes and the main road stay available as before.',
+  files=['web/src/game/Game.ts', 'web/src/game/systems/homestead.ts', 'web/src/net/homestead-save.ts'],
+  deps=['P0-11'],
+  accept='Build a forge from gathered materials and craft with chest stock; show station, tier and online lock in the recipe book; verify old saves and rollback; compare campaign simulation before and after.',
+  tests='npm test; npm run sim; node scripts/homestead-forge.mjs',
+  visual='HEADLESS/SwiftShader forge-to-craft screenshots; no real-device evidence',
+  saves='Additive homestead piece tier, default 1; no backup version change',
+  security='Solo only; no realm schema or migration changes')
 W = 'web/src/game/'
 QM = 'Quest map'
 GD = 'Gameplay design'
 # ---------------- Stage 4: world, campaign, progression and endgame ----------------
+T('GP-mining', pri='P1', stage=4, lane='GP', outcome='Swing a pick to split open stone and ore seams',
+  problem='Gathering ore gives one item per tap; walls break once and only in solo play.',
+  behaviour='Equipped picks crack and deplete respawning seams across the surface and in Lanternvein Mine. Deeper seams need higher tiers. Holt smelts iron and coal into steel.',
+  approach='Shared pick and drop catalog, instanced rock meshes and an additive per-character realm RPC.',
+  files=[W + 'data/mining.ts', W + 'Game.ts', W + 'world/nodes.ts', 'web/server/schema.sql', 'web/server/seed.sql'],
+  deps=[], accept='Mine with multiple visible hits, harvest tier-gated ore once, smelt it, and reload the same character without losing progress.',
+  tests='Mining unit tests, realm RPC and old-save fixtures, scripts/mining.mjs.',
+  visual='Scripted entrance, cave, crack stages, ore drop and smelting screenshots.',
+  device='Headless browser evidence only; device budget not claimed.',
+  perf='At most two instanced rock meshes per zone, no per-seam mesh or shadow pass.',
+  saves='Additive; old characters start with untouched seams.',
+  security='Realm validates position, equipped pick, rates and server-side rewards; accepted strike IDs cannot replay.',
+  flag='The client detects vm_mine; a realm without the migration retains its legacy gathering.',
+  done='Local checks green; host migration is separate.')
 def full(id, pri, title, prob, beh, appr, files, deps, accept, dec=(), saves='Additive; E2E-04 (Test B) passes on every fixture', flag=None, lane='GP', new=()):
     T(id, pri=pri, stage=4, lane=lane, decisions=list(dec), outcome=title, problem=prob, behaviour=beh, approach=appr, files=files, new=list(new), deps=deps, accept=accept,
       tests='A.1 + E2E PM/RT tests named in the acceptance', visual='Screenshots of the new content at 844×390 and 1280×720', device='Human check at the next E2E milestone (E2E-07)', perf='Region views within budget',

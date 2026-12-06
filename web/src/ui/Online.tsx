@@ -218,13 +218,15 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
     setPhase("busy");
     try {
       const e = await go();
+      if (!alive.on) return;
       if (from === "join") {
         joinLink = "";
         setCode("");
       }
       setBusyText(`Joining ${e.world.name}…`);
-      api.startOnline(realm, e);
+      await api.startOnline(realm, e, () => alive.on);
     } catch (e) {
+      if (!alive.on) return;
       setErr(errText(e));
       setPhase(from);
     }

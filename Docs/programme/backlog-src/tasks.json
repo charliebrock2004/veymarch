@@ -3866,6 +3866,36 @@
    "done": "A.1",
    "supersedes": ""
   },
+  "GP-base-stations": {
+   "pri": "P2",
+   "stage": 4,
+   "lane": "GP",
+   "outcome": "Return to your homestead to craft optional gear and supplies",
+   "problem": "",
+   "behaviour": "Five buildable solo stations, each with two tiers. Personal chests supply base recipes; town recipes and the main road stay available as before.",
+   "approach": "",
+   "files": [
+    "web/src/game/Game.ts",
+    "web/src/game/systems/homestead.ts",
+    "web/src/net/homestead-save.ts"
+   ],
+   "new": [],
+   "assets": "",
+   "deps": [
+    "P0-11"
+   ],
+   "decisions": [],
+   "accept": "Build a forge from gathered materials and craft with chest stock; show station, tier and online lock in the recipe book; verify old saves and rollback; compare campaign simulation before and after.",
+   "tests": "npm test; npm run sim; node scripts/homestead-forge.mjs",
+   "visual": "HEADLESS/SwiftShader forge-to-craft screenshots; no real-device evidence",
+   "device": "",
+   "perf": "",
+   "saves": "Additive homestead piece tier, default 1; no backup version change",
+   "security": "Solo only; no realm schema or migration changes",
+   "flag": "",
+   "done": "",
+   "supersedes": ""
+  },
   "CP-09": {
    "pri": "P1",
    "stage": 4,
@@ -4758,6 +4788,30 @@
    ],
    "decisions": [],
    "accept": "Outcome demonstrated in a bot or human run; Test B passes; EC-00 shows no main-path regression",
+   "tests": "",
+   "visual": "",
+   "device": "",
+   "perf": "",
+   "saves": "",
+   "security": "",
+   "flag": "",
+   "done": "",
+   "supersedes": ""
+  },
+  "GP-building": {
+   "pri": "P2",
+   "stage": 5,
+   "lane": "GP",
+   "outcome": "Build and return to a personal Hearthfen homestead in Single Player",
+   "problem": "",
+   "behaviour": "Fenced snap grid with functional props, material costs and partial salvage across keyboard, touch and pad",
+   "approach": "",
+   "files": [],
+   "new": [],
+   "assets": "",
+   "deps": [],
+   "decisions": [],
+   "accept": "Verify placement, salvage, chest storage and an additive per-character save; capture desktop and phone layouts and measure Low instancing",
    "tests": "",
    "visual": "",
    "device": "",
@@ -6991,6 +7045,36 @@
    "flag": "",
    "done": "",
    "supersedes": ""
+  },
+  "GP-mining": {
+   "pri": "P1",
+   "stage": 4,
+   "lane": "GP",
+   "outcome": "Swing a pick to split open stone and ore seams",
+   "problem": "Gathering ore gives one item per tap; walls break once and only in solo play.",
+   "behaviour": "Equipped picks crack and deplete respawning seams across the surface and in Lanternvein Mine. Deeper seams need higher tiers. Holt smelts iron and coal into steel.",
+   "approach": "Shared pick and drop catalog, instanced rock meshes and an additive per-character realm RPC.",
+   "files": [
+    "web/src/game/data/mining.ts",
+    "web/src/game/Game.ts",
+    "web/src/game/world/nodes.ts",
+    "web/server/schema.sql",
+    "web/server/seed.sql"
+   ],
+   "new": [],
+   "assets": "",
+   "deps": [],
+   "decisions": [],
+   "accept": "Mine with multiple visible hits, harvest tier-gated ore once, smelt it, and reload the same character without losing progress.",
+   "tests": "Mining unit tests, realm RPC and old-save fixtures, scripts/mining.mjs.",
+   "visual": "Scripted entrance, cave, crack stages, ore drop and smelting screenshots.",
+   "device": "Headless browser evidence only; device budget not claimed.",
+   "perf": "At most two instanced rock meshes per zone, no per-seam mesh or shadow pass.",
+   "saves": "Additive; old characters start with untouched seams.",
+   "security": "Realm validates position, equipped pick, rates and server-side rewards; accepted strike IDs cannot replay.",
+   "flag": "The client detects vm_mine; a realm without the migration retains its legacy gathering.",
+   "done": "Local checks green; host migration is separate.",
+   "supersedes": ""
   }
  },
  "order": [
@@ -7123,6 +7207,7 @@
   "MP-15",
   "MP-33",
   "MP-34",
+  "GP-base-stations",
   "CP-09",
   "CP-10",
   "CP-03",
@@ -7154,6 +7239,7 @@
   "EG-02",
   "EG-03",
   "EG-05",
+  "GP-building",
   "U-01",
   "U-20",
   "U-06",
@@ -7232,7 +7318,8 @@
   "Q-04",
   "Q-05",
   "Q-06",
-  "GX-01b"
+  "GX-01b",
+  "GP-mining"
  ],
  "retired": {
   "K-01": "CB-01",
@@ -7270,6 +7357,21 @@
   "Q-07": "Unity re-evaluation report (plan \u00a79)"
  },
  "status": {
+  "MP-06": [
+   "done",
+   "feature/MP-06-hp-bounds",
+   "SEC-10 and legacy RPC coverage in rpc.test.mjs: decreases, timed regen, consumed heals, max HP, and re-applying schema and the additive MP-06 migration without changing saved health. Migration not applied to production"
+  ],
+  "GP-base-stations": [
+   "done",
+   "feature/GP-base-stations",
+   "Headless SwiftShader: placed a Forge and chest in the build UI and crafted a Hearthforged Blade using stored copper. Unit and save fixture tests cover station, tier, online lock, chest consumption and rollback. Campaign simulation equals baseline. Realm support is tracked in issue #57."
+  ],
+  "GP-building": [
+   "partial",
+   "`feature/GP-building`",
+   "Fenced Single Player plot, snap-grid construction, functional props and additive per-character save. 232 tests and scripted building/chest transfers at 1280\u00d7720 and 390\u00d7844 passed. Headless SwiftShader Low: the plot goes from 1 to 3 calls with 200 pieces; the whole view goes from 130 calls / 399,008 triangles to 132 / 419,408 and remains above GX-A06. Physical pad and device frame times not checked."
+  ],
   "P0-02": [
    "done",
    "PR #2",
@@ -7300,10 +7402,20 @@
    "PR #2",
    "Main quests advise a level and no longer refuse for it, in `canStart` and in `vm_quest` (which returns `warn`); q_keep advises 10 and q_wasteland 14; the offer carries the warning line; side quests still refuse. `server/cp08.test.mjs` covers levels 9/10 and 13/14 on a save fixture; no save field changed. The simulator's gate table still measures against the filed 11 and 15 until EC-07 refiles the results"
   ],
+  "CP-04": [
+   "partial",
+   "GP-missions-kingdom",
+   "Four level 5\u20136 Harrenvale commissions use the existing town and countryside. Realm seed, legacy checkpoint and party-credit coverage included; EC-00 main-path XP is unchanged. The card-wide side-quest review and D16 changes are not part of this delivery."
+  ],
   "EC-00": [
    "done",
    "PR #2 (from PR #3)",
    "`npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right"
+  ],
+  "EC-02": [
+   "partial",
+   "feature/GP-new-items",
+   "Adds a tier-5 spear, tier-6 mace and tier-7 dagger, plus a Grave Iron shield and a boar drop used in a new healing meal. Catalog, realm crafting and old-save tests cover the expansion; EC-00 is unchanged. The full family-by-tier matrix and visual evidence remain open."
   ],
   "P0-03a": [
    "partial",
@@ -7319,6 +7431,11 @@
    "done",
    "PR #2",
    "Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names"
+  ],
+  "CP-05": [
+   "partial",
+   "GP-missions-ch2",
+   "Caldus offers three Chapter II party missions at levels 15\u201317, including The Last Drummer. These use existing places, foes, items and quest steps and are gated with the Chapter II roads. The other regional stories and full RT-10 review are outside this slice."
   ],
   "CP-02": [
    "done",
@@ -7362,6 +7479,8 @@
   ],
   "P0-11": [
    "done",
+   "PR #2; feature/fix-save-zone-restore",
+   "`fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14. World entry loads the saved zone first; browser smoke checks all three solo files through Save/Load for exact zone and position, bag and recorded progression, including Harrenvale at (3002.19, 38.74).",
    "PR #2",
    "`fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14"
   ],
@@ -7400,15 +7519,30 @@
    "feature/MP-01-security",
    "`vm_claim_runner` and three columns on `vm_members` in `schema.sql`: a 6 s lease per world and zone, renewed by the holder's claim every 2 s (not by the heartbeat, which cannot tell a second tab of the same character from the holder), given up on leaving the zone or the world; the heartbeat answer names the holder. With `veyrmarch.ff.mpA` the client takes its role and its snapshots from the lease. MPT-14 passes; 9 tests in `rpc.test.mjs` (n = 1..4, lapse, renewal, release, the old client's calls). Against a realm without the function the client falls back to the old election (all 22 scenarios run that way: MPT-14 fails as before, nothing else changes). The SQL for the owner is `web/server/migrations/MP-03_runner_lease.sql`; it has not been run on the live realm. Missing: in MPT-20 SEC-06 passes only when the forger does not itself hold the lease (the scenario does not pick who holds it); E2E-02 fixtures were not re-checked beyond `fixtures.test.mjs`"
   ],
+  "MP-05": [
+   "partial",
+   "feature/MP-05-real-sessions",
+   "Enter and join issue a realm session. With Stage A on, clients require matching presence and a current session on the realm roster before dispatching bundles; older SQL keeps the legacy path. RPC, receiver and multiplayer driver checks cover issuance and unknown sessions. The owner migration has not been applied. Session IDs are visible labels, not proof that the broadcast came from that member."
+  ],
   "MP-15": [
    "partial",
    "PR #38 (GP-quests)",
    "The shared side-mission flow, party kill and step credit, one-time rewards and late-join sync are implemented and covered by the RPC tests. Missing: MP-15 requires the MPT and SEC scenarios at n = 1, 2, 3, 4 and solo-equivalence MPT-26; no MPT scenario was added or run, and the four-client driver was not run locally. The pre-sync CI run on f25de09 passed 6/6 checks but did not verify these MP-15 scenarios."
   ],
+  "CB-00": [
+   "partial",
+   "feature/CB-00-combat-contract",
+   "`engine/anim/markers.ts` (`hitWindow`, `trail`, `sfxAt`, `steps`, `speed`, `setClips`/`loadClips` for N-02 files) and `systems/combat/types.ts` (`AttackDef`, `Moveset`, `HitEvent`, `isHitEvent`), with contract doc blocks and unit tests: with no clips file every clip gives today's `hitAt`; a missing or malformed file falls back without an error. `Game.ts` takes the hit time of light 1-3, heavy, cast and both gathers from `hitWindow`; seeded `qa.mjs --seed 1 --fixed` combat logs identical before and after. Missing: T-02 is not done, so no consumer outside `Game.ts` imports the types yet and trail, sounds and footsteps still use their own numbers (behaviour-identical by the unit tests, not switched); the `hitAt` lint rule is documented, not enforced (no ESLint in the repository; it belongs after CB-01); procedural bosses (BS-00) not on the interface"
+  ],
   "U-01": [
    "partial",
    "feature/U-01-design-tokens",
    "Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280\u00d7720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390\u00d7844, 844\u00d7390, 1280\u00d7720 and 1920\u00d71080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD \u2264 1 ms measurement"
+  ],
+  "U-02": [
+   "partial",
+   "feature/U-02-living-title",
+   "Existing key art, drifting haze and canvas embers on the main menu only; reduced motion and hidden-tab pause checked. Before/after at 1280\u00d7720, 390\u00d7844 and 844\u00d7390; smoke covers solo creation and save/reload. Standalone HEADLESS Chromium/SwiftShader callback p95: 0.200/0.100/0.200 ms in that order; observed max 0.800/0.300/0.300 ms. The benchmark excludes raster/compositing; not device timing. No save-format changes. Pending PR CI and merge; live online play and physical devices not checked."
   ],
   "U-20": [
    "partial",
@@ -7419,6 +7553,26 @@
    "done",
    "feature/P0-13-faster-load",
    "`Game-*.js` cut from 1,306.02 kB to 435.48 kB minified (159.58 kB gzip) via dynamic `import()` for `world/dungeon.ts`, `play/boss.ts`, `engine/music.ts`, and `KTX2Loader` plus a `three` manual chunk; first-load JS before title interactive dropped 508,113 B \u2192 472,402 B (HEADLESS Chromium, SwiftShader; not device performance). Adjacent zones/bosses preload on zone entry; `dist/sw.js` precaches all built chunks in background with `{ ignoreVary: true }` and loads title + `castle`/`kingdom` offline after one visit; `npm run check:bundle` enforces `Game-*.js < 900 kB` in CI. Verified: `tsc --noEmit`, `npm test` (228/228), `check:assets`, `check:bundle`, `smoke.mjs` (12/12), `endings.mjs` (4/4), `music.mjs` (31/31), `music-fight.mjs` (12/12)"
+  ],
+  "U-16": [
+   "partial",
+   "feature/U-16-death-screen",
+   "Painted death and respawn screen using U-01 tokens (`death.ts`, `DeathScreen` in `App.tsx`, tokenized `.vm-dead*` rules in `styles.css`). Shows \"You fell\", killer name when known, exact wake destination, \"Nothing lost\" + Much-Buried progress, online companion-revive notice over a non-blocking translucent vignette, and Wake on mouse, touch (>= 44 px), keyboard (`E`/`Enter`/`Space`), and gamepad (`A`/`Y`) with fade transition. Verified by `death.test.ts` (7/7) and `death-screen.mjs` (36/36 at 1280\u00d7720, 390\u00d7844, 844\u00d7390 in HEADLESS SwiftShader, wired into CI). Missing: real-device phone and physical gamepad pass."
+  ],
+  "U-05": [
+   "partial",
+   "feature/U-05-loading-screens",
+   "Boot and pending zone travel show procedural regional art, existing ZONES lore and determinate or indeterminate progress. The UI follows the original load promise; cached travel has no loading screen. The browser check covers startup and a cold and cached road at 1280\u00d7720, 390\u00d7844 and 844\u00d7390. No new assets, save changes or multiplayer payload changes. Not merged; no real-device pass."
+  ],
+  "U-11": [
+   "partial",
+   "feature/U-11-painted-map",
+   "Procedural painted map with fog, inspectable pins and per-character Codex survey. Fixture tests cover legacy saves and populated round trips; browser tests cover keyboard, mouse and touch with screenshots at 1280\u00d7720, 390\u00d7844 and 844\u00d7390, including the short-landscape map opener. A local realm test verifies online character isolation and reconnect persistence. Missing: device performance budgets have not been measured"
+  ],
+  "GP-mining": [
+   "partial",
+   "feature/GP-mining",
+   "Tier-gated instanced seams, Lanternvein Mine, Holt smelting, additive character persistence and idempotent realm strikes. The hosted realm migration and physical-device performance are not verified."
   ]
  }
 }

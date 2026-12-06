@@ -1,5 +1,5 @@
 import type { Backend, Channel, ChannelStatus, PresenceMeta } from "./backend";
-import { mpA, Seq } from "../game/systems/net/events";
+import { mpA, Seq, Sessions, type PeerSession } from "../game/systems/net/events";
 
 /**
  * One open world session: a realtime channel, who is here, and who runs each zone.
@@ -52,7 +52,7 @@ const debug = (() => {
 })();
 
 export class Room {
-  readonly cid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  readonly cid: string;
   readonly joinedAt = Date.now();
   status: ChannelStatus = "connecting";
   /** when the channel last (re)connected or the page woke up: listen briefly before running the world */
@@ -74,6 +74,12 @@ export class Room {
   /** Stage A (`veyrmarch.ff.mpA`): sequence numbers on what is sent, stale and duplicate messages dropped */
   readonly stageA = mpA();
   readonly seq = new Seq();
+  private sessions: Sessions;
+  private presence: PresenceMeta[] = [];
+  private nextSessionRead = 0;
+  private readingSessions = false;
+  private left = false;
+  sessionDrops = 0;
   /** MP-03: the server's lease names the runner (`setHolder`); the election below is switched off */
   leaseMode = false;
   private q = 0;
@@ -84,7 +90,10 @@ export class Room {
   /** fires as soon as this client starts or stops running its zone, even while no frames run */
   onRole: (runner: boolean) => void = () => {};
 
-  constructor(backend: Backend, worldId: string, character: { id: string; name: string; look: unknown }, zone: string) {
+  constructor(backend: Backend, worldId: string, character: { id: string; name: string; look: unknown }, zone: string,
+    private session?: { cid: string; read: () => Promise<PeerSession[]> }) {
+    this.sessions = new Sessions(session?.cid, this.stageA);
+    this.cid = this.sessions.cid ?? (Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4));
     this.zone = zone;
     this.me = { cid: this.cid, ch: character.id, name: character.name, look: character.look, j: this.joinedAt, z: zone };
     this.solo = backend.kind === "solo";
@@ -95,23 +104,20 @@ export class Room {
       this.onStatus(s);
     });
     this.ch.onPresence((list) => {
-      const now = Date.now();
-      const next = new Map<string, Peer>();
-      for (const m of list) {
-        if (!m || m.cid === this.cid) continue;
-        const old = this.peers.get(m.cid);
-        const mz = (m as unknown as { z?: unknown }).z;
-        const z = typeof mz === "string" ? mz : old?.z ?? "over";
-        next.set(m.cid, { ...m, seen: old?.seen ?? now, firstSeen: old?.firstSeen ?? now, z: old && old.seen > now - 1000 ? old.z : z });
-      }
-      this.peers = next;
-      this.elect();
-      this.onPeers();
+      this.presence = list;
+      this.syncPresence();
+      const now = performance.now();
+      if (list.some((m) => m && m.cid !== this.cid && !this.sessions.allows(m.cid, m, now))) this.refreshSessions();
     });
     this.seq.keep = (c) => this.peers.has(c);
     this.ch.onMessage((raw) => {
       let b = raw as Bundle;
       if (!b || typeof b.c !== "string" || b.c === this.cid) return;
+      const p = this.peers.get(b.c);
+      if (!this.sessions.allows(b.c, p, performance.now())) {
+        this.sessionDrops++;
+        return;
+      }
       if (this.stageA) {
         if (!this.seq.bundle(b.c, b.q)) return;
         b = { ...b };
@@ -119,7 +125,6 @@ export class Room {
         // a snapshot counts only from the client the server's lease names
         if (this.leaseMode && b.w !== undefined && b.c !== this.runner) delete b.w;
       }
-      const p = this.peers.get(b.c);
       if (p) {
         p.seen = Date.now();
         if (typeof b.z === "string") p.z = b.z;
@@ -138,6 +143,39 @@ export class Room {
       this.onBundle(b);
     });
     this.ch.track(this.me);
+  }
+
+  private syncPresence() {
+    const now = Date.now(), sessionNow = performance.now();
+    const next = new Map<string, Peer>();
+    for (const m of this.presence) {
+      if (!m || m.cid === this.cid || !this.sessions.allows(m.cid, m, sessionNow)) continue;
+      const old = this.peers.get(m.cid);
+      const mz = (m as { z?: unknown }).z;
+      const z = typeof mz === "string" ? mz : old?.z ?? "over";
+      next.set(m.cid, { ...m, seen: old?.seen ?? now, firstSeen: old?.firstSeen ?? now, z: old && old.seen > now - 1000 ? old.z : z });
+    }
+    this.peers = next;
+    this.elect();
+    this.onPeers();
+  }
+
+  get sessionBound() {
+    return this.sessions.validates;
+  }
+
+  refreshSessions() {
+    const now = performance.now();
+    if (!this.sessionBound || !this.session || this.left || this.readingSessions || now < this.nextSessionRead) return;
+    this.nextSessionRead = now + 1000;
+    this.readingSessions = true;
+    void this.session.read().then((list) => {
+      if (this.left) return;
+      this.sessions.learn(list, now);
+      this.syncPresence();
+    }).catch(() => {
+      /* snapshot ages out; the next heartbeat retries */
+    }).finally(() => { this.readingSessions = false; });
   }
 
   /** Walked through a door: forget the old zone's runner and find (or become) the new one's. */
@@ -162,7 +200,8 @@ export class Room {
   live(): { cid: string; j: number }[] {
     const now = Date.now();
     const out = [{ cid: this.cid, j: this.joinedAt }];
-    for (const p of this.peers.values()) if (p.z === this.zone && this.isLive(p, now)) out.push({ cid: p.cid, j: p.j });
+    const sessionNow = performance.now();
+    for (const p of this.peers.values()) if (p.z === this.zone && this.isLive(p, now) && this.sessions.allows(p.cid, p, sessionNow)) out.push({ cid: p.cid, j: p.j });
     return out.sort((a, b) => a.j - b.j || (a.cid < b.cid ? -1 : 1));
   }
 
@@ -268,6 +307,7 @@ export class Room {
   }
 
   leave() {
+    this.left = true;
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.ch.leave();
   }

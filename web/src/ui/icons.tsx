@@ -1,4 +1,4 @@
-import { ITEMS } from "../game/data/items";
+import { PLAY_ITEMS as ITEMS } from "../game/data/items";
 /** Hand-drawn item icons in the art bible's palette. */
 
 const S = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
@@ -240,6 +240,7 @@ function art(id: string) {
         </g>
       );
     case "mat_meat":
+    case "mat_boar_haunch":
       return (
         <g {...S}>
           <path d="M10 26 C8 14 22 6 32 12 C42 18 40 32 30 36 C20 40 12 36 10 26 Z" fill="#a8443a" />
@@ -522,7 +523,7 @@ function generic(id: string) {
           <path d="M14 26 l4 -4 M22 24 l4 -4 M30 26 l4 -4" stroke="#8a5e2e" />
         </g>
       );
-    if (id === "cons_roast" || id === "cons_stew")
+    if (id === "cons_roast" || id === "cons_stew" || id === "cons_boar_roast")
       return (
         <g {...S}>
           <ellipse cx="24" cy="32" rx="16" ry="7" fill="#7a5e40" />

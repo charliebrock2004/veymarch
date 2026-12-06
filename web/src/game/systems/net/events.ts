@@ -13,6 +13,30 @@ export function mpA(): boolean {
   }
 }
 
+export type PeerSession = { cid: string; ch: string; ms: number };
+
+/** The issued ID labels outgoing bundles even when receiver validation is off. */
+export class Sessions {
+  readonly cid: string | undefined;
+  readonly validates: boolean;
+  private roster = new Map<string, { ch: string; until: number }>();
+
+  constructor(cid: string | undefined, stageA = true) {
+    this.cid = cid;
+    this.validates = stageA && !!cid;
+  }
+
+  learn(list: PeerSession[], requestedAt: number) {
+    this.roster = new Map(list.map(({ cid, ch, ms }) => [cid, { ch, until: requestedAt + ms }]));
+  }
+
+  allows(cid: string, present: { ch: string } | undefined, now: number): boolean {
+    if (!this.validates) return true;
+    const session = this.roster.get(cid);
+    return !!session && session.ch === present?.ch && now < session.until;
+  }
+}
+
 /** MP-02: per-sender bundle counters and event ids. A bundle or event already applied is dropped. */
 export class Seq {
   /** bundles dropped as stale or replayed, and events dropped as duplicates */

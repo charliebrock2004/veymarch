@@ -7,6 +7,7 @@ import { buildFieldTerrain } from "../../engine/terrain";
 import { bannerTex, signTex, waterNormalTex } from "../../engine/textures";
 import { ZONES } from "../../data/zones.ts";
 import { CACHE_DEFS, MOB_SPAWNS, NODE_DEFS } from "../../data/world.ts";
+import { MINE_ENTRANCE, SEAMS } from "../../data/mining";
 import { zoneNodes } from "../nodes";
 import {
   Frame, barrel, bench, cabbages, cart, cottage, crate, fence, hay, lamp, put, sack, signpost, smithy, stall, trough, well, woodpile, workbench, type Ctx,
@@ -309,6 +310,8 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
   /** spawn points, nodes and caches: scatter and set dressing keep off them */
   const keepClear: [number, number, number][] = [];
   for (const n of NODE_DEFS) if (n.zone === "kingdom" && n.x !== undefined && n.z !== undefined) keepClear.push([n.x, n.z, 3]);
+  for (const n of SEAMS) if (n.zone === "kingdom") keepClear.push([n.x, n.z, 2.6]);
+  keepClear.push([MINE_ENTRANCE.x, MINE_ENTRANCE.z, 5]);
   for (const s of MOB_SPAWNS) if (s[4] === "kingdom") keepClear.push([s[2], s[3], 3.5]);
   for (const c of CACHE_DEFS) if (c.zone === "kingdom") keepClear.push([c.x, c.z, 4]);
   const clearOf = (x: number, z: number, pad = 0) => keepClear.every(([cx, cz, rr]) => Math.hypot(x - cx, z - cz) > rr + pad);
@@ -1372,6 +1375,17 @@ export function buildKingdom(env: ZoneEnv): ZoneBuild {
 
   // ------------------------------------------------------------ nodes, then scatter that keeps clear of them
   const nodes = zoneNodes(M, root, col, "kingdom", groundAt);
+  {
+    const { x, z } = MINE_ENTRANCE;
+    const f = F(x, z + 1);
+    for (const s of [-1, 1]) {
+      box("planksDark", 0.48, 3.5, 0.56, f, s * 1.45, 1.55, 0, 0, 0, s * 0.08);
+      put(ctx, "flat", rockGeo(836 + s, false, 0x605355).scale(2.2, 3.1, 2), f, s * 2.7, 0.55, 0.8);
+    }
+    box("planksDark", 3.7, 0.44, 0.7, f, 0, 3.2, 0);
+    box("stoneDark", 3.15, 3.1, 0.35, f, 0, 1.55, 0.8, 0, 0, 0, 0x201820);
+    lamp(ctx, W(x + 2.8), z - 1.5);
+  }
 
   const scatters: Cullable[] = [];
   const forest = new ChunkBatch(96, 170);

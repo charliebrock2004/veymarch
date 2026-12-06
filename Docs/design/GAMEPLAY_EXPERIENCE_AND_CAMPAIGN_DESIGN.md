@@ -648,6 +648,8 @@ type AttackDef = { clip: string; stamina: number; dmgMul: number; poise: number;
 
 Timings come from `clips.json` markers, never from this schema. Server prices use the same `dmgMul` (`vm_boss_hit`, MP-07).
 
+The code form of this schema, with the `HitEvent` one connecting blow produces, is `web/src/game/systems/combat/types.ts`; the timing accessor (`hitWindow`, `trail`, `sfxAt`, `steps`, `speed`) is `web/src/game/engine/anim/markers.ts` (CB-00).
+
 **Damage formula** (unchanged in structure):
 
 `strikeDamage(weapon) × level power × dmgMul × modifiers × marks × (crit 1.75) × (opening 1.25, or dagger backstab 2.0) − armourCut`

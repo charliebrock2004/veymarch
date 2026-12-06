@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
-import { chartPoint, type Chart } from "./game/data/chart";
+import { LOAD_LIMIT } from "./game/rules";
+import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
+import { ZoneLoading } from "./ui/ZoneLoading";
+import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
+import { TitleBackdrop } from "./ui/TitleBackdrop";
+import { PaintedMap } from "./ui/PaintedMap";
 import { Realm } from "./net/realm";
 
 const SKINS = ["#f0d8c0", "#e2c0a0", "#c8a080", "#a07858", "#6e4a32"];
@@ -37,7 +43,13 @@ export default function App() {
         if (!alive || !canvas.current || !overlay.current) return;
         try {
           const g = mountGame(canvas.current, overlay.current);
-          const off = g.subscribe(setHud);
+          let zonePending = false;
+          const off = g.subscribe((next) => {
+            const ready = zonePending && next.loadingZone === null;
+            zonePending = next.loadingZone !== null;
+            if (ready) flushSync(() => setHud(next));
+            else setHud(next);
+          });
           setApi(g);
           dispose = () => {
             off();
@@ -70,31 +82,18 @@ export default function App() {
     };
   }, []);
 
+  const booting = !hud || hud.mode === "loading";
+  const loadingZone = error ? null : booting ? "over" : hud.loadingZone;
   return (
     <div className="vm-root">
       <canvas ref={canvas} className="vm-canvas" />
       <div ref={overlay} className="vm-overlay" />
       {error && <div className="vm-error">This device could not start WebGL: {error}</div>}
       <IconDefs />
-      {hud?.mode === "title" && <div className="vm-keyart drift back" />}
       {api && hud && <Screens api={api} hud={hud} />}
-      {(!hud || hud.mode === "loading") && !error && <Loading progress={hud?.loading ?? 0} />}
+      {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading ?? 0 : undefined} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      <div className="vm-rotate">Turn your phone sideways for the best view.</div>
-    </div>
-  );
-}
-
-function Loading({ progress }: { progress: number }) {
-  return (
-    <div className="vm-loading">
-      <div className="vm-keyart" />
-      <div className="vm-wordmark big">VEYRMARCH</div>
-      <div className="vm-tagline">The Sealed Continent</div>
-      <div className="vm-progress">
-        <i style={{ width: `${Math.round(progress * 100)}%` }} />
-      </div>
-      <div className="vm-hint">Raising Hearthfen…</div>
+      {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && !hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }
@@ -107,24 +106,30 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
   if (hud.mode === "loading") return null;
-  if (hud.mode === "title")
-    return screen === "online" || screen === "solo" ? (
-      <Online
-        key={screen}
-        api={api}
-        solo={screen === "solo"}
-        back={() => setScreen("main")}
-        newCharacter={() => {
-          setCreating(screen);
-          setCreateErr("");
-          api.create(DEFAULT_LOOK);
-        }}
-      />
-    ) : screen === "settings" ? (
-      <Settings hud={hud} api={api} back={() => setScreen("main")} />
-    ) : (
-      <Main toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />
+  if (hud.mode === "title") {
+    if (screen === "main")
+      return <Main toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
+    return (
+      <>
+        <div className="vm-keyart back" aria-hidden="true" />
+        {screen === "settings" ? (
+          <Settings hud={hud} api={api} back={() => setScreen("main")} />
+        ) : (
+          <Online
+            key={screen}
+            api={api}
+            solo={screen === "solo"}
+            back={() => setScreen("main")}
+            newCharacter={() => {
+              setCreating(screen);
+              setCreateErr("");
+              api.create(DEFAULT_LOOK);
+            }}
+          />
+        )}
+      </>
     );
+  }
   if (hud.mode === "create")
     return (
       <Creator
@@ -163,11 +168,7 @@ function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSing
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   return (
     <div className="vm-title">
-      <div className="vm-embers" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, i) => (
-          <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-i * 1.3}s`, animationDuration: `${9 + (i % 5) * 2.2}s` }} />
-        ))}
-      </div>
+      <TitleBackdrop />
       <div className="vm-title-head">
         <div className="vm-wordmark big">VEYRMARCH</div>
         <div className="vm-tagline">The Sealed Continent</div>
@@ -450,8 +451,11 @@ function Minimap({ hud, onOpen }: { hud: Hud; onOpen: () => void }) {
     g.stroke();
   }, [radar, hud.camYaw]);
   if (!radar) return null;
-  // on a short landscape screen the prompt reaches the minimap: there a tap goes to the prompt (styles.css)
-  return <canvas ref={ref} className={`vm-minimap${hud.prompt ? " is-prompt" : ""}`} role="button" tabIndex={-1} aria-label="Minimap. Open the map" onClick={onOpen} />;
+  return (
+    <button type="button" className={`vm-minimap-button${hud.prompt ? " is-prompt" : ""}`} aria-label="Minimap. Open the map" onClick={onOpen}>
+      <canvas ref={ref} className="vm-minimap" aria-hidden="true" />
+    </button>
+  );
 }
 
 function Bar({ v, max, kind }: { v: number; max: number; kind: string }) {
@@ -504,6 +508,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
+      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-name">
@@ -551,6 +556,11 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         )}
         <div className="vm-topright">
+          {(showControls || hud.mode === "map") && (
+            <button className="vm-icon vm-map-opener" onClick={() => api.map()} aria-label="Open map">
+              <Glyph name="map" size={24} />
+            </button>
+          )}
           {hud.online && (
             <button className="vm-icon" onClick={() => api.journal()} aria-label="Journal">
               <Glyph name="book" size={24} />
@@ -578,13 +588,13 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
       )}
       {title && title.boss && (
         <div className="vm-region" key={title.at}>
-          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} />
+          <span className="vm-region-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone}.webp)` }} />
           <div>{title.a}</div>
           <small>{title.b}</small>
         </div>
       )}
       {toast && hud.mode === "play" && (
-        <div className="vm-toast" key={hud.toastId}>
+        <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId}>
           {toast}
         </div>
       )}
@@ -618,21 +628,13 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <small>{hud.banner.sub}</small>
         </div>
       )}
-      {hud.mode === "dead" && (
-        <div className="vm-dead">
-          <div className="vm-dead-title">You fall</div>
-          <p>{hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead) ? "A friend can reach you and pull you up. Or wake at the shrine." : "The forest keeps what it takes. Not you. Not yet."}</p>
-          <button className="vm-mbtn primary" onClick={() => api.press("wake")}>
-            Wake
-          </button>
-        </div>
-      )}
+      {hud.mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
       {hud.mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
       {hud.mode === "end" && <Ending api={api} hud={hud} />}
       {hud.mode === "pause" && (
         <div className="vm-panel-screen">
           <div className="vm-panel">
-            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} />
+            <div className="vm-panel-art" style={{ backgroundImage: `url(/art/zone-${hud.zone === "mine" ? "keep" : hud.zone}.webp)` }} />
             <div className="vm-panel-head">
               <h2>Paused</h2>
               <button className="vm-icon" onClick={() => api.press("resume")} aria-label="Resume">
@@ -725,6 +727,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
+        {hud.waystoneNote && <p className="vm-sub" role="status">{hud.waystoneNote}</p>}
         {tab === "bag" ? (
           <div className="vm-bag">
             <div className="vm-gear vm-scroll">
@@ -744,6 +747,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>Health {hud.hp}/{hud.maxHp}</span>
                 <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
                 <span>Crowns {hud.crowns}</span>
+                {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
+                {hud.homeTravel && (hud.online?.solo
+                  ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
+                  : <span>Home Stone · Single Player only</span>)}
                 {sets.map(([k, b]) => (
                   <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
                 ))}
@@ -809,17 +816,24 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         ) : (
           <div className="vm-crafts vm-scroll">
+            {hud.stationUpgrades.map((station) => (
+              <div key={station.key} className="vm-craft">
+                <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
+                <button className="vm-mbtn small" disabled={!station.ok} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
+              </div>
+            ))}
             {hud.crafts.map((c) => (
-              <div key={c.id} className={`vm-craft ${c.ok ? "ok" : ""}`}>
+              <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
                 <ItemIcon id={c.out} size={40} />
                 <div className="vm-craft-text">
                   <b>{c.name}</b>
                   <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{STATION_NAME[c.station]}</em>
+                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
+                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-                <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
                   Craft
-                </button>
+                </button>}
               </div>
             ))}
           </div>
@@ -893,124 +907,39 @@ function Shop({ api, hud }: { api: GameApi; hud: Hud }) {
   );
 }
 
-const CHART_COLOR = { shrine: "#7fd0e0", way: "#c9b58a", goal: "#f0c350", ally: "#8fd18a" } as const;
-const CHART_KEY = { shrine: "Shrine found", way: "Way on", goal: "Objective", ally: "Companion" } as const;
-
-/** The land the player stands in: its bounds, the ways out, shrines found, the objective, companions and the player. */
-function ChartView({ c }: { c: Chart }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const cv = ref.current;
-    const g = cv?.getContext("2d");
-    if (!cv || !g) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = cv.clientWidth || 300;
-    const h = cv.clientHeight || 220;
-    cv.width = w * dpr;
-    cv.height = h * dpr;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, h);
-    const b = c.bounds;
-    const at = (x: number, z: number) => chartPoint(b, x, z, w, h, 22);
-    const [x0, y0] = at(b.maxX, b.maxZ);
-    const [x1, y1] = at(b.minX, b.minZ);
-    g.fillStyle = "rgba(231,220,200,0.07)";
-    g.strokeStyle = "rgba(215,164,65,0.45)";
-    g.lineWidth = 1;
-    g.fillRect(x0, y0, x1 - x0, y1 - y0);
-    g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0);
-    // a 50 m grid, to give distance a scale
-    g.strokeStyle = "rgba(231,220,200,0.06)";
-    g.beginPath();
-    for (let x = Math.ceil(b.minX / 50) * 50; x <= b.maxX; x += 50) { const [px] = at(x, 0); g.moveTo(px, y0); g.lineTo(px, y1); }
-    for (let z = Math.ceil(b.minZ / 50) * 50; z <= b.maxZ; z += 50) { const [, py] = at(0, z); g.moveTo(x0, py); g.lineTo(x1, py); }
-    g.stroke();
-    g.font = "bold 10px Georgia, serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillStyle = "rgba(231,220,200,0.6)";
-    g.fillText("N", w / 2, y0 - 10);
-    g.fillText("S", w / 2, y1 + 10);
-    g.fillText("E", x0 - 10, h / 2);
-    g.fillText("W", x1 + 10, h / 2);
-    g.font = "10px Georgia, serif";
-    for (const m of c.marks) {
-      const [px, py] = at(m.x, m.z);
-      g.fillStyle = CHART_COLOR[m.k];
-      g.beginPath();
-      if (m.k === "goal") { g.moveTo(px, py - 6); g.lineTo(px + 5, py); g.lineTo(px, py + 6); g.lineTo(px - 5, py); g.closePath(); }
-      else if (m.k === "ally") g.arc(px, py, 4, 0, Math.PI * 2);
-      else g.rect(px - 3.5, py - 3.5, 7, 7);
-      g.fill();
-      if (m.k !== "goal") {
-        const left = px > w / 2;
-        g.textAlign = left ? "right" : "left";
-        g.fillStyle = "rgba(231,220,200,0.82)";
-        const label = m.label.length > 26 ? m.label.slice(0, 25) + "…" : m.label;
-        g.fillText(label, px + (left ? -8 : 8), py < y0 + 10 ? py + 11 : py);
-      }
-    }
-    // the player: an arrow along the way they face (yaw 0 is north; +x is to the left)
-    const [mx, my] = at(c.me.x, c.me.z);
-    g.save();
-    g.translate(mx, my);
-    g.rotate(-c.me.yaw);
-    g.fillStyle = "#f4ead8";
-    g.strokeStyle = "#14110e";
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(0, -8);
-    g.lineTo(6, 6);
-    g.lineTo(0, 2.5);
-    g.lineTo(-6, 6);
-    g.closePath();
-    g.stroke();
-    g.fill();
-    g.restore();
-  }, [c]);
-  const kinds = [...new Set(c.marks.map((m) => m.k))];
-  const goal = c.marks.find((m) => m.k === "goal");
-  return (
-    <div className="vm-chart">
-      <h3 className="vm-chart-name">{c.name}</h3>
-      <canvas ref={ref} className="vm-chart-cv" role="img" aria-label={`Map of ${c.name}. You are marked with an arrow. ${c.marks.map((m) => `${CHART_KEY[m.k]}: ${m.label}`).join(". ")}`} />
-      <div className="vm-chart-key">
-        <span><i className="me" />You</span>
-        {kinds.map((k) => (
-          <span key={k}><i style={{ background: CHART_COLOR[k] }} className={k} />{CHART_KEY[k]}</span>
-        ))}
-      </div>
-      {goal && <p className="vm-chart-note"><b>Objective:</b> {goal.label}</p>}
-      {c.goalElsewhere && <p className="vm-chart-note"><b>Objective:</b> in {c.goalElsewhere}</p>}
-      {c.alliesElsewhere.map((a) => (
-        <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>
-      ))}
-      <ol className="vm-lands">
-        {c.lands.map((l) => (
-          <li key={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
-            {l.visited ? l.name : "Not yet reached"}
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
   const m = hud.map!;
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const opener = document.activeElement;
+    close.current?.focus({ preventScroll: true });
+    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true }); };
+  }, []);
   const zones = [...new Set(m.shrines.map((s) => s.zoneName))];
   return (
-    <div className="vm-panel-screen">
-      <div className="vm-panel wide">
+    <div className="vm-panel-screen vm-map-screen">
+      <div className="vm-panel wide vm-map-panel" ref={panel} role="dialog" aria-modal="true" aria-labelledby="vm-map-heading"
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          const stops = panel.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+          if (!stops?.length) return;
+          const first = stops[0];
+          const last = stops[stops.length - 1];
+          if (event.shiftKey ? event.target === first : event.target === last) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        }}>
         <div className="vm-panel-head">
-          <h2>Map</h2>
-          <button className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
+          <h2 id="vm-map-heading">Map</h2>
+          <button ref={close} className="vm-icon" onClick={() => api.press("close")} aria-label="Close">
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <p className="vm-sub">{m.here ? "Rested. Travel to any shrine you have found, or close to stay." : "Rest at a shrine to travel."}</p>
+        <p className="vm-sub" role="status">{hud.waystoneNote || (m.here ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.")}</p>
         <div className="vm-journal vm-scroll">
-          <ChartView c={m.chart} />
+          <PaintedMap chart={m.chart} />
           <h3 className="vm-chart-name">Shrines</h3>
           {zones.map((zn) => (
             <div key={zn}>
@@ -1304,6 +1233,85 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
       <button className="vm-mbtn primary" onClick={() => api.press("rewardClose")}>
         Take them
       </button>
+    </div>
+  );
+}
+
+function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
+  const wakeRef = useRef<HTMLButtonElement>(null);
+  const d = hud.death!;
+  const hasAlly = !!(hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead));
+  const buriedPct = Math.min(100, (d.buried.have / Math.max(1, d.buried.need)) * 100);
+  const buriedRank = RANK_NAMES[d.buried.rank] || "";
+
+  useEffect(() => {
+    wakeRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <div
+      className={`vm-dead${hasAlly ? " online" : ""}${d.waking ? " waking" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="vm-dead-title"
+    >
+      <div className="vm-dead-card">
+        <div className="vm-dead-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} aria-hidden="true" />
+        <div className="vm-dead-head">
+          <div className="vm-dead-zone">{d.fellIn}</div>
+          <h2 id="vm-dead-title" className="vm-dead-title">You fell</h2>
+          <p className="vm-dead-cause">
+            {d.killer ? `Felled by ${d.killer}.` : "The forest keeps what it takes. Not you. Not yet."}
+          </p>
+        </div>
+
+        <div className="vm-dead-grid">
+          <div className="vm-dead-box" data-death-box="wake">
+            <span className="vm-dead-label">Waking at</span>
+            <b>{d.wakePlace}</b>
+            <small>{d.wakeRegion}</small>
+          </div>
+
+          <div className="vm-dead-box" data-death-box="kept">
+            <span className="vm-dead-label">Kept</span>
+            <b>Nothing lost</b>
+            <small>Gear, crowns, XP and quests stay with you.</small>
+            <div className="vm-dead-mark">
+              <div className="vm-dead-mark-head">
+                <span>Much-Buried{buriedRank ? ` ${buriedRank}` : ""}</span>
+                <em>{d.buried.rank >= 3 ? `${d.falls} falls` : `${d.buried.have} / ${d.buried.need}`}</em>
+              </div>
+              <div className="vm-mark-bar" aria-hidden="true">
+                <i style={{ width: `${buriedPct}%` }} />
+              </div>
+              {d.buried.boon && <small className="vm-dead-boon">{d.buried.boon}</small>}
+            </div>
+          </div>
+        </div>
+
+        {hasAlly && (
+          <p className="vm-dead-ally">
+            A companion can reach you and pull you up, or you can wake now.
+          </p>
+        )}
+
+        <div className="vm-dead-actions">
+          <button
+            ref={wakeRef}
+            type="button"
+            className="vm-mbtn primary vm-dead-wake"
+            disabled={d.waking}
+            onClick={() => api.press("wake")}
+          >
+            <span>{d.waking ? "Waking…" : "Wake"}</span>
+            {!d.waking && (
+              <kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`}>
+                {hud.pad ? "A" : "E / Enter"}
+              </kbd>
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

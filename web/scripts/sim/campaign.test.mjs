@@ -4,22 +4,32 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { WEB_ROOT, crownsReport, fullReport, loadData, referenceReport } from "./campaign.mjs";
+import { WEB_ROOT, chapterTwoReport, crownsReport, fullReport, loadData, referenceReport } from "./campaign.mjs";
 
 const data = await loadData();
 
 const sim = (name) => readFileSync(join(WEB_ROOT, "../Docs/design/sim", name), "utf8");
 
 test("the simulator reproduces the filed results, Docs/design/sim/RESULTS_2026-11-29_corrected.md, exactly", () => {
-  assert.equal(referenceReport(data), sim("RESULTS_2026-11-29_corrected.md"));
+  assert.equal(referenceReport(data, true, true), sim("RESULTS_2026-11-29_corrected.md"));
 });
 
 test("--python reproduces the results first filed, Docs/design/sim/RESULTS_2026-11-29.md, exactly", () => {
-  assert.equal(referenceReport(data, false), sim("RESULTS_2026-11-29.md"));
+  assert.equal(referenceReport(data, false, true), sim("RESULTS_2026-11-29.md"));
+});
+
+test("the current campaign tables match the filed Act I side mission results", () => {
+  assert.equal(referenceReport(data), sim("RESULTS_2026-12-06_act1_missions.md"));
 });
 
 test("the full output, with caches, walls and bounties in crowns, equals the snapshot", () => {
   assert.equal(fullReport(data), readFileSync(join(WEB_ROOT, "scripts/sim/campaign.snapshot.md"), "utf8"));
+});
+
+test("the Chapter II side-mission comparison preserves the original profile and prices the additions", () => {
+  const report = chapterTwoReport(data);
+  assert.match(report, /\| Without the new missions \| 28,373 \| L22 \| 6,795 \|/);
+  assert.match(report, /\| With all 3 new missions \| 29,923 \| L22 \| 7,085 \|/);
 });
 
 test("the corrections reach only the Act IV midpoint for profiles that kill every foe", () => {

@@ -1,4 +1,5 @@
 import type { Station } from "./zones.ts";
+import type { BaseStation } from "./base-stations.ts";
 
 /**
  * Every item in the slice. Shared with the server (server/gen-seed.mjs writes vm_item_defs and
@@ -40,13 +41,15 @@ export type ItemDef = {
   passive?: string;
 };
 
-export type RecipeDef = {
+export type RecipeDef<S extends string = Station> = {
   id: string;
   name: string;
   out: string;
   n?: number;
-  station: Station;
+  station: S;
   inputs: { id: string; n: number }[];
+  /** the character level the recipe unlocks at (1 when absent); the craft list hides it until then and the realm refuses it */
+  level?: number;
 };
 
 export const RARITY_COLOR: Record<Rarity, string> = {
@@ -181,74 +184,115 @@ const LIST: ItemDef[] = [
   armour("arm_gi_hands", "Grave Iron Gauntlets", "hands", 10, 7, 450, { rarity: "epic" }),
   armour("arm_gi_legs", "Grave Iron Greaves", "legs", 18, 7, 700, { rarity: "epic" }),
   armour("arm_gi_feet", "Grave Iron Sabatons", "feet", 10, 7, 450, { rarity: "epic" }),
+
+  weapon("wpn_steel_spear", "Steel Pike", "spear", 24, 2.8, 10, 20, 5, 260, { rarity: "uncommon", passive: "Reach: strikes from further away." }),
+  weapon("wpn_blackiron_mace", "Black Iron Mace", "mace", 30, 1.85, 11, 22, 6, 720, { rarity: "rare", passive: "Stun: heavy swings stagger longer." }),
+  weapon("wpn_graveiron_dagger", "Grave Iron Dirk", "dagger", 28, 1.6, 7, 14, 7, 850, { rarity: "epic" }),
+  armour("arm_gi_shield", "Grave Iron Ward", "off", 18, 7, 760, { moveset: "shield", family: "shield", rarity: "epic" }),
+  mat("mat_boar_haunch", "Boar Haunch", 4, 0, "uncommon"),
+  food("cons_boar_roast", "Herbed Boar Roast", 90, 36, { rarity: "uncommon" }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
 
+export const BASE_ITEMS = [
+  armour("arm_home_buckler", "Oak Buckler", "off", 6, 2, 8, { moveset: "shield" }),
+  weapon("wpn_home_forged_blade", "Hearthforged Blade", "sword", 21, 2.4, 12, 23, 4, 24),
+  weapon("wpn_home_forged_axe", "Riveted War Axe", "axe", 29, 2.5, 15, 27, 5, 38, { rarity: "uncommon" }),
+  food("cons_home_salve", "Hearth Salve", 32, 6),
+  armour("arm_home_hardened_vest", "Hardened Hide Vest", "chest", 8, 3, 16),
+  armour("arm_home_band_shield", "Ironband Shield", "off", 14, 4, 24, { moveset: "shield" }),
+  weapon("wpn_home_tongspear", "Ember-Tip Spear", "spear", 30, 3.3, 14, 25, 5, 40, { rarity: "uncommon" }),
+  armour("arm_home_rivet_legs", "Riveted Greaves", "legs", 11, 4, 25),
+  food("cons_home_balm", "Ember Balm", 65, 18, { rarity: "uncommon" }),
+  armour("arm_home_hound_boots", "Trailrunner Boots", "feet", 11, 5, 29, { rarity: "uncommon" }),
+];
+
+export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
+
+export type BaseRecipe = RecipeDef<BaseStation> & { stationTier: 1 | 2 };
+export const BASE_RECIPES: readonly BaseRecipe[] = [
+  { id: "recipe_home_oak_buckler", name: "Oak Buckler", out: "arm_home_buckler", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_wood", n: 5 }, { id: "mat_fibre", n: 2 }] },
+  { id: "recipe_home_blade", name: "Hearthforged Blade", out: "wpn_home_forged_blade", station: "base_forge", stationTier: 1, inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_coal", n: 1 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_axe", name: "Riveted War Axe", out: "wpn_home_forged_axe", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_coal", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_salve", name: "Hearth Salve", out: "cons_home_salve", station: "base_alchemy", stationTier: 1, inputs: [{ id: "herb_marigold", n: 3 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_home_vest", name: "Hardened Hide Vest", out: "arm_home_hardened_vest", station: "base_rack", stationTier: 1, inputs: [{ id: "mat_leather", n: 4 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_home_ember_spear", name: "Ember-Tip Spear", out: "wpn_home_tongspear", station: "base_forge", stationTier: 2, level: 8, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_coal", n: 3 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_home_balm", name: "Ember Balm", out: "cons_home_balm", station: "base_alchemy", stationTier: 2, level: 5, inputs: [{ id: "cons_home_salve", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
+  { id: "recipe_home_trail_boots", name: "Trailrunner Boots", out: "arm_home_hound_boots", station: "base_rack", stationTier: 2, level: 6, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_home_ironband", name: "Ironband Shield", out: "arm_home_band_shield", station: "base_workbench", stationTier: 2, level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_rivet_iron", name: "Riveted Greaves", out: "arm_home_rivet_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+];
+
 export const RECIPES: RecipeDef[] = [
-  { id: "recipe_graveiron_sword", name: "Grave Iron Sword", out: "wpn_graveiron_sword", station: "blacksmith", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_graveiron_axe", name: "Grave Iron Axe", out: "wpn_graveiron_axe", station: "blacksmith", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
-  { id: "recipe_gi_head", name: "Grave Iron Helm", out: "arm_gi_head", station: "armourer", inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_gi_chest", name: "Grave Iron Hauberk", out: "arm_gi_chest", station: "armourer", inputs: [{ id: "mat_grave_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
-  { id: "recipe_gi_hands", name: "Grave Iron Gauntlets", out: "arm_gi_hands", station: "armourer", inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_gi_legs", name: "Grave Iron Greaves", out: "arm_gi_legs", station: "armourer", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_gi_feet", name: "Grave Iron Sabatons", out: "arm_gi_feet", station: "armourer", inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_last_rites", name: "Last Rites Draught", out: "cons_last_rites", station: "alchemist", inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_grave_dust", n: 2 }, { id: "mat_tallow", n: 1 }] },
+  { id: "recipe_graveiron_sword", name: "Grave Iron Sword", out: "wpn_graveiron_sword", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_graveiron_axe", name: "Grave Iron Axe", out: "wpn_graveiron_axe", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_gi_head", name: "Grave Iron Helm", out: "arm_gi_head", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_chest", name: "Grave Iron Hauberk", out: "arm_gi_chest", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_gi_hands", name: "Grave Iron Gauntlets", out: "arm_gi_hands", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_legs", name: "Grave Iron Greaves", out: "arm_gi_legs", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gi_feet", name: "Grave Iron Sabatons", out: "arm_gi_feet", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_last_rites", name: "Last Rites Draught", out: "cons_last_rites", station: "alchemist", level: 14, inputs: [{ id: "cons_greater_draught", n: 1 }, { id: "mat_grave_dust", n: 2 }, { id: "mat_tallow", n: 1 }] },
   // by hand
   { id: "recipe_stone_knife", name: "Stone Knife", out: "wpn_stone_knife", station: "hand", inputs: [{ id: "mat_flint", n: 2 }, { id: "mat_wood", n: 1 }] },
   { id: "recipe_bandage", name: "Bandage", out: "cons_bandage", station: "hand", inputs: [{ id: "mat_fibre", n: 2 }] },
   // Hearthfen workbench
   { id: "recipe_stump_shield", name: "Stump Shield", out: "arm_stump_shield", station: "bench", inputs: [{ id: "mat_wood", n: 3 }, { id: "mat_fibre", n: 1 }] },
   { id: "recipe_stone_pick", name: "Stone Pick", out: "wpn_stone_pick", station: "bench", inputs: [{ id: "mat_flint", n: 3 }, { id: "mat_wood", n: 2 }, { id: "mat_fibre", n: 1 }] },
-  { id: "recipe_leather_head", name: "Leather Cap", out: "arm_leather_head", station: "bench", inputs: [{ id: "mat_leather", n: 2 }, { id: "mat_fibre", n: 1 }] },
-  { id: "recipe_leather_chest", name: "Leather Jerkin", out: "arm_leather_chest", station: "bench", inputs: [{ id: "mat_leather", n: 4 }, { id: "mat_fibre", n: 2 }] },
-  { id: "recipe_leather_hands", name: "Leather Gloves", out: "arm_leather_hands", station: "bench", inputs: [{ id: "mat_leather", n: 1 }, { id: "mat_fibre", n: 1 }] },
-  { id: "recipe_leather_legs", name: "Leather Trousers", out: "arm_leather_legs", station: "bench", inputs: [{ id: "mat_leather", n: 3 }, { id: "mat_fibre", n: 1 }] },
-  { id: "recipe_leather_feet", name: "Leather Boots", out: "arm_leather_feet", station: "bench", inputs: [{ id: "mat_leather", n: 1 }, { id: "mat_bone", n: 1 }] },
+  { id: "recipe_leather_head", name: "Leather Cap", out: "arm_leather_head", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 2 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_chest", name: "Leather Jerkin", out: "arm_leather_chest", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 4 }, { id: "mat_fibre", n: 2 }] },
+  { id: "recipe_leather_hands", name: "Leather Gloves", out: "arm_leather_hands", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 1 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_legs", name: "Leather Trousers", out: "arm_leather_legs", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 3 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_leather_feet", name: "Leather Boots", out: "arm_leather_feet", station: "bench", level: 2, inputs: [{ id: "mat_leather", n: 1 }, { id: "mat_bone", n: 1 }] },
   // forges (Hearthfen and Holt's)
-  { id: "recipe_copper_sword", name: "Copper Sword", out: "wpn_copper_sword", station: "forge", inputs: [{ id: "mat_copper", n: 5 }, { id: "mat_wood", n: 1 }, { id: "mat_flint", n: 1 }] },
-  { id: "recipe_copper_pick", name: "Copper Pick", out: "wpn_copper_pick", station: "forge", inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_wood", n: 2 }, { id: "wpn_stone_pick", n: 1 }] },
-  { id: "recipe_iron_sword", name: "Iron Sword", out: "wpn_iron_sword", station: "forge", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }, { id: "mat_wood", n: 1 }] },
-  { id: "recipe_iron_pick", name: "Iron Pick", out: "wpn_iron_pick", station: "forge", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_copper_sword", name: "Copper Sword", out: "wpn_copper_sword", station: "forge", level: 3, inputs: [{ id: "mat_copper", n: 5 }, { id: "mat_wood", n: 1 }, { id: "mat_flint", n: 1 }] },
+  { id: "recipe_copper_pick", name: "Copper Pick", out: "wpn_copper_pick", station: "forge", level: 2, inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_wood", n: 2 }, { id: "wpn_stone_pick", n: 1 }] },
+  { id: "recipe_iron_sword", name: "Iron Sword", out: "wpn_iron_sword", station: "forge", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_iron_pick", name: "Iron Pick", out: "wpn_iron_pick", station: "forge", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
   // Holt, the blacksmith of Harrenvale
-  { id: "recipe_steel", name: "Steel Ingot", out: "mat_steel", station: "blacksmith", inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 1 }] },
-  { id: "recipe_iron_axe", name: "Iron Axe", out: "wpn_iron_axe", station: "blacksmith", inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_wood", n: 2 }] },
-  { id: "recipe_iron_mace", name: "Iron Mace", out: "wpn_iron_mace", station: "blacksmith", inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_spear", name: "Iron Spear", out: "wpn_iron_spear", station: "blacksmith", inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_wood", n: 3 }] },
-  { id: "recipe_steel_sword", name: "Steel Sword", out: "wpn_steel_sword", station: "blacksmith", inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_steel_dagger", name: "Steel Dagger", out: "wpn_steel_dagger", station: "blacksmith", inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_bone", n: 1 }] },
-  { id: "recipe_steel_greatsword", name: "Steel Greatsword", out: "wpn_steel_greatsword", station: "blacksmith", inputs: [{ id: "mat_steel", n: 5 }, { id: "mat_leather", n: 2 }] },
-  { id: "recipe_fangbreaker", name: "Fangbreaker Pickaxe", out: "wpn_fangbreaker", station: "blacksmith", inputs: [{ id: "mat_boe_fang", n: 1 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 2 }] },
-  { id: "recipe_blackiron_sword", name: "Black Iron Sword", out: "wpn_blackiron_sword", station: "blacksmith", inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel", name: "Steel Ingot", out: "mat_steel", station: "blacksmith", level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_iron_axe", name: "Iron Axe", out: "wpn_iron_axe", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_iron_mace", name: "Iron Mace", out: "wpn_iron_mace", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_spear", name: "Iron Spear", out: "wpn_iron_spear", station: "blacksmith", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_steel_sword", name: "Steel Sword", out: "wpn_steel_sword", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_dagger", name: "Steel Dagger", out: "wpn_steel_dagger", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_bone", n: 1 }] },
+  { id: "recipe_steel_greatsword", name: "Steel Greatsword", out: "wpn_steel_greatsword", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_fangbreaker", name: "Fangbreaker Pickaxe", out: "wpn_fangbreaker", station: "blacksmith", level: 7, inputs: [{ id: "mat_boe_fang", n: 1 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_blackiron_sword", name: "Black Iron Sword", out: "wpn_blackiron_sword", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
   // Brannoc, the armourer
-  { id: "recipe_iron_shield", name: "Iron Heater Shield", out: "arm_iron_shield", station: "armourer", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
-  { id: "recipe_steel_kite", name: "Steel Kite Shield", out: "arm_steel_kite", station: "armourer", inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_head", name: "Iron Helm", out: "arm_iron_head", station: "armourer", inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_chest", name: "Iron Mail", out: "arm_iron_chest", station: "armourer", inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
-  { id: "recipe_iron_hands", name: "Iron Gauntlets", out: "arm_iron_hands", station: "armourer", inputs: [{ id: "mat_iron", n: 1 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_legs", name: "Iron Greaves", out: "arm_iron_legs", station: "armourer", inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_iron_feet", name: "Iron Boots", out: "arm_iron_feet", station: "armourer", inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_steel_head", name: "Steel Helm", out: "arm_steel_head", station: "armourer", inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_steel_chest", name: "Steel Cuirass", out: "arm_steel_chest", station: "armourer", inputs: [{ id: "mat_steel", n: 4 }, { id: "mat_leather", n: 2 }] },
-  { id: "recipe_steel_hands", name: "Steel Gauntlets", out: "arm_steel_hands", station: "armourer", inputs: [{ id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_steel_legs", name: "Steel Legplates", out: "arm_steel_legs", station: "armourer", inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_steel_feet", name: "Steel Sabatons", out: "arm_steel_feet", station: "armourer", inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_hound_head", name: "Houndhide Hood", out: "arm_hound_head", station: "armourer", inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_hound_chest", name: "Houndhide Coat", out: "arm_hound_chest", station: "armourer", inputs: [{ id: "mat_hound_hide", n: 4 }, { id: "mat_steel", n: 1 }] },
-  { id: "recipe_hound_hands", name: "Houndhide Grips", out: "arm_hound_hands", station: "armourer", inputs: [{ id: "mat_hound_hide", n: 1 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_hound_legs", name: "Houndhide Leggings", out: "arm_hound_legs", station: "armourer", inputs: [{ id: "mat_hound_hide", n: 3 }, { id: "mat_leather", n: 1 }] },
-  { id: "recipe_hound_feet", name: "Houndhide Boots", out: "arm_hound_feet", station: "armourer", inputs: [{ id: "mat_hound_hide", n: 1 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_iron_shield", name: "Iron Heater Shield", out: "arm_iron_shield", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_steel_kite", name: "Steel Kite Shield", out: "arm_steel_kite", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_head", name: "Iron Helm", out: "arm_iron_head", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_chest", name: "Iron Mail", out: "arm_iron_chest", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_iron_hands", name: "Iron Gauntlets", out: "arm_iron_hands", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_legs", name: "Iron Greaves", out: "arm_iron_legs", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_iron_feet", name: "Iron Boots", out: "arm_iron_feet", station: "armourer", level: 5, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_head", name: "Steel Helm", out: "arm_steel_head", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_chest", name: "Steel Cuirass", out: "arm_steel_chest", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 4 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_steel_hands", name: "Steel Gauntlets", out: "arm_steel_hands", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_legs", name: "Steel Legplates", out: "arm_steel_legs", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_steel_feet", name: "Steel Sabatons", out: "arm_steel_feet", station: "armourer", level: 7, inputs: [{ id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_head", name: "Houndhide Hood", out: "arm_hound_head", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_chest", name: "Houndhide Coat", out: "arm_hound_chest", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 4 }, { id: "mat_steel", n: 1 }] },
+  { id: "recipe_hound_hands", name: "Houndhide Grips", out: "arm_hound_hands", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_legs", name: "Houndhide Leggings", out: "arm_hound_legs", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_hound_feet", name: "Houndhide Boots", out: "arm_hound_feet", station: "armourer", level: 7, inputs: [{ id: "mat_hound_hide", n: 1 }, { id: "mat_bone", n: 2 }] },
   // alchemy
   { id: "recipe_draught", name: "Healing Draught", out: "cons_draught", station: "alchemist", inputs: [{ id: "herb_marigold", n: 3 }] },
-  { id: "recipe_greater_draught", name: "Greater Draught", out: "cons_greater_draught", station: "alchemist", inputs: [{ id: "cons_draught", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
-  { id: "recipe_rot_tonic", name: "Rot Tonic", out: "cons_rot_tonic", station: "alchemist", inputs: [{ id: "herb_rotcap", n: 2 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_greater_draught", name: "Greater Draught", out: "cons_greater_draught", station: "alchemist", level: 8, inputs: [{ id: "cons_draught", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
+  { id: "recipe_rot_tonic", name: "Rot Tonic", out: "cons_rot_tonic", station: "alchemist", level: 8, inputs: [{ id: "herb_rotcap", n: 2 }, { id: "herb_marigold", n: 1 }] },
   // enchanting
-  { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
-  { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
+  { id: "recipe_ember_shard", name: "Ember Shard", out: "mat_ember_shard", station: "enchanter", level: 8, inputs: [{ id: "mat_coal", n: 3 }, { id: "herb_marigold", n: 2 }] },
+  { id: "recipe_ember_sword", name: "Emberforged Sword", out: "wpn_ember_sword", station: "enchanter", level: 9, inputs: [{ id: "wpn_steel_sword", n: 1 }, { id: "mat_ember_shard", n: 3 }] },
   // cooking
   { id: "recipe_bread", name: "Harrenvale Loaf", out: "cons_bread", station: "cook", inputs: [{ id: "mat_wheat", n: 3 }] },
   { id: "recipe_roast", name: "Roast Meat", out: "cons_roast", station: "cook", inputs: [{ id: "mat_meat", n: 1 }] },
-  { id: "recipe_stew", name: "Hunter's Stew", out: "cons_stew", station: "cook", inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_stew", name: "Hunter's Stew", out: "cons_stew", station: "cook", level: 5, inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_steel_spear", name: "Steel Pike", out: "wpn_steel_spear", station: "blacksmith", level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_blackiron_mace", name: "Black Iron Mace", out: "wpn_blackiron_mace", station: "blacksmith", level: 10, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_graveiron_dagger", name: "Grave Iron Dirk", out: "wpn_graveiron_dagger", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_black_iron", n: 1 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_gi_shield", name: "Grave Iron Ward", out: "arm_gi_shield", station: "armourer", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", level: 5, inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
 export const DESCRIPTIONS: Record<string, string> = {
@@ -321,6 +365,12 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_bread: "Restores 30 health.",
   cons_roast: "Restores 42 health.",
   cons_stew: "Restores 75 health.",
+  wpn_steel_spear: "A narrow steel point on a long ash shaft.",
+  wpn_blackiron_mace: "Black iron flanges buckle the edges of a guard.",
+  wpn_graveiron_dagger: "A short grave iron blade for fighting up close.",
+  arm_gi_shield: "A shield of cold grave iron to match the Wasteland plate.",
+  mat_boar_haunch: "A cut from a wild boar. Roast it with wheat and marigold at a cooking fire.",
+  cons_boar_roast: "Restores 90 health.",
 };
 
 for (const d of LIST) {

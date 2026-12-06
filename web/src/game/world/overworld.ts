@@ -7,6 +7,9 @@ import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
 import { Colliders } from "./collide";
+import { NODE_DEFS } from "../data/world";
+import { treeNodes } from "./nodes";
+import { pointInPlot } from "../systems/homestead";
 import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
@@ -17,6 +20,7 @@ import {
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
 import type { NodeDef } from "./nodes";
+import { seamNodes } from "./mining";
 
 export type Deck = { minX: number; maxX: number; minZ: number; maxZ: number; y: number };
 
@@ -196,7 +200,10 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       else k = dens > 0.55 ? (r() < 0.3 ? "beech" : "oak") : r() < 0.55 ? "beech" : "oak";
       const tg = treeGeos[k][Math.floor(r() * 2)];
       const s = k === "young" ? 0.8 + r() * 0.5 : 0.8 + r() * 0.45;
-      forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, r() * Math.PI * 2, s, s * (0.9 + r() * 0.25), true, sway(k));
+      const yaw = r() * Math.PI * 2;
+      const sy = s * (0.9 + r() * 0.25);
+      if (pointInPlot(x, z, 2)) continue;
+      forest.add("leaf", M.foliage, tg.whole, x, h(x, z) - 0.15, z, yaw, s, sy, true, sway(k));
       col.circle(x, z, radiusOf(k) * s + 0.15);
     }
 
@@ -213,27 +220,39 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     const near = Math.min(distToPolyline(x, z, PATH_MAIN), distToPolyline(x, z, PATH_EAST));
     const y = h(x, z);
     const roll = r();
+    const plot = pointInPlot(x, z, 1);
     if (roll < 0.56 && near > 2.6 && roll >= 0.53) {
-      flat(flowerG, x, y, z, r() * 6, 0.8 + r() * 0.5);
+      const yaw = r() * 6, s = 0.8 + r() * 0.5;
+      if (!plot) flat(flowerG, x, y, z, yaw, s);
       continue;
     }
     if (path > 0.02 || near < 3.2) continue;
     if (roll < 0.36) {
       const sc = 0.8 + r() * 0.9;
-      fernSet.add(x, y - 0.05, z, r() * 6, sc);
+      const yaw = r() * 6;
+      if (!plot) fernSet.add(x, y - 0.05, z, yaw, sc);
     } else if (roll < 0.44) {
-      bushAdd(i, x, y - 0.1, z, r() * 6, 0.7 + r() * 0.7);
+      const yaw = r() * 6, s = 0.7 + r() * 0.7;
+      if (!plot) bushAdd(i, x, y - 0.1, z, yaw, s);
     } else if (roll < 0.468) {
       const sc = 0.35 + r() * 0.85;
-      flat(rockGeos[i % 2], x, y - 0.1 * sc, z, r() * 6, sc, sc * (0.75 + r() * 0.5));
-      if (sc > 0.8) col.circle(x, z, sc * 0.75);
+      const yaw = r() * 6, sy = sc * (0.75 + r() * 0.5);
+      if (!plot) {
+        flat(rockGeos[i % 2], x, y - 0.1 * sc, z, yaw, sc, sy);
+        if (sc > 0.8) col.circle(x, z, sc * 0.75);
+      }
     } else if (roll < 0.473) {
-      flat(logG, x, y + 0.3, z, r() * 6, 0.6 + r() * 0.6);
-      col.circle(x, z, 0.8);
+      const yaw = r() * 6, s = 0.6 + r() * 0.6;
+      if (!plot) {
+        flat(logG, x, y + 0.3, z, yaw, s);
+        col.circle(x, z, 0.8);
+      }
     } else if (roll < 0.479) {
-      flat(stumpG, x, y - 0.05, z, r() * 6, 0.5 + r() * 0.5);
+      const yaw = r() * 6, s = 0.5 + r() * 0.5;
+      if (!plot) flat(stumpG, x, y - 0.05, z, yaw, s);
     } else if (roll < 0.53) {
-      flat(mushG, x, y, z, r() * 6, 0.8 + r() * 0.8);
+      const yaw = r() * 6, s = 0.8 + r() * 0.8;
+      if (!plot) flat(mushG, x, y, z, yaw, s);
     }
   }
   // grass: village verges, clearings, path edges, the road
@@ -585,7 +604,11 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   };
   const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
   flintSpots.forEach(([x, z], i) => mkNode("flint_" + i, "flint", x, z, 3));
-  for (const [i, [x, z]] of ([[-9, 35], [10.5, 37], [-13, 61], [21, 67], [-6.5, 88]] as [number, number][]).entries()) mkNode("wood_" + i, "wood", x, z, 3);
+  mkNode("wood_0", "wood", -9, 35, 3);
+  const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood").slice(1);
+  nodes.push(...treeNodes(M, root, col, [[10.5, 37], [-13, 61], [21, 67], [-6.5, 88]].map(([x, z], i) => ({
+    d: wood[i], x, y: h(x, z), z,
+  }))));
   for (const [i, [x, z]] of ([[-6.5, 31.5], [-16, 52], [11, 76], [25, 92], [-30, 102], [8, 24]] as [number, number][]).entries()) mkNode("fibre_" + i, "fibre", x, z, 3);
   for (const [i, [x, z]] of ([[15, 55], [-25, 75], [35, 121]] as [number, number][]).entries()) mkNode("stone_" + i, "stone", x, z, 3);
   const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
@@ -997,6 +1020,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     for (const d of decks) if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) y = Math.max(y, d.y);
     return y;
   };
+  nodes.push(...seamNodes(root, "over", groundAt, col));
   void glowTex;
   void smoothstep;
   return {
@@ -1006,4 +1030,3 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     inRiver, groundAt,
   };
 }
-

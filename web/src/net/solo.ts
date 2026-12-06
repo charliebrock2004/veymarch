@@ -2,8 +2,11 @@ import { IdbFs, PGlite } from "@electric-sql/pglite";
 import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
+import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
+import { type BuildAction, piecePoint } from "../game/systems/homestead";
+import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
 
 /**
  * Single player is a private world hosted inside the browser: the realm's own SQL
@@ -24,12 +27,17 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
+  loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
+  changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
+  craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
+  wakeAtHomestead: (char: string, world: string) => Promise<void>;
   /** The whole single player save (characters, worlds, codexes) as one file. */
   backup: () => Promise<Blob>;
   /** Replaces this device's single player save with a backup file. The page must be reloaded afterwards. */
   restore: (file: Blob) => Promise<void>;
   /** Direct SQL on this device's own world database (used to migrate old saves). */
   exec: (sql: string, params?: unknown[]) => Promise<unknown[]>;
+  moveByWaystone: (char: string, world: string, at: { zone: ZoneId; x: number; z: number }) => Promise<void>;
 };
 
 /** Where the single player key is kept (see Realm.openSolo); a backup carries it so its characters are still yours. */
@@ -187,6 +195,9 @@ export function soloBackend(): Promise<SoloBackend> {
     });
     const backend: SoloBackend = {
       kind: "solo",
+      loadHomestead: (char) => run(() => loadHomestead(pg, char)),
+      changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
+      craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),
       rpc<T>(fn: string, args: Record<string, unknown>) {
         if (!API.has(fn)) return Promise.reject(new RealmError("Unknown function " + fn));
         const names = Object.keys(args).filter((k) => /^p_[a-z_]+$/.test(k));
@@ -197,6 +208,15 @@ export function soloBackend(): Promise<SoloBackend> {
         });
         return run(async () => {
           try {
+            if (fn === "vm_craft" && args.p_station === "bench" && typeof args.p_char === "string" && typeof args.p_world === "string") {
+              const point = await atHomesteadBench(pg, args.p_char, args.p_world);
+              if (point) return await pg.transaction(async (tx) => {
+                await tx.query("insert into vm_stations (id, kind, zone, x, z, r) values ('solo_homestead_bench', 'bench', 'over', $1, $2, 2.8)", [point.x, point.z]);
+                const res = await tx.query<{ r: T }>(sql, params);
+                await tx.query("delete from vm_stations where id = 'solo_homestead_bench'");
+                return (res.rows[0]?.r ?? null) as T;
+              });
+            }
             const res = await pg.query<{ r: T }>(sql, params);
             return (res.rows[0]?.r ?? null) as T;
           } catch (e) {
@@ -205,8 +225,25 @@ export function soloBackend(): Promise<SoloBackend> {
           }
         });
       },
+      async wakeAtHomestead(char, world) {
+        await run(() => pg.transaction(async (tx) => {
+          const bed = homesteadBed(await loadHomestead(tx, char));
+          if (!bed) return;
+          const at = piecePoint(bed);
+          await tx.query("update vm_members set zone = 'over', dungeon = false, x = $3, z = $4, pos_at = now() where world_id = $1 and character_id = $2 and left_at is null", [world, char, at.x, at.z]);
+        }));
+      },
       exec(sql, params = []) {
         return run(async () => (await pg.query(sql, params)).rows);
+      },
+      moveByWaystone(char, world, at) {
+        return run(async () => {
+          const result = await pg.query(
+            "update vm_members set zone = $3, x = $4, z = $5, dungeon = false, pos_at = now() where character_id = $1 and world_id = $2 and left_at is null returning character_id",
+            [char, world, at.zone, at.x, at.z],
+          );
+          if (!result.rows.length) throw new RealmError("Not in this world");
+        });
       },
       channel: () => soloChannel(),
       async backup() {

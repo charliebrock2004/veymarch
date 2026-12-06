@@ -161,7 +161,8 @@ P3 items are deferred (Part D). They are not active.
 
 | Lane | Tasks (P0 **bold**; arrows give the order within the lane; cross-lane dependencies are on each card) |
 | --- | --- |
-| GP | CP-10 → CP-03 → CP-04 → RG-01 → CP-05 → **CP-01** → RG-03 → RG-04 → EC-02 → EC-03 → EC-04 → EC-01 → R-01 → CP-07 → RG-02 → EX-02 → EX-03 → EC-05 → R-02 → R-04 → E-04 → R-05 → E-05 → E-06 → EG-01 → EG-02 → EG-03 → EG-05 → GX-01b |
+| GP | GP-base-stations → CP-10 → CP-03 → CP-04 → RG-01 → CP-05 → **CP-01** → RG-03 → RG-04 → EC-02 → EC-03 → EC-04 → EC-01 → R-01 → CP-07 → RG-02 → EX-02 → EX-03 → EC-05 → R-02 → R-04 → E-04 → R-05 → E-05 → E-06 → EG-01 → EG-02 → EG-03 → EG-05 → GX-01b |
+| GP | GP-mining → CP-10 → CP-03 → CP-04 → RG-01 → CP-05 → **CP-01** → RG-03 → RG-04 → EC-02 → EC-03 → EC-04 → EC-01 → R-01 → CP-07 → RG-02 → EX-02 → EX-03 → EC-05 → R-02 → R-04 → E-04 → R-05 → E-05 → E-06 → EG-01 → EG-02 → EG-03 → EG-05 → GX-01b |
 | RN | EX-01 |
 | SV | **MP-10f** |
 | UI | CP-09 |
@@ -182,6 +183,7 @@ P3 items are deferred (Part D). They are not active.
 
 | Lane | Tasks (P0 **bold**; arrows give the order within the lane; cross-lane dependencies are on each card) |
 | --- | --- |
+| GP | GP-building |
 | RN | AU-01 → AU-02 → AU-03 → AU-06 → F-01 → F-02 → F-09 → F-03 → F-04 → AU-04 → AU-05 |
 | SV | **CO-02** → **CO-03** → **CO-06** → MP-20 → MP-21 → MP-22 → MP-23 → MP-24 → **MP-50** → **MP-51** → CO-01 → CO-04 → CO-05 → MP-40 → MP-41 → MP-42 → MP-43 → MP-44 → MP-45 → MP-25 → MP-35 → MP-36 → MP-37 → MP-30S |
 | UI | U-06 → U-07 → U-08 → U-10 → U-15 → U-04 → U-18 → U-21 → U-22 → U-23 → MP-39 → CO-07 → U-02 → U-03 → U-05 → U-09 → U-11 → C-04 → U-12 → U-13 → U-14 → U-16 → C-05 → U-17 → U-19 → C-02 → C-03 |
@@ -263,7 +265,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
 | P0-08 | partial | PR #6 | The overlay lists calls and triangles by pass from the counter the benchmark reads (`createPassCounter`); percentile unit test in `npm test`; `perfLog(60)` download kept; with the overlay off and no `?bench=1` nothing is wrapped. Missing: the overlay screenshot at 390×844, the ≤ 0.2 ms cost with the overlay on (DESKTOP), one phone download |
 | E2E-02 | partial | PR #2, E2E-01 PR | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; three single-player files written by the game's own "Save to file": the mill cache (`solo-export.mjs`), and after `q_cookie` and after `q_gate` as the campaign bot left them, all opened by the fixtures test under today's schema. Missing: single-player files after Act I (the bot has no routes there yet), and the single-player files are opened, not played on to their next step |
-| P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
+| P0-11 | done | PR #2; feature/fix-save-zone-restore | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14. World entry loads the saved zone first; browser smoke checks all three solo files through Save/Load for exact zone and position, bag and recorded progression, including Harrenvale at (3002.19, 38.74). |
 | MP-T0 | done | PR #5 | CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in one job of 10 min 36 s, 8 min 24 s and 9 min 32 s on three consecutive CI runs of b17d0a2 (job limit 15), all 22 scenarios run each time; before the Playwright browser cache, one drawn frame in 40 once in play and shorter waits in the short run it took up to 14 min 24 s. `--deadline 9.5` reports a scenario not started by 9.5 minutes as not run rather than overrunning; `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification §2.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null |
 | MP-T1 | done | PR #5 | `Docs/perf/MP_BASELINE_2026-11-29.md` filed from a long run: 6 pass (MPT-01, 02, 03, 04, 06, 12), 16 fail, with every check and the SEC results. Each of the 16 failures is filed as a GitHub issue (#12 to #27) and linked from the report. MPT-04, MPT-12 and MPT-13 turn on time limits and differ between runs on the slower CI runner; the CI gate holds MPT-02, 03 and 06 only |
 | MP-T3 | done | PR #5 | `rpc.test.mjs` adds 10 tests against today's SQL: `vm_boss_reset` scaling and `vm_boss_hit` pricing at n = 1, 2, 3, 4, the four-fighter cap, and a 9 m/s roll for 0.46 s accepted by `vm_heartbeat`; 36 of 36 pass |
@@ -276,12 +278,27 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | P0-03a | partial | PR #1 comment | Green CI run on head `eb6ca56` and the rollback deployment (`dpl_Gid31SjZcZ6ZRnfgBn3qfVfcSGtk` at `e8bc3ff`, re-checked 2026-11-29) are recorded on PR #1. Missing: smoke and harness output for that head; the smoke harness exists only on PR #2 |
 | Q-01 | partial | PR #2 | Checklist and pull request template written. Missing: its first use, in the next release pull request |
 | T-01 | partial | feature/MP-01-security | `systems/net/events.ts`, `runner.ts` and `index.ts` exist, but hold only the new Stage A rules, sequence counters and lease keeper (MP-01..03). Missing: the move itself; the existing handlers, heartbeat and runner duties are still in `Game.ts`, and `heartbeat.ts` does not exist |
+| CB-00 | partial | feature/CB-00-combat-contract | `engine/anim/markers.ts` (`hitWindow`, `trail`, `sfxAt`, `steps`, `speed`, `setClips`/`loadClips` for N-02 files) and `systems/combat/types.ts` (`AttackDef`, `Moveset`, `HitEvent`, `isHitEvent`), with contract doc blocks and unit tests: with no clips file every clip gives today's `hitAt`; a missing or malformed file falls back without an error. `Game.ts` takes the hit time of light 1-3, heavy, cast and both gathers from `hitWindow`; seeded `qa.mjs --seed 1 --fixed` combat logs identical before and after. Missing: T-02 is not done, so no consumer outside `Game.ts` imports the types yet and trail, sounds and footsteps still use their own numbers (behaviour-identical by the unit tests, not switched); the `hitAt` lint rule is documented, not enforced (no ESLint in the repository; it belongs after CB-01); procedural bosses (BS-00) not on the interface |
 | MP-01 | partial | feature/MP-01-security | Behind `veyrmarch.ff.mpA` (off for players, on in the MP driver). `systems/net/events.ts` refuses `hurt`, `hz`, `kill`, `breset`, `bmax` and snapshots from anyone but the zone's runner, never applies a peer's `flag` (it asks the server instead), takes a `parry` only for a blow the runner sent that player, and a `hit` only from a player in reach who was just seen to swing or cast. With four clients MPT-10 now passes (SEC-13) and in MPT-20 SEC-02, SEC-03, SEC-04 and SEC-05 pass; with the flag off all 22 scenarios give the baseline result. Missing: T-01 was not done, so the file holds only the new rules and `Game.ts` calls it; `revive` is not ignored but taken only from a player seen kneeling within 4 m, because the server revive (MP-12) does not exist yet; the runner still applies the damage a `hit` names (capped at 80) and does not recompute it; `bhp` is not guarded (MP-07 replaces it); SEC-02/05/13 were run at n = 4 in the driver and at n = 2, 3, 4 only in unit tests |
 | MP-02 | partial | feature/MP-01-security | Behind `veyrmarch.ff.mpA`. Every bundle carries `q` and `t`, every event an id; `room.ts` drops a bundle whose `q` is not above the last applied one from that sender and an event id seen in the last 256; `net()` reports `stale`, `dup` and each peer's `q`. Unit-tested. Missing: no driver scenario replays an old `q` (SEC-11), and MPT-08's duplicate check still fails because the driver's `forge()` sends each copy as a new event with a new id; MPT-04 was not run under reordering |
 | MP-03 | partial | feature/MP-01-security | `vm_claim_runner` and three columns on `vm_members` in `schema.sql`: a 6 s lease per world and zone, renewed by the holder's claim every 2 s (not by the heartbeat, which cannot tell a second tab of the same character from the holder), given up on leaving the zone or the world; the heartbeat answer names the holder. With `veyrmarch.ff.mpA` the client takes its role and its snapshots from the lease. MPT-14 passes; 9 tests in `rpc.test.mjs` (n = 1..4, lapse, renewal, release, the old client's calls). Against a realm without the function the client falls back to the old election (all 22 scenarios run that way: MPT-14 fails as before, nothing else changes). The SQL for the owner is `web/server/migrations/MP-03_runner_lease.sql`; it has not been run on the live realm. Missing: in MPT-20 SEC-06 passes only when the forger does not itself hold the lease (the scenario does not pick who holds it); E2E-02 fixtures were not re-checked beyond `fixtures.test.mjs` |
+| MP-05 | partial | feature/MP-05-real-sessions | Enter and join issue a realm session. With Stage A on, clients require matching presence and a current session on the realm roster before dispatching bundles; older SQL keeps the legacy path. RPC, receiver and multiplayer driver checks cover issuance and unknown sessions. The owner migration has not been applied. Session IDs are visible labels, not proof that the broadcast came from that member. |
+| MP-06 | done | feature/MP-06-hp-bounds | SEC-10 and legacy RPC coverage in rpc.test.mjs: decreases, timed regen, consumed heals, max HP, and re-applying schema and the additive MP-06 migration without changing saved health. Migration not applied to production |
+| P0-13 | done | feature/P0-13-faster-load | `Game-*.js` cut from 1,306.02 kB to 435.48 kB minified (159.58 kB gzip) via dynamic `import()` for `world/dungeon.ts`, `play/boss.ts`, `engine/music.ts`, and `KTX2Loader` plus a `three` manual chunk; first-load JS before title interactive dropped 508,113 B → 472,402 B (HEADLESS Chromium, SwiftShader; not device performance). Adjacent zones/bosses preload on zone entry; `dist/sw.js` precaches all built chunks in background with `{ ignoreVary: true }` and loads title + `castle`/`kingdom` offline after one visit; `npm run check:bundle` enforces `Game-*.js < 900 kB` in CI. Verified: `tsc --noEmit`, `npm test` (228/228), `check:assets`, `check:bundle`, `smoke.mjs` (12/12), `endings.mjs` (4/4), `music.mjs` (31/31), `music-fight.mjs` (12/12) |
 | MP-15 | partial | PR #38 (GP-quests) | The shared side-mission flow, party kill and step credit, one-time rewards and late-join sync are implemented and covered by the RPC tests. Missing: MP-15 requires the MPT and SEC scenarios at n = 1, 2, 3, 4 and solo-equivalence MPT-26; no MPT scenario was added or run, and the four-client driver was not run locally. The pre-sync CI run on f25de09 passed 6/6 checks but did not verify these MP-15 scenarios. |
+| EC-02 | partial | feature/GP-new-items | Adds a tier-5 spear, tier-6 mace and tier-7 dagger, plus a Grave Iron shield and a boar drop used in a new healing meal. Catalog, realm crafting and old-save tests cover the expansion; EC-00 is unchanged. The full family-by-tier matrix and visual evidence remain open. |
+| CP-04 | partial | feature/GP-missions-act1 | Adds three shared Hearthfen jobs at levels 2–3, with quest-data, old-save/reseed and two-player realm coverage. EC-00 leaves the main road and Normal profile unchanged; Completionist gains 210 XP and 46 crowns. The wider D16 rewrite/cut pass remains out of scope. |
+| CP-04 | partial | GP-missions-kingdom | Four level 5–6 Harrenvale commissions use the existing town and countryside. Realm seed, legacy checkpoint and party-credit coverage included; EC-00 main-path XP is unchanged. The card-wide side-quest review and D16 changes are not part of this delivery. |
+| CP-05 | partial | GP-missions-ch2 | Caldus offers three Chapter II party missions at levels 15–17, including The Last Drummer. These use existing places, foes, items and quest steps and are gated with the Chapter II roads. The other regional stories and full RT-10 review are outside this slice. |
+| GP-base-stations | done | feature/GP-base-stations | Headless SwiftShader: placed a Forge and chest in the build UI and crafted a Hearthforged Blade using stored copper. Unit and save fixture tests cover station, tier, online lock, chest consumption and rollback. Campaign simulation equals baseline. Realm support is tracked in issue #57. |
+| GP-building | partial | `feature/GP-building` | Fenced Single Player plot, snap-grid construction, functional props and additive per-character save. 232 tests and scripted building/chest transfers at 1280×720 and 390×844 passed. Headless SwiftShader Low: the plot goes from 1 to 3 calls with 200 pieces; the whole view goes from 130 calls / 399,008 triangles to 132 / 419,408 and remains above GX-A06. Physical pad and device frame times not checked. |
+| GP-mining | partial | feature/GP-mining | Tier-gated instanced seams, Lanternvein Mine, Holt smelting, additive character persistence and idempotent realm strikes. The hosted realm migration and physical-device performance are not verified. |
 | U-01 | partial | feature/U-01-design-tokens | Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280×720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390×844, 844×390, 1280×720 and 1920×1080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD ≤ 1 ms measurement |
 | U-20 | partial | feature/U-20-phone-layout | Behind `veyrmarch.ff.u20` (off). `ui-layout.mjs` (in CI) stands by a cache with the prompt, a hint and the objective up and compares bounding boxes with notch insets: on today's layout it finds 4 overlaps at 390×844 and 4 at 844×390; with the flag on, none, and every box is inside the safe area, at both phone sizes and at 1280×720 and 1920×1080. Missing: a layout grid (these are targeted rules), the zone title and banner still cross the objective in portrait while they show, boss bar and party list not measured, VR-02 pixel diff, a real phone and pad pass, the HUD ≤ 1 ms measurement |
+| U-02 | partial | feature/U-02-living-title | Existing key art, drifting haze and canvas embers on the main menu only; reduced motion and hidden-tab pause checked. Before/after at 1280×720, 390×844 and 844×390; smoke covers solo creation and save/reload. Standalone HEADLESS Chromium/SwiftShader callback p95: 0.200/0.100/0.200 ms in that order; observed max 0.800/0.300/0.300 ms. The benchmark excludes raster/compositing; not device timing. No save-format changes. Pending PR CI and merge; live online play and physical devices not checked. |
+| U-16 | partial | feature/U-16-death-screen | Painted death and respawn screen using U-01 tokens (`death.ts`, `DeathScreen` in `App.tsx`, tokenized `.vm-dead*` rules in `styles.css`). Shows "You fell", killer name when known, exact wake destination, "Nothing lost" + Much-Buried progress, online companion-revive notice over a non-blocking translucent vignette, and Wake on mouse, touch (>= 44 px), keyboard (`E`/`Enter`/`Space`), and gamepad (`A`/`Y`) with fade transition. Verified by `death.test.ts` (7/7) and `death-screen.mjs` (36/36 at 1280×720, 390×844, 844×390 in HEADLESS SwiftShader, wired into CI). Missing: real-device phone and physical gamepad pass. |
+| U-05 | partial | feature/U-05-loading-screens | Boot and pending zone travel show procedural regional art, existing ZONES lore and determinate or indeterminate progress. The UI follows the original load promise; cached travel has no loading screen. The browser check covers startup and a cold and cached road at 1280×720, 390×844 and 844×390. No new assets, save changes or multiplayer payload changes. Not merged; no real-device pass. |
+| U-11 | partial | feature/U-11-painted-map | Procedural painted map with fog, inspectable pins and per-character Codex survey. Fixture tests cover legacy saves and populated round trips; browser tests cover keyboard, mouse and touch with screenshots at 1280×720, 390×844 and 844×390, including the short-landscape map opener. A local realm test verifies online character isolation and reconnect persistence. Missing: device performance budgets have not been measured |
 
 # Part B — Task cards
 
@@ -1092,6 +1109,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CB-00 / GP / 1 |
+| Status | **partial** (feature/CB-00-combat-contract): `engine/anim/markers.ts` (`hitWindow`, `trail`, `sfxAt`, `steps`, `speed`, `setClips`/`loadClips` for N-02 files) and `systems/combat/types.ts` (`AttackDef`, `Moveset`, `HitEvent`, `isHitEvent`), with contract doc blocks and unit tests: with no clips file every clip gives today's `hitAt`; a missing or malformed file falls back without an error. `Game.ts` takes the hit time of light 1-3, heavy, cast and both gathers from `hitWindow`; seeded `qa.mjs --seed 1 --fixed` combat logs identical before and after. Missing: T-02 is not done, so no consumer outside `Game.ts` imports the types yet and trail, sounds and footsteps still use their own numbers (behaviour-identical by the unit tests, not switched); the `hitAt` lint rule is documented, not enforced (no ESLint in the repository; it belongs after CB-01); procedural bosses (BS-00) not on the interface |
 | Priority | P0 |
 | Player-visible outcome | None (one shared combat and timing contract) |
 | Existing problem | Hits, trails, sounds and footsteps would otherwise each invent their own timing; V4 left the contract implicit |
@@ -1749,6 +1767,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-13 / RN / 2 |
+| Status | **done** (feature/P0-13-faster-load): `Game-*.js` cut from 1,306.02 kB to 435.48 kB minified (159.58 kB gzip) via dynamic `import()` for `world/dungeon.ts`, `play/boss.ts`, `engine/music.ts`, and `KTX2Loader` plus a `three` manual chunk; first-load JS before title interactive dropped 508,113 B → 472,402 B (HEADLESS Chromium, SwiftShader; not device performance). Adjacent zones/bosses preload on zone entry; `dist/sw.js` precaches all built chunks in background with `{ ignoreVary: true }` and loads title + `castle`/`kingdom` offline after one visit; `npm run check:bundle` enforces `Game-*.js < 900 kB` in CI. Verified: `tsc --noEmit`, `npm test` (228/228), `check:assets`, `check:bundle`, `smoke.mjs` (12/12), `endings.mjs` (4/4), `music.mjs` (31/31), `music-fight.mjs` (12/12) |
 | Priority | P1 |
 | Player-visible outcome | The game loads faster |
 | Existing problem | The `Game` chunk is about 1.2 MB minified |
@@ -2249,6 +2268,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | MP-05 / SV / 2 |
+| Status | **partial** (feature/MP-05-real-sessions): Enter and join issue a realm session. With Stage A on, clients require matching presence and a current session on the realm roster before dispatching bundles; older SQL keeps the legacy path. RPC, receiver and multiplayer driver checks cover issuance and unknown sessions. The owner migration has not been applied. Session IDs are visible labels, not proof that the broadcast came from that member. |
 | Priority | P0 |
 | Player-visible outcome | Messages come from real sessions |
 | Existing problem | Sender ids are client-chosen |
@@ -2274,6 +2294,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | MP-06 / SV / 2 |
+| Status | **done** (feature/MP-06-hp-bounds): SEC-10 and legacy RPC coverage in rpc.test.mjs: decreases, timed regen, consumed heals, max HP, and re-applying schema and the additive MP-06 migration without changing saved health. Migration not applied to production |
 | Priority | P0 |
 | Player-visible outcome | No free heals by editing health |
 | Existing problem | `vm_heartbeat` accepts client HP clamped to max |
@@ -3205,6 +3226,32 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 
 ## Stage 4 — World, campaign, progression and endgame
 
+### GP-mining
+
+| Field | Content |
+| --- | --- |
+| ID / lane / stage | GP-mining / GP / 4 |
+| Status | **partial** (feature/GP-mining): Tier-gated instanced seams, Lanternvein Mine, Holt smelting, additive character persistence and idempotent realm strikes. The hosted realm migration and physical-device performance are not verified. |
+| Priority | P1 |
+| Player-visible outcome | Swing a pick to split open stone and ore seams |
+| Existing problem | Gathering ore gives one item per tap; walls break once and only in solo play. |
+| Intended behaviour | Equipped picks crack and deplete respawning seams across the surface and in Lanternvein Mine. Deeper seams need higher tiers. Holt smelts iron and coal into steel. |
+| Implementation approach | Shared pick and drop catalog, instanced rock meshes and an additive per-character realm RPC. |
+| Files (verified) | `web/src/game/data/mining.ts`, `web/src/game/Game.ts`, `web/src/game/world/nodes.ts`, `web/server/schema.sql`, `web/server/seed.sql` |
+| New files | — |
+| Assets | None |
+| Dependencies | — |
+| Owner decisions | — |
+| Acceptance criteria | Mine with multiple visible hits, harvest tier-gated ore once, smelt it, and reload the same character without losing progress. |
+| Automated tests | Mining unit tests, realm RPC and old-save fixtures, scripts/mining.mjs. |
+| Visual evidence | Scripted entrance, cave, crack stages, ore drop and smelting screenshots. |
+| Device / human testing | Headless browser evidence only; device budget not claimed. |
+| Performance | At most two instanced rock meshes per zone, no per-seam mesh or shadow pass. |
+| Save compatibility | Additive; old characters start with untouched seams. |
+| Security | Realm validates position, equipped pick, rates and server-side rewards; accepted strike IDs cannot replay. |
+| Rollback / flag | The client detects vm_mine; a realm without the migration retains its legacy gathering. |
+| Definition of done | Local checks green; host migration is separate. |
+
 ### CP-09
 
 | Field | Content |
@@ -3285,6 +3332,8 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-04 / GP / 4 |
+| Status | **partial** (feature/GP-missions-act1): Adds three shared Hearthfen jobs at levels 2–3, with quest-data, old-save/reseed and two-player realm coverage. EC-00 leaves the main road and Normal profile unchanged; Completionist gains 210 XP and 46 crowns. The wider D16 rewrite/cut pass remains out of scope. |
+| Status | **partial** (GP-missions-kingdom): Four level 5–6 Harrenvale commissions use the existing town and countryside. Realm seed, legacy checkpoint and party-credit coverage included; EC-00 main-path XP is unchanged. The card-wide side-quest review and D16 changes are not part of this delivery. |
 | Priority | P1 |
 | Player-visible outcome | Side quests worth doing |
 | Existing problem | Several side quests are filler |
@@ -3335,6 +3384,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | CP-05 / GP / 4 |
+| Status | **partial** (GP-missions-ch2): Caldus offers three Chapter II party missions at levels 15–17, including The Last Drummer. These use existing places, foes, items and quest steps and are gated with the Chapter II roads. The other regional stories and full RT-10 review are outside this slice. |
 | Priority | P1 |
 | Player-visible outcome | Six authored side stories |
 | Existing problem | Side content lacks people and turns |
@@ -3460,6 +3510,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | EC-02 / GP / 4 |
+| Status | **partial** (feature/GP-new-items): Adds a tier-5 spear, tier-6 mace and tier-7 dagger, plus a Grave Iron shield and a boar drop used in a new healing meal. Catalog, realm crafting and old-save tests cover the expansion; EC-00 is unchanged. The full family-by-tier matrix and visual evidence remain open. |
 | Priority | P1 |
 | Player-visible outcome | Every weapon family exists at every tier |
 | Existing problem | Families are missing at several tiers |
@@ -3609,6 +3660,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 
 | ID | Lane | Outcome | Behaviour | Dependencies | Decisions | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
+| GP-base-stations | GP | Return to your homestead to craft optional gear and supplies | Five buildable solo stations, each with two tiers. Personal chests supply base recipes; town recipes and the main road stay available as before. | P0-11 | — | Build a forge from gathered materials and craft with chest stock; show station, tier and online lock in the recipe book; verify old saves and rollback; compare campaign simulation before and after. |
 | CP-07 | GP | Tanic's reveals | Bible reveal 1 by default; the P4 version behind a flag | CP-05 | D18 | Outcome demonstrated in a bot or human run; Test B passes; EC-00 shows no main-path regression |
 | RG-02 | GP | Law in Harrenvale | Warn, fine, `q_oath` salute; never a fail state | EN-02 | — | Outcome demonstrated in a bot or human run; Test B passes; EC-00 shows no main-path regression |
 | EX-02 | GP | Hunts replace the bounty board | Nine named elites with lairs; bounty progress converted to crowns on first load | EN-01, E2E-02 | D19 | Outcome demonstrated in a bot or human run; Test B passes; EC-00 shows no main-path regression |
@@ -4357,6 +4409,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 
 | ID | Lane | Outcome | Behaviour | Dependencies | Decisions | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
+| GP-building | GP | Build and return to a personal Hearthfen homestead in Single Player | Fenced snap grid with functional props, material costs and partial salvage across keyboard, touch and pad | — | — | Verify placement, salvage, chest storage and an additive per-character save; capture desktop and phone layouts and measure Low instancing |
 | U-02 | UI | Living title screen | Parallax and embers ≤ 2 ms | U-01 | — | Outcome demonstrated; budgets and saves unaffected |
 | U-03 | UI | Character cards with portraits | Portrait render | U-01 | — | Outcome demonstrated; budgets and saves unaffected |
 | U-05 | UI | Loading screens with region art | Zone painting and a lore line (approved lore only) | U-01 | — | Outcome demonstrated; budgets and saves unaffected |

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { QUESTS } from "../data/quests.ts";
+import { QUESTS, QUEST_BY_ID } from "../data/quests.ts";
 import { ITEMS } from "../data/items.ts";
 import { NODE_DEFS, MOB_LOOT, MOB_SPAWNS } from "../data/world.ts";
 import { PORTALS, ZONES, SHRINES, STATIONS } from "../data/zones.ts";
@@ -8,10 +8,10 @@ import { SHOPS } from "../data/shops.ts";
 import { BOSSES, bossHp } from "../data/bosses.ts";
 import { LEVEL_CAP, LEVEL_XP, levelOf, MOB_XP } from "../data/progression.ts";
 import { RECIPES } from "../data/items.ts";
-import { autoStarts, aheadDone, canStart, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
+import { autoStarts, aheadDone, canStart, hostedQuestCatalogue, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const ctx = (o: Partial<QuestCtx> = {}): QuestCtx => ({
-  level: 1, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
+  level: 1, content: 2, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
 });
 
 test("a new character starts on the bell, and only the bell", () => {
@@ -87,6 +87,36 @@ test("shared data is consistent: every id points at something real", () => {
   assert.equal(new Set(keys).size, keys.length, "spawn keys are unique");
 });
 
+test("the new Hearthfen jobs are offered at their levels after the bell and use local objectives", () => {
+  const afterBell: QuestBook = { q_bell: { s: 3, b: 0, done: true } };
+  for (const [id, giver, level, steps] of [
+    ["q_first_hearth", "v3", 2, ["reach", "reach", "talk"]],
+    ["q_stilt_camp", "v2", 3, ["reach", "kill", "talk"]],
+    ["q_bridge_timber", "bramble", 2, ["reach", "talk"]],
+  ] as const) {
+    const q = QUESTS.find((x) => x.id === id)!;
+    assert.equal(q.main, false);
+    assert.equal(q.shared, true);
+    assert.equal(q.level, level);
+    assert.equal(canStart({}, q, level), false);
+    assert.equal(canStart(afterBell, q, level - 1), false);
+    assert.equal(npcBusiness(afterBell, giver, level, ctx()), null);
+    const offer = npcBusiness(afterBell, giver, level, ctx({ act1Missions: true }));
+    assert.equal(offer?.kind === "offer" && offer.quest.id, id);
+    assert.deepEqual(q.steps.map((step) => step.k), steps);
+    for (const step of q.steps) {
+      if (step.k === "reach") {
+        assert.equal(step.zone, "over");
+        assert.equal(looksDone(step, { s: 0, b: 0, done: false }, ctx({ x: step.x, z: step.z })), true);
+        assert.equal(looksDone(step, { s: 0, b: 0, done: false }, ctx({ x: step.x! + step.r! + 1, z: step.z })), false);
+      }
+      if (step.k === "kill") assert.ok(MOB_SPAWNS.filter(([, kind, , , zone]) => kind === step.kind && zone === "over").length >= step.n!);
+    }
+  }
+  assert.equal(npcBusiness(afterBell, "corrin", 2, ctx({ act1Missions: true })), null, "Corrin's barter remains available");
+  assert.equal(SHOPS.some((shop) => shop.keeper === "bramble"), false);
+});
+
 test("levels and boss health scale sensibly", () => {
   assert.equal(levelOf(0), 1);
   assert.equal(levelOf(LEVEL_XP[1]), 2);
@@ -96,9 +126,129 @@ test("levels and boss health scale sensibly", () => {
   assert.ok(bossHp(BOSSES.cookie, 4) < 380 * 4, "not four times");
 });
 
+test("new progression items have reachable recipes and preserve their tier trade-offs", () => {
+  for (const [out, station] of [
+    ["wpn_steel_spear", "blacksmith"], ["wpn_blackiron_mace", "blacksmith"],
+    ["wpn_graveiron_dagger", "blacksmith"], ["arm_gi_shield", "armourer"], ["cons_boar_roast", "cook"],
+  ]) {
+    const recipes = RECIPES.filter((r) => r.out === out);
+    assert.equal(recipes.length, 1, out);
+    assert.equal(recipes[0].station, station, out);
+    assert.ok(STATIONS.some((s) => s.kind === station && s.zone === "kingdom"), out);
+  }
+  for (const [id, previous, tier, family] of [
+    ["wpn_steel_spear", "wpn_iron_spear", 5, "spear"],
+    ["wpn_blackiron_mace", "wpn_iron_mace", 6, "mace"],
+    ["wpn_graveiron_dagger", "wpn_steel_dagger", 7, "dagger"],
+  ] as const) {
+    assert.equal(ITEMS[id].tier, tier);
+    assert.equal(ITEMS[id].family, family);
+    assert.ok(ITEMS[id].damage > ITEMS[previous].damage);
+  }
+  assert.ok(ITEMS.wpn_steel_spear.range > ITEMS.wpn_steel_sword.range);
+  assert.ok(ITEMS.wpn_graveiron_dagger.stamLight < ITEMS.wpn_graveiron_sword.stamLight);
+  assert.ok(ITEMS.wpn_graveiron_dagger.damage < ITEMS.wpn_graveiron_sword.damage);
+  assert.equal(ITEMS.arm_gi_shield.slot, "off");
+  assert.equal(ITEMS.arm_gi_shield.tier, ITEMS.arm_gi_chest.tier);
+  assert.ok(ITEMS.arm_gi_shield.defence > ITEMS.arm_steel_kite.defence);
+  assert.equal(ITEMS.mat_boar_haunch.kind, "mat");
+  assert.ok(MOB_SPAWNS.some(([, kind, , , zone]) => kind === "boar" && zone === "kingdom"));
+  assert.deepEqual(MOB_LOOT.boar.find(([id]) => id === "mat_boar_haunch"), ["mat_boar_haunch", 1, 0.5]);
+  assert.ok(RECIPES.find((r) => r.id === "recipe_boar_roast")?.inputs.some((i) => i.id === "mat_boar_haunch"));
+  assert.ok(ITEMS.cons_stew.heal < ITEMS.cons_boar_roast.heal && ITEMS.cons_boar_roast.heal < ITEMS.cons_greater_draught.heal);
+});
+
 // Between quests the HUD used to fall back to the old slice's "Walk the wheat · Harrenvale road,
 // to Castellan Voss", pointing outside Harrenvale and waiting on a flag nothing sets.
 const done = (...ids: string[]): QuestBook => Object.fromEntries(ids.map((id) => [id, { s: 9, b: 0, done: true }]));
+
+test("Harrenvale commissions open in mid-game and keep deliveries personal", () => {
+  const commissions = [
+    ["q_wenna_road", "wenna", "q_gate", 5, true],
+    ["q_odo_board", "odo", "q_gate", 5, false],
+    ["q_holt_rivets", "holt", "q_gate", 6, false],
+    ["q_voss_lamps", "voss", "q_oath", 6, true],
+  ] as const;
+  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  for (const [id, giver, required, level, shared] of commissions) {
+    const q = QUEST_BY_ID[id];
+    assert.equal(q.main, false, id);
+    assert.equal(q.giver, giver, id);
+    assert.equal(q.level, level, id);
+    assert.equal(!!q.shared, shared, id);
+    assert.ok(q.steps.length >= 2 && q.steps.length <= 5, id);
+    assert.equal(q.steps.some((s) => s.k === "give"), !shared, id);
+    assert.equal(canStart({}, q, level), false, id);
+    assert.equal(canStart(done(required), q, level - 1), false, id);
+    assert.equal(npcBusiness(book, giver, level, ctx({ level, zone: "kingdom" }))?.quest.id, id);
+  }
+});
+
+test("waiting Harrenvale deliveries leave room for the related commissions", () => {
+  const state = (s: number) => ({ s, b: 0, done: false });
+  for (const [npc, old, commission, oldItem, newItem] of [
+    ["holt", "q_coal", "q_holt_rivets", "mat_coal", "mat_iron"],
+    ["odo", "q_stew", "q_odo_board", "cons_roast", "mat_meat"],
+  ]) {
+    const book = done("q_gate");
+    const supplies = (item: string) => ctx({ count: (id) => id === item ? 4 : 0 });
+    assert.equal(npcBusiness(book, npc, 7, ctx())?.quest.id, old);
+    book[old] = state(0);
+    const offer = npcBusiness(book, npc, 7, ctx());
+    assert.equal(offer?.kind, "offer");
+    assert.equal(offer?.quest.id, commission);
+    assert.equal(npcBusiness(book, npc, 7, supplies(oldItem))?.quest.id, old);
+    book[commission] = state(2);
+    assert.equal(npcBusiness(book, npc, 7, supplies(newItem))?.quest.id, commission);
+    const waiting = npcBusiness(book, npc, 7, ctx());
+    assert.equal(waiting?.quest.id, old);
+    assert.equal(waiting?.kind === "step" && waiting.ready, false);
+  }
+
+  const book: QuestBook = { ...done("q_gate"), q_hides: state(0), q_holt_rivets: state(0) };
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_holt_rivets");
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx({ count: (id) => id === "mat_hound_hide" ? 3 : 0 }))?.quest.id, "q_hides");
+  delete book.q_holt_rivets;
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_hides");
+});
+
+test("only advertised Harrenvale quests surface on hosted realms", async () => {
+  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  const known = ["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"];
+  const oldIds = await hostedQuestCatalogue("supabase", async () => { throw Error("Unknown quest"); });
+  const old = ctx({ zone: "kingdom", level: 9, hostedQuestIds: oldIds });
+  const onlyCommissionsOpen = done(...QUESTS.filter((q) => !known.includes(q.id)).map((q) => q.id));
+  for (const id of known) assert.equal(npcBusiness(book, QUEST_BY_ID[id].giver, 9, old), null, id);
+  assert.equal(nextWork(onlyCommissionsOpen, old), null);
+  assert.equal(npcBusiness(done("q_gate"), "holt", 9, old)?.quest.id, "q_coal");
+
+  const active = { ...book, q_odo_board: { s: 0, b: 0, done: false } };
+  assert.equal(tracked(active)?.id, "q_odo_board");
+  assert.equal(journal(active, old).some((q) => q.id === "q_odo_board"), true);
+  const field = { ...old, x: ZONES.kingdom.ox - 60, z: 72 };
+  assert.deepEqual(readyToStep(active, field), ["q_odo_board"]);
+  const deliver = { ...active, q_odo_board: { s: 2, b: 0, done: false } };
+  assert.equal(npcBusiness(deliver, "odo", 9, old)?.quest.id, "q_odo_board");
+  const calls: unknown[][] = [];
+  const newIds = await hostedQuestCatalogue("supabase", async (fn, args) => {
+    calls.push([fn, args]);
+    if (args.p_quest === "q_odo_board") throw Error("Unknown quest action");
+    if (args.p_quest === "q_wenna_road") throw Error("Failed to fetch");
+    throw Error("Unknown quest");
+  });
+  assert.deepEqual(calls, known.map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
+  const migrated = { ...old, hostedQuestIds: newIds };
+  assert.equal(npcBusiness(book, "odo", 9, migrated)?.quest.id, "q_odo_board");
+  assert.equal(npcBusiness(book, "wenna", 9, migrated), null);
+  assert.equal(nextWork(onlyCommissionsOpen, migrated)?.quest.id, "q_odo_board");
+  assert.deepEqual(readyToStep(active, { ...field, hostedQuestIds: newIds }), ["q_odo_board"]);
+
+  for (const kind of ["solo", "local"] as const) {
+    const hostedQuestIds = await hostedQuestCatalogue(kind, () => assert.fail("unexpected catalogue probe"));
+    assert.equal(npcBusiness(book, "wenna", 9, { ...old, hostedQuestIds })?.quest.id, "q_wenna_road");
+  }
+});
+
 const homes: Record<string, string> = { tanic: "over", sera: "over", mara: "over", penn: "over", voss: "kingdom", elspeth: "kingdom", holt: "kingdom", odo: "kingdom", aldo: "kingdom", maree: "kingdom", brannoc: "kingdom", phem: "mire", liss: "mire" };
 const home = (id: string) => (homes[id] ?? null) as QuestCtx["zone"] | null;
 
@@ -109,6 +259,37 @@ test("between quests: the Green Gate starting by itself shows its first open ste
   assert.equal(w?.kind === "auto" && w.step.text, "Walk the Kingsroad to Harrenvale");
 });
 
+test("Caldus's new party missions only surface when the realm has Chapter II", () => {
+  const missions = QUESTS.filter((q) => q.chapter === 2);
+  assert.deepEqual(missions.map((q) => q.id), ["q_last_drummer", "q_rib_causeway", "q_bone_gate_watch"]);
+  for (const q of missions) {
+    assert.equal(q.main, false);
+    assert.equal(q.shared, true);
+    assert.deepEqual(q.requires, ["q_keep"]);
+    assert.ok(q.steps.length >= 2 && q.steps.length <= 5);
+    assert.ok(q.steps.every((s) => ["reach", "kill", "talk"].includes(s.k)));
+    for (const s of q.steps.filter((s) => s.k === "kill")) {
+      assert.ok(MOB_SPAWNS.filter((m) => m[4] === "waste" && m[1] === s.kind).length >= s.n!);
+    }
+    const book = done(...QUESTS.filter((x) => x.id !== q.id).map((x) => x.id));
+    const shut = ctx({ level: q.level, content: 1 });
+    const open = ctx({ level: q.level, content: 2, zone: "waste", x: ZONES.waste.ox + q.steps[0].x!, z: q.steps[0].z });
+    assert.equal(canStart({}, q, q.level, open.content), false);
+    assert.equal(canStart(book, q, q.level - 1, open.content), false);
+    assert.equal(npcBusiness(book, "caldus", q.level, shut), null);
+    assert.equal(npcBusiness(book, "caldus", q.level, open)?.quest.id, q.id);
+    assert.equal(nextWork(book, shut), null);
+    assert.equal(nextWork(book, open)?.quest.id, q.id);
+    const active = { ...book, [q.id]: { s: 0, b: 0, done: false } };
+    assert.equal(tracked(active, shut.content), null);
+    assert.equal(tracked(active, open.content)?.id, q.id);
+    assert.deepEqual(readyToStep(active, { ...open, content: 1 }), []);
+    assert.deepEqual(readyToStep(active, open), [q.id]);
+    assert.ok(!journal(active, shut).some((j) => j.id === q.id));
+    assert.ok(journal(active, open).some((j) => j.id === q.id));
+  }
+});
+
 test("between quests: after the Green Gate, the Castellan's work in Harrenvale comes first", () => {
   const w = nextWork(done("q_bell", "q_cookie", "q_gate"), ctx({ level: 4, zone: "kingdom" }), home);
   assert.equal(w?.kind, "talk");
@@ -116,7 +297,7 @@ test("between quests: after the Green Gate, the Castellan's work in Harrenvale c
 });
 
 test("between quests: below the advised level the main road is still offered, with its warning (CP-08)", () => {
-  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn");
+  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber");
   const w = nextWork(book, ctx({ level: 3, zone: "kingdom" }), home);
   assert.equal(w?.kind, "talk");
   assert.equal(w?.quest.id, "q_collar");

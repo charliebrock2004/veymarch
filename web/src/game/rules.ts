@@ -1,4 +1,5 @@
 import { ITEMS, RECIPES, type ItemDef, type RecipeDef } from "./content.ts";
+import type { Station } from "./data/zones.ts";
 
 export type Stack = { uid: string; def: string; count: number; equipped: boolean; /** a modifier (data/items.ts MODIFIERS) */ mod?: string | null };
 
@@ -12,6 +13,25 @@ export function countOf(items: readonly Stack[], def: string): number {
   let n = 0;
   for (const s of items) if (s.def === def) n += s.count;
   return n;
+}
+
+export function chopSeconds(items: readonly Stack[]): number {
+  const tier = items.reduce((best, s) => {
+    const d = ITEMS[s.def];
+    return d?.family === "axe" ? Math.max(best, d.tier) : best;
+  }, 0);
+  return tier >= 7 ? 0.68 : tier >= 4 ? 0.9 : 1.2;
+}
+
+export const LOAD_LIMIT = 40;
+
+export function packLoad(items: readonly Stack[]): number {
+  return items.reduce((load, s) => load + (ITEMS[s.def]?.kind === "mat" ? s.count : 0), 0);
+}
+
+export function gatherFits(items: readonly Stack[], def: string, starter: boolean): boolean {
+  if (starter && ((def === "mat_flint" && countOf(items, def) < 2) || (def === "mat_wood" && countOf(items, def) < 1))) return true;
+  return ITEMS[def]?.kind !== "mat" || packLoad(items) < LOAD_LIMIT;
 }
 
 /** The most healing items (bandages, draughts, tonics, food: anything used for health) carried at once, all kinds together. */
@@ -73,11 +93,13 @@ export function consume(items: Stack[], def: string, n: number): Stack[] | null 
 export function tryCraft(
   items: Stack[],
   recipeId: string,
-  station: "hand" | "bench" | "forge",
+  station: Station,
   uid: () => string,
+  level = Infinity,
 ): { items: Stack[]; ok: boolean; reason: string; made?: string } {
   const recipe = RECIPES.find((r) => r.id === recipeId);
   if (!recipe) return { items, ok: false, reason: "recipe" };
+  if (level < recipeLevel(recipe)) return { items, ok: false, reason: "level" };
   if (recipe.station !== "hand" && station !== recipe.station) return { items, ok: false, reason: "station" };
   let next = items.map((s) => ({ ...s }));
   for (const input of recipe.inputs) {
@@ -153,6 +175,22 @@ export function canMine(nodeTier: number, needSeal: string | null, toolTier: num
   if (needSeal && !seals.includes(needSeal)) return "sealed";
   if (toolTier < nodeTier) return "tier";
   return "";
+}
+
+export function recipeLevel(recipe: Pick<RecipeDef, "level">): number {
+  return recipe.level ?? 1;
+}
+
+/** What the craft list shows at this level: every recipe unlocked by it, in book order, and the next `peek` still locked (lowest level first). */
+export function craftList<R extends Pick<RecipeDef, "level">>(recipes: readonly R[], level: number, peek = 2): { open: R[]; next: R[] } {
+  const open = recipes.filter((r) => recipeLevel(r) <= level);
+  const next = recipes
+    .filter((r) => recipeLevel(r) > level)
+    .map((r, i) => [r, i] as const)
+    .sort((a, b) => recipeLevel(a[0]) - recipeLevel(b[0]) || a[1] - b[1])
+    .slice(0, peek)
+    .map(([r]) => r);
+  return { open, next };
 }
 
 export function recipeHint(recipe: RecipeDef, items: readonly Stack[]): string {

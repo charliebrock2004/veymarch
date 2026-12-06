@@ -2,6 +2,7 @@
 // Kept per character on this device (it is a record for the player, not a rule of the world).
 
 import { CACHES, STONES } from "./explore.ts";
+import type { Discovery } from "./discovery.ts";
 
 export type Beast = { name: string; where: string; lore: string; boss?: boolean };
 
@@ -46,6 +47,8 @@ export type Codex = {
   s: string[];
   /** zones walked */
   z: string[];
+  /** locally surveyed map cells, encoded by zone */
+  survey?: Discovery;
   crafts: number;
   parries: number;
   /** attacks rolled through */
@@ -78,7 +81,7 @@ export type Codex = {
   bn?: number;
 };
 
-export const freshCodex = (): Codex => ({ k: {}, s: [], z: [], crafts: 0, parries: 0, dodges: 0, falls: 0, m: {}, r: [], f: [], d: [], t: [] });
+export const freshCodex = (): Codex => ({ k: {}, s: [], z: [], survey: {}, crafts: 0, parries: 0, dodges: 0, falls: 0, m: {}, r: [], f: [], d: [], t: [] });
 
 export type DeedCtx = { c: Codex; level: number; shrines: number; deaths: number; kills: number };
 export type Deed = { id: string; name: string; text: string; ok: (x: DeedCtx) => boolean };
@@ -99,8 +102,8 @@ export const DEEDS: Deed[] = [
   { id: "kingslayer", name: "Kingslayer", text: "Defeat the Grave King.", ok: (x) => !!x.c.k.boss_grave_king },
   { id: "scholar", name: "Scholar of Teeth", text: "Fill 15 bestiary pages.", ok: (x) => Object.keys(x.c.k).length >= 15 },
   { id: "naturalist", name: "Naturalist", text: "Fill every bestiary page.", ok: (x) => Object.keys(BEASTS).every((k) => !!x.c.k[k]) },
-  { id: "wanderer", name: "Wanderer", text: "Walk 5 different lands.", ok: (x) => x.c.z.length >= 5 },
-  { id: "cartographer", name: "Cartographer", text: "Walk every land.", ok: (x) => x.c.z.length >= 9 },
+  { id: "wanderer", name: "Wanderer", text: "Walk 5 different lands.", ok: (x) => x.c.z.filter((z) => z !== "mine").length >= 5 },
+  { id: "cartographer", name: "Cartographer", text: "Walk every land.", ok: (x) => x.c.z.filter((z) => z !== "mine").length >= 9 },
   { id: "pilgrim", name: "Pilgrim", text: "Rest at 4 shrines.", ok: (x) => x.shrines >= 4 },
   { id: "smith", name: "Maker", text: "Craft 10 things.", ok: (x) => x.c.crafts >= 10 },
   { id: "artisan", name: "Artisan", text: "Craft 40 things.", ok: (x) => x.c.crafts >= 40 },

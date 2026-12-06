@@ -350,6 +350,20 @@
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
 
+## 2026-12-06 — MP-05: realm-issued peer sessions
+
+- Where available, realm-issued presence IDs replace client-chosen IDs. Stage A receivers drop bundles unless the sender has matching presence and a current realm session. Realms without session support keep the legacy path.
+- `web/server/migrations/MP-05_peer_sessions.sql` is additive, repeatable, and has not been applied to the live realm. Session IDs are public labels, not authenticated broadcast senders.
+
+## 2026-12-06 — GP-base-stations: crafting at home
+
+- Added a Workbench, Forge, Anvil, Alchemy Table and Tanning Rack with gathered-material build and upgrade costs. New optional solo recipes require the matching station and tier and can draw from plot chests. Existing town recipes, main-quest requirements and backup framing are unchanged.
+- Base stations are single-player only; online recipes explain the lock. No realm changes. Realm ownership, proximity and atomic chest crafting are tracked in [#57](https://github.com/charliebrock2004/veymarch/issues/57).
+
+## 2026-12-06 — GP-building: Hearthfen homestead
+
+- Added a fenced Single Player plot south-east of Hearthfen: snap-grid building, partial salvage, chest storage, bedroll respawn, campfire and crafting bench. Plot and inventory changes are saved together per character. The existing village, shared realm and quest rules retain their own systems.
+
 ## 2026-12-06 — P0-13: The game loads faster
 
 - Task: P0-13
@@ -363,3 +377,75 @@
   - After: 472,402 B transferred (`index` 108,557 B + `Game` 160,069 B + `three` 197,549 B + `codex` 6,227 B; −35,711 B / −7.0%).
 - Tests run: `npx tsc --noEmit`, `npm test` (228/228), `npm run build`, `npm run check:assets` (49/49, 0 failures), `npm run check:bundle`, `smoke.mjs` (12/12), `endings.mjs` (4/4), `music.mjs` (31/31), `music-fight.mjs` (12/12), plus a 1-visit offline reload + offline `loadZone("castle")` / `loadZone("kingdom")` check (HEADLESS).
 - Not done: real-device first-load timing (all timings above are HEADLESS SwiftShader).
+
+## 2026-12-06 — P0-11: saved zone restoration
+
+- World entry now loads the saved zone before using its coordinates. File import, Single Player Continue and online entry share this path; only an unknown or locked zone falls back to Hearthfen. No save format changed.
+- Browser smoke now imports all three solo fixtures through Save/Load and checks exact zone and coordinates, bag and recorded progression.
+## 2026-12-06 — CB-00: combat contract
+
+- Task: CB-00 (branch `feature/CB-00-combat-contract`)
+- What changed: `web/src/game/engine/anim/markers.ts` answers `hitWindow`, `trail`, `sfxAt`, `steps`, `speed` per clip, from an N-02 `clips.json` (via `setClips`/`loadClips`, converted to action time with the `poseAdventurer` scrub) or else today's fixed fractions. `web/src/game/systems/combat/types.ts` holds `AttackDef`/`Moveset` (gameplay design §13.3) and `HitEvent` with a shape check. `Game.ts` takes the hit time of light 1-3, heavy, cast and both gathers from `hitWindow` (same numbers). Additive: T-02 is not done, so combat stays in `Game.ts`.
+- Tests run: `npx tsc --noEmit`, `npm test` (235/235, 7 new), `npm run build`, `npm run check:assets`, `node scripts/smoke.mjs` (12/12), `qa.mjs --seed 1 --fixed --quality low --w 960 --h 540` on main and on this branch (HEADLESS).
+- Results: seeded combat logs byte-identical before and after (6 blows, `4 4 6 5 9 6`).
+- Not done: trail, sounds and footsteps not switched to the accessor; the `hitAt` lint rule documented only (no ESLint; after CB-01); bosses (BS-00) not on the interface.
+## 2026-12-06 — MP-06: bounded shared-realm HP saves
+
+- Heartbeats accept damage and cap healing at server-timed passive regen plus consumed healing items, up to max HP. Overshoots are logged; old RPC signatures are unchanged.
+- SEC-10 and migration coverage live in `web/server/rpc.test.mjs`. The additive `web/server/migrations/MP-06_hp_bounds.sql` leaves existing HP in place and was not applied to production.
+## 2026-12-06 — U-02 Living title screen
+
+- Kept the registered key art and added a separate drifting haze and canvas embers. The main menu pauses its backdrop when hidden or left and stays static under reduced motion. Portrait keeps menu actions within reach; saves, quests and realm messages are unchanged.
+- Verified: TypeScript, 228 tests, production build, asset gate, and 14 smoke assertions. Inspected before/after captures at 1280×720, 390×844 and 844×390; checked menu access and motion lifecycle with `node scripts/title-perf.mjs`.
+- Standalone HEADLESS Chromium/SwiftShader, 180 samples each, mean/p95/max in ms: 1280×720 **0.083/0.200/0.800**; 390×844 **0.068/0.100/0.300**; 844×390 **0.104/0.200/0.300**. Measures the backdrop callback only (Three.js draw gated; async raster/compositing excluded), not device frame time. The run concurrent with smoke had one portrait maximum of 4.100 ms (p95 0.100 ms).
+- Not verified: physical devices and a connected online realm. No new assets or production changes.
+## 2026-12-06 — GP-new-items: mid- and late-game crafting
+
+- Added three weapon upgrades across tiers 5–7, a Grave Iron shield and a healing roast made from a new boar drop. The five recipes use existing stations and all visuals are reused or procedural.
+- Regenerated the realm seed. Catalog, realm crafting, and old-save/seed reapply checks passed in `npm test`; EC-00 output was identical before and after. Recipe level gates are tracked separately.
+## 2026-12-06 — GP-craft-level: recipes unlock with the character's level
+
+- Task: GP-craft-level (owner request: "only being able to see items in the crafting section depending on what level you are"). No V5 card covers it, so there is no status-ledger row.
+- What changed: `RecipeDef.level` (optional, default 1) on 48 of 58 recipes, set from the tier and the `npm run sim` levels of the slowest profile (A): village and flint L1, leather and copper pick L2, copper sword L3, iron L5, steel ingot L6, steel and houndhide and the Fangbreaker L7, greater draught, rot tonic and ember shard L8, Emberforged Sword L9, Black Iron Sword L10, grave iron and Last Rites L14. The craft list shows the unlocked recipes and the next two locked ones greyed with "Unlocks at level N" (`craftList` in `rules.ts`); single player and online refuse an under-level craft, and `vm_craft` refuses it on the realm ("You need to be level N to craft that"). The only main-quest craft (q_bell's Stone Knife) stays L1.
+- Files: `web/src/game/data/items.ts`, `web/src/game/rules.ts`, `web/src/game/rules.test.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/seed.sql`, `web/server/migrations/GP-craft_level.sql`, `web/server/rpc.test.mjs`
+- Owner SQL: `web/server/migrations/GP-craft_level.sql`, after `GP-heal_cap.sql` and before the new `seed.sql`; until it is run the realm crafts as today.
+- Sim: unchanged (the simulator does not read recipes); output identical before and after.
+## 2026-12-06 — GP-missions-act1: work around Hearthfen
+
+- Added three optional party jobs: Old Mabry's forest landmarks (L2), Edda's goblin stilt camp (L3), and Captain Bramble's Broken Kingsbridge inspection (L2). Existing quests and saves are unchanged; `npm run seed` mirrors the jobs into the realm.
+- EC-00: main-road and Normal profiles unchanged; all three jobs add 210 XP and 46 crowns to Completionist (Act I ends at L7 instead of L6; campaign end stays L22). See `Docs/design/sim/RESULTS_2026-12-06_act1_missions.md`.
+- Shared realms advertise availability only after the owner applies `web/server/migrations/GP-missions-act1.sql`; solo includes the missions immediately.
+## 2026-12-06 — GP-missions-kingdom: Harrenvale commissions
+
+- Added four level 5–6 side missions: Wenna's *A Fair Toll*, Odo's *The Empty Board*, Holt's *Rivets Before Rain* and Voss's *Lamps on the Road*. Wenna's and Voss's missions are shared; the two deliveries keep their own inventories. No existing quest changed.
+- Regenerated the realm seed and covered offers, a legacy checkpoint, and the shared market mission's one-time payout. EC-00's pinned profiles are unchanged; completing all four adds 590 XP and 200 crowns before loot or item costs.
+## 2026-12-06 — U-16: Death and respawn screen
+
+- Task: U-16 (branch `feature/U-16-death-screen`)
+- What changed: Replaced the minimal death overlay with a painted death and respawn screen styled with U-01 tokens (`/art/panel.webp` + zone banner art, gold double border, crimson-umber wash). Shows "You fell", what felled the player (when known), where they will wake (matching `wake()` exactly via `resolveWakeTarget`), what was kept ("Nothing lost" — gear, crowns, XP and quests stay; no death rules or penalties changed), Much-Buried mark progress, online companion revive notice without obscuring the shared world, and a Wake button working on mouse, touch (>= 44px target), keyboard (`E`, `Enter`, `Space` after 0.45 s), and gamepad (`A` / `Y`) with a double-wake guard and fade-out transition. Hides `.vm-rotate` while dead so portrait phones stay unobstructed. Added `web/scripts/death-screen.mjs` (also wired into CI) and unit tests in `web/src/game/data/death.test.ts`.
+- Files: `web/src/game/data/death.ts`, `web/src/game/data/death.test.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/scripts/death-screen.mjs`, `web/package.json`, `.github/workflows/ci.yml`, `Docs/programme/backlog-src/status.py`, `Docs/programme/backlog-src/tasks.json`, `Docs/programme/TRANSFORMATION_BACKLOG.md`, `DEVELOPMENT_LOG.md`
+- Tests run: `npx tsc --noEmit`, `npm test` (235/235), `npm run build`, `npm run check:assets` (49/49, 0 failures), `node scripts/death-screen.mjs` (36/36 at 1280×720, 390×844, 844×390, HEADLESS SwiftShader), `node scripts/ui-sheet.mjs` (49/49, HEADLESS SwiftShader).
+- Not done: real-device phone and physical gamepad pass; online companion-revive screenshot (verified code path and non-blocking overlay only).
+## 2026-12-06 — U-05: region loading screens
+
+- Startup and pending zone travel now show procedural region art, the existing zone lore line and a progress indicator. Cached zones skip the overlay; the existing transition and location notice are unchanged.
+- `web/scripts/zone-loading.mjs` checks a held lazy request and immediate removal at readiness, and captures 1280×720, 390×844 and 844×390 in headless Chromium. These are viewport checks, not real-device measurements. No assets, save data or multiplayer messages were added.
+## 2026-12-06 — U-11: Painted map with discovery
+
+- Task: U-11
+- What changed: A procedural parchment map with fog and inspectable pins. Survey follows the character in solo and online play, skips the cold open, and keeps undiscovered people and shops unnamed. A separate landscape map button preserves the overlapping interaction prompt.
+- Files: `web/src/ui/PaintedMap.tsx`, `web/src/ui/mapPaint.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/src/game/Game.ts`, `web/src/game/data/{chart,codex,discovery}.ts`, fixtures and map tests.
+- Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/map.mjs` on Vite preview, and `node scripts/map-online.mjs` on a local realm.
+- Not done: Physical-device checks and performance budgets; browser screenshots use headless Chromium/SwiftShader.
+## 2026-12-06 — GP-missions-ch2: Caldus's Wasteland side missions
+
+- Added The Last Drummer (15), A Way Back (16), and The Unrelieved Watch (17): three party missions from Caldus, using the existing graves, dead river, bone gate and Citadel approach. The offers and progression use the Chapter II road gate; no main steps, existing IDs, save fields, or multiplayer messages changed.
+- Regenerated the idempotent realm seed and added quest-data, checkpoint/reseed, and two-player completion tests. EC-00's original profiles are unchanged; taking all three adds 1,550 XP and 290 crowns in the completionist run, which stays level 22. No assets added or realm updated.
+## 2026-12-06 — GP-building: Hearthfen homestead
+
+- Added a fenced Single Player plot south-east of Hearthfen: snap-grid building, partial salvage, chest storage, bedroll respawn, campfire and crafting bench. Plot and inventory changes are saved together per character. The existing village, shared realm and quest rules retain their own systems.
+## 2026-12-06 — GP-mining: Lanternvein Mine
+
+- Equipped picks crack respawning seams across five zones; deeper ores need stronger picks. Ore and stone land on the breaking blow, and Holt's existing recipe smelts iron and coal into steel. Procedural rocks, rails and props use the existing kit; rock seams are instanced.
+- `vm_mine` keeps per-character progress and applies each accepted strike once. `web/server/migrations/GP-mining.sql` is additive and has not been applied to production. Realms without it keep legacy gathering; the new mine remains available in Single Player.
+- Checks: mining unit and realm tests, save fixtures and `node scripts/mining.mjs --quality low --w 960 --h 540` (screenshots under `web/scripts/mp/.build/GP-mining/`; HEADLESS SwiftShader, not a device measurement).

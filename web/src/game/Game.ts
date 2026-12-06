@@ -2,16 +2,18 @@ import { createPassCounter, createPerfHud } from "./engine/perfhud";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
+import { hitWindow } from "./engine/anim/markers";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
-import { MODIFIERS, moddedName } from "./data/items.ts";
+import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
+import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
+import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -19,7 +21,7 @@ import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
-import { WATER, installHeightFog, shared } from "./engine/kit";
+import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
@@ -28,8 +30,11 @@ import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
-import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { HOME, mayRecall } from "./data/home";
+import { revealSurvey } from "./data/discovery";
+import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
@@ -43,16 +48,22 @@ import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
+import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
+import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
-import { VEINS, broken, veinRefusal, type Vein } from "./data/mining";
+import { ORES, SEAM_REACH, VEINS, broken, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, pointInPlot, price, removalIssue, snapPiece, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
+import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
+import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
 
@@ -91,6 +102,7 @@ export type Hud = {
   /** which ending the "end" screen shows */
   ending: "finlay" | "graveking";
   loading: number;
+  loadingZone: ZoneId | null;
   name: string;
   hp: number;
   maxHp: number;
@@ -125,6 +137,9 @@ export type Hud = {
   xpLo: number;
   xpHi: number;
   crowns: number;
+  load: number | null;
+  homeTravel: boolean;
+  waystoneNote: string;
   defence: number;
   /** a full-screen announcement (KINGDOM UNLOCKED, a level, a finished quest) */
   banner: { title: string; sub: string; at: number } | null;
@@ -136,7 +151,8 @@ export type Hud = {
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean }[];
+  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
+  stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
   station: Station;
   hour: number;
   night: boolean;
@@ -168,6 +184,19 @@ export type Hud = {
   tip: { text: string; at: number } | null;
   /** a gamepad is driving */
   pad: boolean;
+  /** death and respawn details while mode === "dead" */
+  death: {
+    killer: string;
+    fellIn: string;
+    wakePlace: string;
+    wakeRegion: string;
+    wakeKind: WakeKind;
+    falls: number;
+    buried: BuriedProgress;
+    waking: boolean;
+  } | null;
+  home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
+    cost: { name: string; n: number; have: number }[]; chest: { stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null } | null;
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
 };
@@ -200,6 +229,12 @@ export type GameApi = {
   learn: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
+  recall: () => void;
+  piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
+  upgradeStation: (key: string) => void;
+  build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
+  aimBuild: (x: number, y: number) => void;
+  chest: (type: "deposit" | "withdraw", id: string) => void;
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -208,7 +243,7 @@ export type GameApi = {
   setMusicMuted: (m: boolean) => void;
   setVolume: (kind: "music" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
-  startOnline: (realm: Realm, enter: EnterJson) => void;
+  startOnline: (realm: Realm, enter: EnterJson, isCurrent: () => boolean) => Promise<void>;
 };
 
 // ------------------------------------------------------------------ progress flags
@@ -253,7 +288,7 @@ function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
 
 // ------------------------------------------------------------------ the game
 
-type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean };
+type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; fallback?: () => boolean };
 
 type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId };
 
@@ -289,6 +324,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
   // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
@@ -297,6 +333,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // frame in every run.
   const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
   const HOLD = FIXED && QS.get("hold") === "1";
+  const BATCH_STEPS = BENCH && HOLD && QS.get("batchSteps") === "1";
   const zoneUnloadEnabled = (() => {
     try {
       return localStorage.getItem("veyrmarch.ff.zoneUnload") === "1";
@@ -393,6 +430,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let mode: Mode = "loading";
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
+  let loadingZone: ZoneId | null = null;
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
@@ -553,6 +591,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     switch (P.zone) {
       case "over":
         return { theme: r === "hearthfen" ? "hearthfen" : r === "castle" || r === "nursery" ? "castle" : r === "kingdom" ? "kingdom" : "forest", intensity };
+      case "mine":
       case "castle":
         return { theme: "castle", intensity };
       case "kingdom":
@@ -578,6 +617,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let hour = 6.6;
   let playTime = 0;
   let deaths = 0;
+  let lastKiller = "";
+  let waking = false;
   let kills = 0;
   // progression (the server owns it; these mirror its last answer)
   let xp = 0;
@@ -647,6 +688,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const discovered = new Set<string>(["hearthfen"]);
   let lastShrine: string | null = null;
   let mapHere: string | null = null;
+  let waystoneNote = "";
   let introSeen = false;
   /** the camera leaves the shoulder to show a boss as it wakes */
   const INTRO_CAM = 3.2;
@@ -682,10 +724,27 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     runner: boolean;
     lastBeat: number;
     names: Set<string>;
+    hostedQuestIds?: ReadonlySet<string>;
+    mining: boolean | null;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
+    act1Missions: boolean;
   };
   let online: Online | null = null;
+  let homestead = emptyHomestead();
+  let homeView: ReturnType<typeof createHomesteadView> | null = null;
+  let homeReady = false;
+  let homeBusy = false;
+  let building = false;
+  let removing = false;
+  let buildKind: PieceKind = "floor";
+  let buildTurn = 0;
+  let buildPiece: Piece | null = null;
+  let buildIssue = "";
+  let chestKey: string | null = null;
+  let warmedAt = -Infinity;
+  let buildAim: THREE.Vector2 | null = null;
+  const homeNdc = new THREE.Vector2();
   const soloSession = () => !online || online.realm.solo;
   /** changes with every new action, so other screens restart a repeated swing */
   let actionCount = 0;
@@ -1099,9 +1158,46 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function nodeLeft(n: NodeDef) {
+    if (n.seam) {
+      const st = seamState.get(n.id);
+      if (st && st.resetAt > Date.now()) return st.left;
+      if (st) seamState.delete(n.id);
+      return n.max;
+    }
     return nodeState.get(n.id)?.left ?? n.max;
   }
   const nodeState = new Map<string, { left: number; regrow: number }>();
+  const seamState = new Map<string, SeamState>();
+  const strikeIds = new Map<string, string>();
+  let miningBusy = false;
+  let miningSwing = false;
+
+  type MiningNodeJson = { id: string; left: number; regrow_at: string | null };
+  const miningMissing = (e: Error & { code?: string }) =>
+    e.code === "PGRST202" || e.code === "42883" || /(?:function .*vm_mine.*does not exist|could not find.*vm_mine)/i.test(e.message);
+
+  function loadMining() {
+    const o = online;
+    if (!o || o.mining !== null || miningBusy) return;
+    miningBusy = true;
+    rpc<{ mining: number; nodes: MiningNodeJson[]; now: string }>("vm_mine", { p_node: null, p_strike: null })
+      .then((r) => {
+        if (online !== o || r.mining !== 1) return;
+        o.mining = true;
+        seamState.clear();
+        for (const st of r.nodes) rememberSeam(st, r.now);
+      })
+      .catch((e: Error) => {
+        if (online === o && miningMissing(e)) o.mining = false;
+      })
+      .finally(() => { if (online === o) miningBusy = false; });
+  }
+
+  function rememberSeam(st: MiningNodeJson, now: string) {
+    const leftMs = st.regrow_at === null ? Infinity : Date.parse(st.regrow_at) - Date.parse(now);
+    if (leftMs > 0) seamState.set(st.id, { left: st.left, resetAt: Date.now() + leftMs });
+    else seamState.delete(st.id);
+  }
 
   // ------------------------------------------------------------ objective
   /** A point wayTo() gave is a door, not the place itself: this is the land it leads toward, for the map to name. */
@@ -1167,7 +1263,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       let best: NodeDef | null = null;
       let bd = 1e9;
       for (const n of zones.get(P.zone)?.nodes ?? [])
-        if (want.includes(n.item) && nodeLeft(n) > 0) {
+        if (!n.seam && want.includes(n.item) && nodeLeft(n) > 0) {
           const d = Math.hypot(n.x - P.x, n.z - P.z);
           if (d < bd) {
             bd = d;
@@ -1181,7 +1277,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests) : null;
+    const q = online ? tracked(quests, questContent()) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -1199,7 +1295,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       let best: NodeDef | null = null;
       let bd = 1e9;
       for (const n of world!.nodes)
-        if (n.kind === kind && nodeLeft(n) > 0) {
+        if (!n.seam && n.kind === kind && nodeLeft(n) > 0) {
           const d = Math.hypot(n.x - P.x, n.z - P.z);
           if (d < bd) {
             bd = d;
@@ -1268,7 +1364,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const zb = zoneBoss();
     const bossOn = zb && zb.fighting;
     return {
-      mode, ending, loading, name,
+      mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
@@ -1291,15 +1387,38 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), defence: gearDefence(), banner,
+      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
-      crafts: RECIPES.map((r) => {
-        const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
-        const can = r.station === "hand" || r.station === stationNear;
-        return { id: r.id, name: r.name, out: r.out, ok: have && can, have: recipeHint(r, items), station: r.station, can };
-      }),
+      crafts: [...(() => {
+        const list = craftList(RECIPES, level);
+        return [...list.open, ...list.next].map((r) => {
+          const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
+          const can = r.station === "hand" || r.station === stationNear;
+          const required = recipeLevel(r);
+          const locked = required > level;
+          return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
+        });
+      })(), ...homesteadCraftList().map((r) => {
+        const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
+        const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
+        return {
+          id: r.id, name: r.name, out: r.out, station: r.station, can: !lock, stationNeed: baseStationNeed(r), stationLock: lock ?? undefined,
+          level: recipeLevel(r), locked: !!online?.realm.solo && recipeLevel(r) > level,
+          ok: !lock && counts.every(({ have, n }) => have >= n),
+          have: counts.map(({ id, n, have }) => `${item(id).name} ${have}/${n}`).join(" · "),
+        };
+      })],
+      stationUpgrades: mode === "bag" && homeReady && P.zone === "over" ? piecesNear(homestead, null, P, BASE_STATION_REACH).flatMap((piece) => {
+        const station = baseStationForPiece(piece.kind);
+        if (!station || pieceTier(piece) >= 2) return [];
+        return [{
+          key: pieceKey(piece), name: station.name,
+          cost: station.upgrade.map(([id, n]) => `${item(id).name} ${countOf(items, id)}/${n}`).join(" · "),
+          ok: !homeBusy && station.upgrade.every(([id, n]) => countOf(items, id) >= n),
+        }];
+      }) : [],
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
       reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
@@ -1309,6 +1428,39 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       radar: mode === "play" ? radar() : null,
       codex: mode === "journal" ? codexView() : null,
       tip, pad: padOn,
+      death: mode === "dead" ? (() => {
+        const wt = resolveWakeTarget({
+          diedZone: P.zone,
+          flagsEntered: flags.entered,
+          flagsCookie: flags.cookie,
+          flagsShrine: flags.shrine,
+          respawnShrine,
+          lastShrine,
+          hasZone: (z) => zones.has(z),
+          zoneUnloadSolo: zoneUnloadEnabled && soloSession(),
+        });
+        // a built bed at the homestead comes before every other waking place (see wake())
+        const atHome = homeReady && !!homesteadBed(homestead);
+        return {
+          killer: lastKiller,
+          fellIn: ZONES[P.zone].name,
+          wakePlace: atHome ? "Your homestead" : wt.place,
+          wakeRegion: atHome ? ZONES.over.name : wt.region,
+          wakeKind: atHome ? "bed" : wt.kind,
+          falls: Math.max(deaths, codex.falls),
+          buried: buriedProgress({ c: codex, deaths }),
+          waking,
+        };
+      })() : null,
+      home: P.zone === "over" && mode === "play" && pointInPlot(P.x, P.z, 8) ? {
+        enabled: homeReady, building, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
+        busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
+        cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
+        chest: chestKey ? {
+          stock: (homestead.chests[chestKey] ?? []).map(({ id, n }) => ({ id, name: item(id).name, n })),
+          bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name })),
+        } : null,
+      } : null,
       steed: { has: level >= STEED_LEVEL && !online, riding, calling: steedCallT > 0 },
     };
   }
@@ -1337,6 +1489,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    homeView = createHomesteadView(world.col);
+    homeView.refresh(homestead, homeReady);
+    world.root.add(homeView.root);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
@@ -1506,6 +1661,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return p;
   }
 
+  function loadTravelZone(z: ZoneId): Promise<boolean> {
+    const load = ensureZone(z);
+    if (zoneLoads.get(z) !== load || loadingZone === z) return load;
+    loadingZone = z;
+    push();
+    void load.then(() => {
+      if (loadingZone !== z) return;
+      loadingZone = null;
+      push();
+    });
+    return load;
+  }
+
   const mobKey = new Map<Mob, string>();
   const mobByKey = new Map<string, Mob>();
 
@@ -1663,8 +1831,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const rec = { root, glow, lid, x, z };
     findMeshes.set(f.id, rec);
     if (!zoneUnloadEnabled || !soloSession() || !findColliders.has(f.id)) {
-      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => findMeshes.has(f.id) && !broken(codex.mg, f.id));
-      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => findMeshes.has(f.id));
+      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => !sharedNow() && findMeshes.has(f.id) && !broken(codex.mg, f.id));
+      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => !sharedNow() && findMeshes.has(f.id));
       if (zoneUnloadEnabled && soloSession()) findColliders.add(f.id);
     }
     return rec;
@@ -1993,6 +2161,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  let homeMarker: THREE.Mesh | null = null;
   function buildInteracts() {
     interacts.length = 0;
     if (!world) return;
@@ -2018,9 +2187,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [zid, zb] of zones)
       for (const n of zb.nodes) {
         interacts.push({
-          x: n.x, z: n.z, r: 2.2, zone: zid,
-          label: () => (nodeLeft(n) > 0 ? "Gather " + item(n.item).name : null),
+          x: n.x, z: n.z, r: n.seam ? SEAM_REACH : 2.2, zone: zid,
+          label: () => {
+            if (n.seam) return seamLabel(n);
+            const left = nodeLeft(n);
+            return left <= 0 ? null : n.growTree ? `Chop tree · ${left}/${n.max}` : "Gather " + item(n.item).name;
+          },
           act: () => gather(n),
+          fallback: n.seam ? () => online?.mining !== true : undefined,
         });
       }
     for (const npc of npcs) {
@@ -2132,6 +2306,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
     });
     // shrines: rest, wake here after a fall, and travel between the ones you know
+    if (homeTravelEnabled && online?.realm.solo) {
+      if (!homeMarker) {
+        homeMarker = tag(new THREE.Mesh(rockGeo(73, true, 0x7d8897), new THREE.MeshLambertMaterial({ vertexColors: true })), "prop");
+        homeMarker.scale.set(0.57, 1.26, 0.57);
+        world.root.add(homeMarker);
+      }
+      homeMarker.position.set(HOME.x, groundAt(HOME.x, HOME.z) + 0.6, HOME.z);
+      interacts.push({ x: HOME.x, z: HOME.z, r: 3, zone: HOME.zone,
+        label: () => "Use the Homestead Waystone", act: () => openMap(HOME.id) });
+    }
+    if (homeMarker) homeMarker.visible = homeTravelEnabled && !!online?.realm.solo;
     for (const sh of SHRINES) {
       if (sh.id === "hearthfen" || !zones.has(sh.zone)) continue;
       const w = sh.id === "forest" ? { x: a.shrine.x, z: a.shrine.z } : toWorld(sh.zone, sh.x, sh.z);
@@ -2191,6 +2376,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     prompt = "";
     promptAct = null;
     let best = 1e9;
+    let fallback: { score: number; label: string; act: () => void } | undefined;
     for (const it of interacts) {
       if (it.zone !== P.zone) continue;
       let x = it.x;
@@ -2209,6 +2395,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const ang = Math.atan2(x - P.x, z - P.z);
       const front = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw)));
       const score = d + front * 0.6;
+      if (it.fallback?.()) {
+        if (fallback && score >= fallback.score) continue;
+        const label = it.label();
+        if (label) fallback = { score, label, act: it.act };
+        continue;
+      }
       if (score >= best) continue;
       const label = it.label();
       if (!label) continue;
@@ -2226,16 +2418,131 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         promptAct = () => {
           if (P.action !== "none") return;
           P.yaw = Math.atan2(r.state.x - P.x, r.state.z - P.z);
-          startAction("gather", 1.1, 0.85);
+          startAction("gather", 1.1, hitWindow("gather.revive").at);
           pendingRevive = r.cid;
         };
       }
+    if (!promptAct && fallback) {
+      prompt = fallback.label;
+      promptAct = fallback.act;
+    }
     stationNear = "hand";
     for (const st of STATIONS)
       if (st.zone === P.zone && Math.hypot(ZONES[st.zone].ox + st.x - P.x, st.z - P.z) < st.r) {
         stationNear = st.kind;
         break;
       }
+    if (P.zone === "over" && homeReady && pointInPlot(P.x, P.z, 2)) {
+      const near = piecesNear(homestead, null, P, 2.8);
+      if (near.some((p) => p.kind === "bench")) stationNear = "bench";
+      if (building || chestKey) {
+        prompt = "";
+        promptAct = null;
+        return;
+      }
+      for (const piece of near) {
+        const act = BUILD[piece.kind].interaction;
+        if (!act) continue;
+        const at = piecePoint(piece);
+        const d = Math.hypot(P.x - at.x, P.z - at.z);
+        if (d >= best) continue;
+        best = d;
+        prompt = act.label;
+        promptAct = () => act.run({
+          piece, say, openCraft: openBag,
+          openChest: () => { chestKey = pieceKey(piece); push(); },
+          rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
+          warmUp: () => {
+            if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
+            if (P.hp >= P.maxHp) return say("The fire keeps the chill away.");
+            warmedAt = performance.now();
+            P.hp = Math.min(P.maxHp, P.hp + 24);
+            say("The fire restores some health.");
+          },
+        });
+      }
+    }
+  }
+
+  async function changePlot(action: BuildAction, message?: string) {
+    const o = online;
+    if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
+    homeBusy = true;
+    push();
+    try {
+      const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
+      if (online !== o) return;
+      homestead = plot;
+      homeView?.refresh(plot, true);
+      setItems(bag);
+      audio.craft();
+      if (message) say(message);
+    } catch (error) {
+      if (online === o) netError(error);
+    } finally {
+      if (online === o) { homeBusy = false; push(); }
+    }
+  }
+
+  function updateBuild() {
+    if (building && (mode !== "play" || P.zone !== "over" || !pointInPlot(P.x, P.z, 2))) building = false;
+    if (!building || !homeView) {
+      homeView?.preview(null, false);
+      return;
+    }
+    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing);
+    const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
+    const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
+    const snapped = snapPiece(buildKind, at.x, at.z, buildTurn);
+    const candidate = removing ? aim?.piece ?? (pointInPlot(at.x, at.z, 1) ? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : undefined) : snapped;
+    buildPiece = candidate ?? null;
+    buildIssue = !candidate ? "Aim at a piece to salvage." : "";
+    if (candidate) {
+      const loc = piecePoint(candidate);
+      if (Math.hypot(P.x - loc.x, P.z - loc.z) > PLOT.reach) buildIssue = "Move closer to that snap point.";
+      else if (removing) buildIssue = removalIssue(homestead, candidate) ?? "";
+      else {
+        buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
+        if (!buildIssue && BUILD[candidate.kind].collision?.length) {
+          const yaw = candidate.turn * Math.PI / 2;
+          const dx = P.x - loc.x, dz = P.z - loc.z;
+          const lx = dx * Math.cos(yaw) - dz * Math.sin(yaw), lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+          if (BUILD[candidate.kind].collision!.some(([x, z, w, d]) => Math.abs(lx - x) < w / 2 + 0.43 && Math.abs(lz - z) < d / 2 + 0.43))
+            buildIssue = "Step away from that piece.";
+        }
+      }
+    }
+    homeView.preview(candidate && pointInPlot(piecePoint(candidate).x, piecePoint(candidate).z, 3) ? candidate : null, !buildIssue, removing);
+  }
+
+  function build(command: Parameters<GameApi["build"]>[0], kind?: PieceKind) {
+    if (command === "closeChest") { chestKey = null; push(); return; }
+    if (mode !== "play" || P.dead) return;
+    if (command === "toggle") {
+      if (!homeReady) { say("Homesteads are personal to Single Player and do not sync to online realms."); return; }
+      if (!building && (P.zone !== "over" || !pointInPlot(P.x, P.z, 2))) { say("Build inside the fenced homestead south-east of Hearthfen."); return; }
+      building = !building;
+      buildAim = null;
+      removing = false;
+      chestKey = null;
+      P.holding = P.blocking = false;
+    }
+    if (building) {
+      if (kind && BUILD[kind]) { buildKind = kind; removing = false; }
+      if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
+      if (command === "removal") removing = !removing;
+      if ((command === "next" || command === "previous") && !kind) {
+        const kinds = pieceKinds();
+        buildKind = kinds[(kinds.indexOf(buildKind) + kinds.length + (command === "next" ? 1 : -1)) % kinds.length];
+        removing = false;
+      }
+      updateBuild();
+      if (command === "place" && buildPiece && !buildIssue) {
+        if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, "Piece salvaged. Half of each cost returned, rounded down.");
+        else void changePlot({ type: "place", piece: buildPiece }, BUILD[buildPiece.kind].name + " placed.");
+      }
+    } else homeView?.preview(null, false);
+    push();
   }
 
   function loot(list: [string, number][]) {
@@ -2252,7 +2559,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function gather(n: NodeDef) {
+    if (n.seam) {
+      if (online?.mining !== true) {
+        loadMining();
+        say(online?.mining === false ? "Mining is available in Single Player until this realm is updated." : "Checking whether this realm supports mining.");
+        return;
+      }
+      if (P.action !== "none" || miningBusy || nodeLeft(n) <= 0) return;
+      const pick = mainWeapon();
+      if (!pick.moveset.includes("pick") || !seamDamage(n.kind, pick.tier)) {
+        audio.block();
+        say(`Equip a tier ${n.tier} pick or better to split ${item(n.item).name.toLowerCase()}.`);
+        return;
+      }
+      P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
+      startAction("gather", 0.7, hitWindow("gather.mine").at);
+      miningSwing = true;
+      pendingGather = n;
+      return;
+    }
     if (P.action !== "none" && P.action !== "gather") return;
+    if (n.growTree && (P.action !== "none" || chopping)) return;
+    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     const tier = n.tier >= 2 ? toolTier() : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
@@ -2262,23 +2590,75 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
-    startAction("gather", 0.62, 0.45);
+    startAction("gather", n.growTree ? chopSeconds(items) : 0.62, hitWindow("gather.mine").at);
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
+  let chopping = false;
+
+  function seamLabel(n: SeamNode) {
+    const label = item(n.item).name;
+    if (online?.mining === false) return `${label} · Single Player mining`;
+    if (online?.mining !== true) return `${label} · Check mining support`;
+    const left = nodeLeft(n);
+    if (!left) return null;
+    const w = mainWeapon();
+    if (!w.moveset.includes("pick") || !seamDamage(n.kind, w.tier)) return `${label} · Equip tier ${n.tier} pick`;
+    return `Mine ${label} · ${n.max - left}/${n.max}`;
+  }
+
+  function strikeSeam(n: SeamNode) {
+    const o = online;
+    if (o?.mining !== true || miningBusy || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
+    const key = strikeIds.get(n.id) ?? crypto.randomUUID();
+    strikeIds.set(n.id, key);
+    miningBusy = true;
+    audio.gather(n.item);
+    const d = Math.max(0.01, Math.hypot(n.x - P.x, n.z - P.z));
+    const x = n.x + (P.x - n.x) * 0.8 / d, z = n.z + (P.z - n.z) * 0.8 / d;
+    dust.burst(16, x, n.y + 0.9, z, 4, ORES[n.kind].color, 0.65, 0.16, { up: 2.8, grav: 10 });
+    sparks.burst(9, x, n.y + 0.9, z, 4, 0xffe0b0, 0.28, 0.11, { up: 2 });
+    shake = Math.max(shake, 0.11);
+    heartbeat().then(() => {
+      if (online !== o) return;
+      return rpc<{ items: StackJson[]; drops: [string, number][]; node: MiningNodeJson; now: string }>("vm_mine", { p_node: n.id, p_strike: key });
+    }).then((r) => {
+      if (!r || online !== o) return;
+      strikeIds.delete(n.id);
+      rememberSeam(r.node, r.now);
+      setItems(r.items);
+      if (!r.drops.length) return;
+      audio.pickup();
+      dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
+      const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
+      floater(drops, n.x, n.y + 1.65, n.z, "heal");
+      say(drops + " · Seam depleted");
+    }).catch((e: Error) => {
+      if (online !== o) return;
+      if (miningMissing(e)) {
+        o.mining = false;
+        strikeIds.delete(n.id);
+        say("Mining is available in Single Player until this realm is updated.");
+      } else netError(e);
+    }).finally(() => { if (online === o) miningBusy = false; });
+  }
 
   function finishGather(n: NodeDef) {
+    if (n.seam) return strikeSeam(n);
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
+    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     audio.gather(n.item);
     const col = n.kind === "wood" ? 0x8a6a48 : n.kind === "fibre" ? 0x9aa05a : n.kind === "copper" ? 0xc07a42 : n.kind === "iron" ? 0x8a9098 : 0x9a948a;
     dust.burst(12, n.x, n.y + 0.5, n.z, 3, col, 0.7, 0.16, { up: 2, grav: 8 });
     if (n.kind !== "wood" && n.kind !== "fibre") sparks.burst(6, n.x, n.y + 0.5, n.z, 4, 0xffe0b0, 0.3, 0.12, { up: 2 });
-    n.mesh.scale.setScalar(0.92);
+    if (!n.growTree) n.mesh.scale.setScalar(0.92);
     if (online) {
       // the server owns the node and the reward; the world sees the node shrink
+      if (n.growTree) chopping = true;
       rpc<{ items: StackJson[]; item: string; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id })
         .then((r) => {
+          if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ node: r.node, item: r.item, now: r.now }));
           setItems(r.items);
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
@@ -2288,11 +2668,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
         })
         .catch((e: Error) => {
+          if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ id: n.id, error: e.message }));
           if (/spent/.test(e.message)) {
             nodeState.set(n.id, { left: 0, regrow: 75 });
             say("Someone got there first. The node is spent for now.");
           } else if (!/too fast/.test(e.message)) netError(e);
-        });
+        })
+        .finally(() => { if (n.growTree) chopping = false; });
       return;
     }
     st.left -= 1;
@@ -2468,17 +2850,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function openMap(here: string | null) {
     if (mode !== "play" && mode !== "talk") return;
+    surveyHere();
     talk = null;
     mapHere = here;
+    waystoneNote = "";
     mode = "map";
     audio.ui();
     push();
   }
 
   function mapView(): Hud["map"] {
+    const waystones = homeTravelEnabled && online?.realm.solo ? [...SHRINES, HOME] : SHRINES;
     return {
       here: mapHere,
-      shrines: SHRINES.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: discovered.has(sh.id), here: sh.id === mapHere })),
+      shrines: waystones.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: sh.id === HOME.id || discovered.has(sh.id), here: sh.id === mapHere })),
       chart: chart(),
     };
   }
@@ -2488,11 +2873,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const land = obj.at ? wayLand.get(obj.at) : undefined;
     const now = performance.now();
     const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
+    const places = [
+      ...npcs.filter((n) => n.zone === P.zone).map((n) => ({ k: "npc" as const, x: n.x, z: n.z, label: n.def.name })),
+      ...SHOPS.filter((s) => s.zone === P.zone).map((s) => ({ k: "shop" as const, ...toWorld(s.zone, s.x, s.z), label: s.name })),
+    ];
     return chartOf({
       zone: P.zone,
       me: { x: P.x, z: P.z, yaw: P.yaw },
       shrines: discovered,
       visited: codex.z,
+      survey: codex.survey?.[P.zone],
+      places,
       objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
       allies,
     });
@@ -2501,6 +2892,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Fast travel: the server checks you stand at a shrine you know and moves you to another. */
   function fastTravel(id: string) {
     const o = online;
+    if (homeTravelEnabled && o?.realm.solo && mapHere && id !== mapHere && (mapHere === HOME.id || id === HOME.id)) {
+      const sh = SHRINES.find((s) => s.id === id && discovered.has(id));
+      if (id === HOME.id) void moveByWaystone(HOME.zone, { x: HOME.x, z: HOME.z + 1.5 });
+      else if (sh) {
+        const at = toWorld(sh.zone, sh.x, sh.z + 1.5);
+        void moveByWaystone(sh.zone, at, sh.id);
+      }
+      return;
+    }
     if (!o || !mapHere || id === mapHere || !discovered.has(id)) return;
     mode = "play";
     push();
@@ -2508,7 +2908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .then(() => rpc<{ zone: ZoneId; x: number; z: number }>("vm_travel", { p_shrine: id }))
       .then(async (r) => {
         if (online !== o) return;
-        if (!(await ensureZone(r.zone))) return say("That road is not open yet.");
+        if (!(await loadTravelZone(r.zone))) return say("That road is not open yet.");
         fadeThen(() => {
           const from = P.zone;
           setZone(r.zone);
@@ -2523,6 +2923,59 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         });
       })
       .catch(netError);
+  }
+
+  function recallSafe(): boolean {
+    const pursued = mobs.some((m) => m.zone === P.zone && m.alive && m.aggro &&
+      m.state !== "return" && m.state !== "flee" && Math.hypot(m.x - P.x, m.z - P.z) < m.cfg.leash);
+    return mayRecall(combatT, pursued, !!zoneBoss()?.fighting);
+  }
+
+  function waystoneRefusal(message: string) {
+    waystoneNote = message;
+    push();
+  }
+
+  async function moveByWaystone(zone: ZoneId, at: { x: number; z: number }, shrine?: string) {
+    const o = online;
+    if (!o?.realm.solo || travelling || P.dead) return;
+    if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
+    if (P.action !== "none" && P.action !== "gather") return waystoneRefusal("Finish what you're doing before travelling.");
+    travelling = true;
+    try {
+      if (!await ensureZone(zone)) return waystoneRefusal("That road is not open yet.");
+      if (online !== o || P.dead) return;
+      if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
+      await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, { zone, ...at });
+      if (online !== o) return;
+      if (P.action === "gather") {
+        pendingGather = null;
+        P.action = "none";
+      }
+      const from = P.zone;
+      setZone(zone);
+      P.x = at.x;
+      P.z = at.z;
+      P.y = groundAt(P.x, P.z);
+      P.kx = P.kz = P.vx = P.vz = 0;
+      snapCam();
+      if (shrine) lastShrine = shrine;
+      mode = "play";
+      arrived(from, zone);
+      audio.bell(0.18, 523);
+      say(shrine ? "The waystone brings you through." : "Home again.");
+    } catch (e) {
+      waystoneRefusal("The waystone couldn't move you. Try again.");
+      netError(e);
+    } finally {
+      travelling = false;
+    }
+  }
+
+  function recallHome() {
+    if (!homeTravelEnabled || mode !== "bag") return;
+    if (!online?.realm.solo) return say("Home Stone recall is available in Single Player only.");
+    void moveByWaystone(HOME.zone, { x: HOME.x, z: HOME.z + 1.5 });
   }
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
@@ -2546,22 +2999,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode === "play") preloadAdjacent(z);
   }
 
-  const chapterShut = (p: PortalDef) => !!p.chapter && !!online && !CHAPTER2_ONLINE;
-  const portalOpen = (p: PortalDef) => !chapterShut(p) && (!p.flag || !!worldFlags[p.flag]);
+  // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
+  const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && questContent() < p.chapter;
+  // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
+  const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
+  const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
-    chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
+    mineShut(p) ? "The mine is available in Single Player until this realm is updated." :
+      chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
   let shutSaidAt = 0;
 
   /** Through a door or along a road into the next zone. The server checks the doorway too. */
   function travel(p: PortalDef) {
-    if (travelling) return;
+    if (travelling || P.dead || waking) return;
+    if (mineShut(p) && online?.mining === null) {
+      loadMining();
+      say("Checking whether this realm supports mining.");
+      return;
+    }
     if (!zones.has(p.to)) {
       if ((ZONE_BUILDERS[p.to] || p.to === "castle") && portalOpen(p) && !(p.id === "over_castle" && !hasEdge())) {
         // the next zone's code and scene are made the first time someone walks this way
         travelling = true;
         say("The road unrolls…");
-        void ensureZone(p.to).then((ok) => {
+        void loadTravelZone(p.to).then((ok) => {
           travelling = false;
           if (ok) travel(p);
           else say("The way is blocked. Try again in a moment.");
@@ -2575,6 +3037,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (!portalOpen(p)) {
+      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openSoloBoneGate();
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
@@ -2604,6 +3067,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function arrived(from: ZoneId, to: ZoneId) {
+    surveyHere();
     if (to === "castle" && !flags.entered) {
       flags.entered = true;
       memberFlag("entered");
@@ -2655,6 +3119,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ combat
   function startAction(a: HumanAction, dur: number, hitAt: number) {
+    miningSwing = false;
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
     pendingRevive = null;
@@ -2798,12 +3263,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.stamT = 0.7;
     softLock();
     if (heavy) {
-      startAction("heavy", 0.62 * swingScale(w), 0.3);
+      startAction("heavy", 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
       P.combo = P.comboT > 0 ? (P.combo % 3) + 1 : 1;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), P.combo === 3 ? 0.42 : 0.36);
+      startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     audio.swing(heavy);
   }
@@ -2952,7 +3417,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.mana -= 8;
     P.emberCd = 0.6;
     softLock(14);
-    startAction("cast", 0.5, 0.3);
+    startAction("cast", 0.5, hitWindow("cast").at);
     audio.ember();
   }
 
@@ -3132,16 +3597,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (P.hp <= 0) {
       if (cold) endCold();
-      else die();
+      else die(resolveKillerName(o.src, (o.source as { kind?: string } | undefined)?.kind ?? (o.src ? findMob(o.src)?.kind : undefined)));
     }
     push();
     return true;
   }
 
-  function die() {
+  function die(killer = "") {
     P.hp = 0;
     P.dead = true;
     P.deadT = 0;
+    lastKiller = killer;
+    waking = false;
     deaths++;
     codex.falls++;
     checkDeeds();
@@ -3203,67 +3670,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camYaw = P.yaw;
       snapCam();
       mode = "play";
+      surveyHere();
       showBanner("THE MARCH MARKS YOU", "You should have died on that bridge. You woke in Hearthfen instead.");
     });
   }
 
   function wake() {
-    if (!world) return;
-    if (!zoneUnloadEnabled || !soloSession()) {
-      fadeThen(() => {
-        P.dead = false;
-        P.hp = P.maxHp;
-        P.stam = P.maxStam;
-        P.mana = P.maxMana;
-        P.action = "none";
-        P.kx = P.kz = 0;
-        if (online) rpc("vm_died").catch(() => {});
-        const died = P.zone;
-        // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
-        const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
-        const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
-        if (door) {
-          setZone(door.from);
-          const w = toWorld(door.from, door.x, door.z);
-          P.x = w.x;
-          P.z = w.z - 2.5;
-          P.yaw = 0;
-        } else if (!atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" && zones.has(SHRINES.find((x) => x.id === lastShrine)!.zone)) {
-          const sh = SHRINES.find((x) => x.id === lastShrine)!;
-          setZone(sh.zone);
-          const w = toWorld(sh.zone, sh.x, sh.z);
-          P.x = w.x;
-          P.z = w.z + 1.4;
-          P.yaw = Math.PI;
-        } else {
-          setZone("over");
-          const at = atDoor ? world!.anchors.castleDoor : respawnShrine && flags.shrine ? world!.anchors.shrine : world!.anchors.bed;
-          P.x = at.x;
-          P.z = at.z + (atDoor ? -3 : respawnShrine ? 1.2 : 0.6);
-          P.yaw = atDoor ? 0 : respawnShrine ? Math.PI : 0.4;
-        }
-        camYaw = P.yaw;
-        snapCam();
-        mode = "play";
-        say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
-      });
-      return;
-    }
+    if (!world || mode !== "dead" || waking) return;
+    waking = true;
+    push();
     const died = P.zone;
+    // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
     const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
     const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
-    const sh = !door && !atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" ? SHRINES.find((x) => x.id === lastShrine) : undefined;
-    const useShrine = !!sh && (zoneUnloadEnabled || zones.has(sh.zone));
-    const destination = door?.from ?? (useShrine ? sh!.zone : "over");
+    const home = homeReady ? homesteadBed(homestead) : undefined;
+    const sh = !home && !door && !atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" ? SHRINES.find((x) => x.id === lastShrine) : undefined;
+    const useShrine = !!sh && ((zoneUnloadEnabled && soloSession()) || zones.has(sh.zone));
+    const destination = home ? "over" : door?.from ?? (useShrine ? sh!.zone : "over");
     const finish = (landAtShrine = useShrine, landAtDoor = !!door) => fadeThen(() => {
+      waking = false;
+      if (!P.dead) return;
       P.dead = false;
       P.hp = P.maxHp;
       P.stam = P.maxStam;
       P.mana = P.maxMana;
       P.action = "none";
       P.kx = P.kz = 0;
-      if (online) rpc("vm_died").catch(() => {});
-      if (landAtDoor && door) {
+      saveWake(home);
+      if (home) {
+        landAtHome(home);
+      } else if (landAtDoor && door) {
         setZone(door.from);
         const w = toWorld(door.from, door.x, door.z);
         P.x = w.x;
@@ -3283,26 +3719,71 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.yaw = atDoor ? 0 : respawnShrine ? Math.PI : 0.4;
       }
       camYaw = P.yaw;
+      P.y = groundAt(P.x, P.z);
       snapCam();
       mode = "play";
-      say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
+      say(home ? "You wake at your homestead." : atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
     });
-    if (zoneUnloadEnabled && !zones.has(destination)) {
-      void ensureZone(destination).then((ok) => finish(ok && useShrine, ok && !!door));
+    if (!zones.has(destination)) {
+      void loadTravelZone(destination).then((ok) => {
+        if (!disposed) finish(ok && useShrine, ok && !!door);
+      });
     } else finish();
+  }
+
+  function saveWake(home?: Piece) {
+    const o = online;
+    if (!o) return;
+    void rpc("vm_died").then(() => home && o.realm.solo
+      ? (o.realm.backend as SoloBackend).wakeAtHomestead(o.charId, o.worldId) : undefined).catch(() => {});
+  }
+
+  function landAtHome(home: Piece) {
+    setZone("over");
+    Object.assign(P, piecePoint(home), { yaw: Math.PI, vx: 0, vz: 0 });
+    P.y = groundAt(P.x, P.z);
   }
 
   // ------------------------------------------------------------ inventory
   function openBag() {
     if (mode !== "play") return;
+    waystoneNote = "";
     mode = "bag";
     audio.ui();
     push();
   }
 
   function doCraft(id: string) {
+    const base = BASE_RECIPES.find((r) => r.id === id);
+    if (base) {
+      const o = online;
+      const lock = baseCraftLock(base, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!o?.realm.solo);
+      if (lock || !o) {
+        if (lock) say(lock);
+        audio.block();
+        return;
+      }
+      void heartbeat()
+        .then(() => (o.realm.backend as SoloBackend).craftAtHomestead(o.charId, o.worldId, id))
+        .then((res) => {
+          if (online !== o) return;
+          homestead = res.plot;
+          setItems(res.items);
+          audio.craft();
+          codex.crafts++;
+          checkDeeds();
+          say(item(res.made).name + " crafted at home.");
+          push();
+        }).catch(netError);
+      return;
+    }
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
+    if (level < recipeLevel(r)) {
+      say("You need to be level " + recipeLevel(r) + " to craft that.");
+      audio.block();
+      return;
+    }
     if (online) {
       if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
@@ -3333,7 +3814,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         .catch(netError);
       return;
     }
-    const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid);
+    const res = tryCraft(items, id, stationNear, uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.block();
@@ -3355,6 +3836,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setTimeout(() => say("Show Tanic your knife."), 1800);
     }
     push();
+  }
+
+  function homesteadCraftList() {
+    if (!online?.realm.solo) return BASE_RECIPES;
+    const { open, next } = craftList(BASE_RECIPES, level);
+    return [...open, ...next];
   }
 
   function doTrade(id: string) {
@@ -3501,9 +3988,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
-      if (env.col.hit(x, z, 0.25)) {
-        dist = Math.max(2.4, s - 0.35);
-        lift = (camDist - dist) * 0.55;
+      const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
+      if (mineWall || env.col.hit(x, z, 0.25)) {
+        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
+        if (!mineWall) lift = (camDist - dist) * 0.55;
         break;
       }
     }
@@ -3723,7 +4211,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
     if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
     const mag = Math.min(1, Math.hypot(ix, iy));
-    const playing = mode === "play" && !P.dead;
+    const playing = mode === "play" && !P.dead && !chestKey;
     const fy = Math.sin(camYaw);
     const fyz = Math.cos(camYaw);
     let wx = fy * iy - fyz * ix;
@@ -3824,6 +4312,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.blocking) target = Math.min(target, 2.0);
       const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
       if (wet > 0.3) target *= 0.7;
+      if (soloSession() && packLoad(items) > LOAD_LIMIT) target *= 0.76;
     }
     if (P.sprint && inCombat && target > 0) {
       P.stam = Math.max(0, P.stam - 11 * (1 - marks.sprint) * dt);
@@ -3853,7 +4342,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const wp = dun.weight.position;
       if (Math.abs(P.z - wp.z) < 1.3 && P.x < wp.x && P.x > wp.x - 1.6 && P.vx > 0.5) weightX = Math.min(9, weightX + P.vx * dt * 0.5);
     }
-    const solved = env.col.resolve(P.x, P.z, 0.42);
+    const solved = env.col.resolve(P.x, P.z, 0.42, P.y);
     P.x = solved.x;
     P.z = solved.z;
     {
@@ -3869,7 +4358,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else P.z = wp.z + Math.sign(P.z - wp.z) * 1.35;
       }
     }
-    P.y = groundAt(P.x, P.z);
+    const y = groundAt(P.x, P.z);
+    P.y = P.zone === "over" ? homeView?.walkHeight(P.x, P.z, P.y, y) ?? y : y;
     const sp = Math.hypot(P.vx, P.vz);
     P.speed = sp;
     const lk = lockPos();
@@ -3907,7 +4397,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const isPick = mainWeapon().moveset.includes("pick");
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
-      action: P.action, at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
+      action: P.action === "gather" && miningSwing ? "heavy" : P.action,
+      at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
@@ -3921,15 +4412,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const g of zoneGlowTimes.values()) g.value = t;
     if (P.zone !== "over" && P.zone !== "castle") zones.get(P.zone)?.update?.(dt, t);
     // nodes regrow
+    for (const st of nodeState.values()) st.regrow = Math.max(0, st.regrow - dt);
     for (const n of zones.get(P.zone)?.nodes ?? []) {
-      const st = nodeState.get(n.id);
-      if (st && st.left < n.max) {
-        st.regrow -= dt;
-        if (st.regrow <= 0) {
-          st.left = n.max;
-        }
+      if (n.seam) {
+        n.showDamage(nodeLeft(n));
+        continue;
       }
-      const left = st ? st.left : n.max;
+      const st = nodeState.get(n.id);
+      if (st && st.regrow <= 0) {
+        nodeState.delete(n.id);
+      }
+      const left = nodeLeft(n);
+      if (n.growTree) {
+        n.growTree(left, dt);
+        continue;
+      }
       const target = left <= 0 ? 0.35 : 1;
       const s = n.mesh.scale.x + (target - n.mesh.scale.x) * Math.min(1, dt * 6);
       n.mesh.scale.setScalar(s);
@@ -4012,7 +4509,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
               audio.thud();
               flashes.ring(tile.x, 0, tile.z, 1.6, 0xffcf90, 0.35);
               if (Math.abs(P.x - tile.x) < 1.1 && Math.abs(P.z - tile.z) < 1.1) {
-                hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5 });
+                hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5, src: "trap" });
                 say("The floor finished its tell.");
               }
             }
@@ -4366,6 +4863,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateTrail(rdt);
       flashes.update(dt);
       updateCamera(dt, rdt);
+      updateBuild();
       nanCheck("camera");
       updateLighting(rdt);
       cullT -= rdt;
@@ -4406,7 +4904,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         benchGate--;
         cull();
       }
-    } else draw(rdt);
+    } else if (!BATCH_STEPS || (!held && stepLeft === 0)) draw(rdt);
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
@@ -4436,10 +4934,39 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
-    if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+    if (mode === "map") {
+      if (e.code === "KeyM" || e.code === "Escape") press("close");
+      return;
+    }
+    if (chestKey) {
+      if (e.code === "Escape") build("closeChest");
+      return;
+    }
+    if (e.code === "KeyB") { build("toggle"); return; }
+    if (building) {
+      if (e.code === "KeyR") { build("rotate"); return; }
+      if (e.code === "KeyX") { build("removal"); return; }
+      if (e.code === "KeyE") { build("place"); return; }
+      if (e.code === "BracketRight") { build("next"); return; }
+      if (e.code === "BracketLeft") { build("previous"); return; }
+      if (e.code === "Escape") { build("toggle"); return; }
+    }
     keys.add(e.code);
     if (e.code === "KeyJ") press("attackDown");
-    if (e.code === "KeyK" || e.code === "Space") press("dodge");
+    if (e.code === "KeyK" || e.code === "Space") {
+      if (e.code === "Space" && mode === "dead") {
+        e.preventDefault();
+        if (P.deadT >= 0.45) press("wake");
+        return;
+      }
+      press("dodge");
+    }
+    if (e.code === "Enter" && mode === "dead") {
+      e.preventDefault();
+      press("wake");
+      return;
+    }
     if (e.code === "KeyE") press("interact");
     if (e.code === "KeyF") press("blockDown");
     if (e.code === "KeyQ") press("ember");
@@ -4449,7 +4976,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (e.code === "KeyM") {
       if (mode === "play") openMap(null);
-      else if (mode === "map") press("close");
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyG") press("steed");
@@ -4487,6 +5013,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function press(p: Press) {
     audio.unlock();
+    if (building && (p === "attackDown" || p === "attackUp" || p === "blockDown" || p === "ember" || p === "lock")) return;
+    if (chestKey && p === "close") { build("closeChest"); return; }
+    if (chestKey && p !== "title") return;
     switch (p) {
       case "attackDown":
         if (mode !== "play" || P.dead) return;
@@ -4695,13 +5224,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function worldFlag(f: string) {
+    const o = online;
     return rpc<Record<string, boolean>>("vm_world_flag", { p_flag: f }).then((flagsNow) => {
-      online?.room.event({ k: "flag", f }, true);
+      if (o && online === o) {
+        if (o.room.sessionBound && flagsNow[f] === true) applyWorldFlag(f);
+        o.room.event({ k: "flag", f }, true);
+      }
       return flagsNow;
     });
   }
 
-  /** World progress made by anyone (an event, or the server's answer to a heartbeat). */
+  /** World progress made by anyone (a legacy peer event or an authoritative realm response). */
   function applyWorldFlag(f: string) {
     worldFlags[f] = true;
     if (f === "slab" && !flags.slab) {
@@ -4742,6 +5275,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
+        if (key === "wgc") openSoloBoneGate();
         if (r.dup) return;
         if (r.shared) questHint();
         lootDrops(r.drops);
@@ -4755,6 +5289,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       })
       .catch(netError);
+  }
+
+  function openSoloBoneGate() {
+    if (online?.realm.solo && !worldFlags.citadel_gate) {
+      void worldFlag("citadel_gate").then(() => applyWorldFlag("citadel_gate")).catch(() => {});
+    }
   }
 
   /** A blow on a boss: the server prices it against the shared health pool. Returns a local estimate for the number. */
@@ -4895,7 +5435,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (ev.to !== me) return;
         const src = String(ev.src ?? "");
         env.hurtPlayer(Math.min(60, num(ev.d)), num(ev.sx, P.x), num(ev.sz, P.z), {
-          knock: num(ev.kn, 1), unblockable: !!ev.ub, parryable: !!ev.pa,
+          knock: num(ev.kn, 1), unblockable: !!ev.ub, parryable: !!ev.pa, src,
           source: ev.pa ? { stagger: (t: number) => o.room.event({ k: "parry", src, t }, true) } : undefined,
         });
         return;
@@ -4971,7 +5511,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.zone === "over") audio.bell(0.22, 330);
         return;
       case "revive":
-        if (ev.to === me && P.dead) {
+        if (ev.to === me && P.dead && !waking) {
           P.dead = false;
           P.hp = Math.round(P.maxHp * 0.4);
           P.action = "none";
@@ -5044,6 +5584,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         o.room.aloneHint = h.online <= 1;
         o.sa?.heard(h.lease, h.zone ?? P.zone, Date.now(), sent);
+        o.room.refreshSessions();
       })
       .catch(() => {
         /* a missed beat: the next one retries */
@@ -5121,9 +5662,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ progression, quests and shops
+  const questContent = () => soloSession() ? 2 : online && "content" in online && typeof online.content === "number" ? online.content : 1;
+
   function questCtx(): QuestCtx {
     return {
-      level, zone: P.zone, x: P.x, z: P.z,
+      level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
+      act1Missions: online?.act1Missions ?? false,
+      hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
       worldFlag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
@@ -5181,6 +5726,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     codex.z.push(z);
     checkDeeds();
   }
+  function surveyHere() {
+    if (cold || (fadeTarget === 1 && fade < 1) || P.dead || !online) return;
+    if (revealSurvey(codex.survey ??= {}, P.zone, P.x, P.z)) saveCodex(codexId, codex);
+  }
   function showTip(id: string) {
     if (codex.t.includes(id) || !TIPS[id] || mode !== "play" || (tip && performance.now() - tip.at < 9000)) return;
     codex.t.push(id);
@@ -5209,6 +5758,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     tipT -= dt;
     if (tipT > 0) return;
     tipT = 0.5;
+    surveyHere();
     noteZone(P.zone);
     let seen = false;
     for (const m of mobs) {
@@ -5325,6 +5875,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const rx = dead(gp.axes[2] ?? 0);
     const ry = dead(gp.axes[3] ?? 0);
     if (rx || ry) {
+      if (building) buildAim = null;
       camYaw -= rx * 2.6 * rdt;
       camPitch = THREE.MathUtils.clamp(camPitch + ry * 1.5 * rdt, -0.15, 1.05);
       lookT = 0;
@@ -5340,9 +5891,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (PAD_UP[i]) press(PAD_UP[i]);
         continue;
       }
-      if (i === 9) press(mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
+      if (chestKey && (i === 1 || i === 9)) { build("closeChest"); continue; }
+      if (i === 10 && mode === "play" && !chestKey) { build("toggle"); continue; }
+      if (building && mode === "play") {
+        if (i === 0 || i === 7) { build("place"); continue; }
+        if (i === 1) { build("toggle"); continue; }
+        if (i === 2) { build("removal"); continue; }
+        if (i === 3) { build("rotate"); continue; }
+        if (i === 14 || i === 15) { build(i === 14 ? "previous" : "next"); continue; }
+      }
+      if (i === 9) press(chestKey ? "close" : mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
       else if (i === 1) press(mode === "play" ? "dodge" : "close");
-      else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : "interact");
+      else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : mode === "dead" ? "wake" : "interact");
       else if (PAD_DOWN[i]) press(PAD_DOWN[i]);
     }
     if (any && !padOn) {
@@ -5401,7 +5961,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         let paid = false;
         for (const [id, st] of Object.entries(quests)) {
           const def = QUEST_BY_ID[id];
-          if (!def?.shared) continue;
+          if (!def?.shared || !questOpen(def, questContent())) continue;
           const old = was[id];
           if (!old) {
             audio.quest();
@@ -5427,8 +5987,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questTick() {
     if (!online || mode === "title" || mode === "create" || mode === "loading") return;
     if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
-    for (const id of autoStarts(quests, level)) questCall(id, "start");
     const ctx = questCtx();
+    for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
     for (const id of readyToStep(quests, ctx)) {
       const step = QUEST_BY_ID[id].steps[quests[id].s];
       // a "reach" is checked against the saved position: save it first
@@ -5438,7 +5998,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function questCall(id: string, op: "start" | "step", beatFirst = false, then?: (r: QuestJson) => void) {
     const o = online;
-    if (!o) return;
+    if (!o || !questOpen(QUEST_BY_ID[id], questContent())) return;
     const now = performance.now();
     if ((questWait.get(id) ?? 0) > now) return;
     questWait.set(id, now + 60000);
@@ -5475,7 +6035,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
       // the last road of this chapter ends here
-      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE)) {
+      if (id === "q_wasteland" || (id === "q_keep" && questContent() < 2)) {
         ending = id === "q_wasteland" ? "graveking" : "finlay";
         setTimeout(() => {
           if (mode === "play" || mode === "reward") {
@@ -5561,6 +6121,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    homestead = emptyHomestead();
+    homeReady = building = removing = homeBusy = false;
+    chestKey = null;
+    homeView?.refresh(homestead, false);
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -5570,12 +6134,31 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const r of o.remotes.values()) r.remove();
     o.remotes.clear();
     online = null;
+    seamState.clear();
+    strikeIds.clear();
+    miningBusy = false;
     for (const m of mobs) m.setPuppet(false);
     for (const b of bosses.values()) b.setPuppet(false);
     pendingRevive = null;
   }
 
   // ------------------------------------------------------------ public api
+  function savedZone(id: string, shared: boolean): ZoneId | null {
+    if (!Object.hasOwn(ZONES, id)) return null;
+    const target = id as ZoneId;
+    if (target !== "castle" && !zones.has(target) && !ZONE_BUILDERS[target]) return null;
+    const reachable = new Set<ZoneId>(["over"]);
+    for (const zone of reachable) {
+      if (zone === target) return zone;
+      for (const p of PORTALS) {
+        if (p.from !== zone || !portalOpen(p, shared)) continue;
+        if (p.id === "over_castle" && !flags.entered && !hasEdge()) continue;
+        reachable.add(p.to);
+      }
+    }
+    return null;
+  }
+
   function beginPlay() {
     buildInteracts();
     syncGear();
@@ -5594,7 +6177,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (online) online.runner = online.room.isRunner;
     spawnMobs();
     setZone(P.zone);
-    if (P.zone === "castle" && P.z > DUN.galleryZ1 && !flags.cookie && dun) {
+    if (P.zone === "castle" && P.z > DUN.galleryZ1 && !flags.nursery && !flags.cookie && dun) {
       P.x = dun.anchors.nurseryDoor.x;
       P.z = dun.anchors.nurseryDoor.z - 2;
     }
@@ -5602,12 +6185,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   const api: GameApi = {
+    piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
+    build,
+    aimBuild(x, y) {
+      if (!building) return;
+      const rect = canvas.getBoundingClientRect();
+      buildAim ??= new THREE.Vector2();
+      buildAim.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
+      updateBuild();
+    },
+    chest(type, id) {
+      if (chestKey) void changePlot({ type, key: chestKey, id });
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
       perfHud.dispose();
       steed?.dispose();
       leaveOnline();
+      homeView?.dispose();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -5667,7 +6263,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     },
     use: useItem,
+    recall: recallHome,
     craft: doCraft,
+    upgradeStation(key) {
+      void changePlot({ type: "upgrade", key }, "Station upgraded to tier 2.");
+    },
     enchant(uid: string, mod: string) {
       if (!online || stationNear !== "enchanter") return;
       const o = online;
@@ -5750,7 +6350,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       localStorage.setItem("veyrmarch.muted.music", m ? "1" : "0");
       push();
     },
-    startOnline(realm, e) {
+    async startOnline(realm, e, isCurrent) {
+      if (disposed || !isCurrent()) return;
       audio.unlock();
       leaveOnline();
       const c = e.character;
@@ -5828,16 +6429,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lastShrine = null;
       for (const k of Object.keys(worldFlags)) delete worldFlags[k];
       for (const [f, on] of Object.entries(w.flags ?? {})) if (on) worldFlags[f] = true;
+      coldDue = false;
       if (mem.x !== null && mem.z !== null) {
-        P.x = mem.x;
-        P.z = mem.z;
-        P.yaw = mem.yaw;
-        P.zone = mem.zone && mem.zone in ZONES ? (mem.zone as ZoneId) : mem.dungeon ? "castle" : "over";
-        if (!zones.has(P.zone) && P.zone !== "castle") {
-          P.zone = "over";
-          P.x = SPAWN.x;
-          P.z = SPAWN.z;
+        const zone = savedZone(mem.zone ?? (mem.dungeon ? "castle" : "over"), !realm.solo);
+        if (zone && !zones.has(zone)) {
+          const ready = await ensureZone(zone);
+          if (disposed || !isCurrent()) return;
+          if (!ready) throw new Error(`Couldn't load ${ZONES[zone].name}. Try entering the world again.`);
         }
+        P.zone = zone ?? "over";
+        P.x = zone ? mem.x : SPAWN.x;
+        P.z = zone ? mem.z : SPAWN.z;
+        P.yaw = zone ? mem.yaw : SPAWN.yaw;
       } else {
         // first time in this world: wake by the bell, a step apart from whoever is already here
         coldDue = !BENCH && realm.solo && c.level <= 1 && !flags.talked && codex.falls === 0 && Object.keys(codex.k).length === 0;
@@ -5853,29 +6456,57 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           P.z = r.z;
         }
       }
+      P.y = groundAt(P.x, P.z);
       Object.assign(P, { dead: false, action: "none", kx: 0, kz: 0, vx: 0, vz: 0, stam: P.maxStam });
-      const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone);
+      const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone, e.session
+        ? { cid: e.session, read: () => realm.call<PeerSession[]>("vm_peer_sessions", { p_world: w.id, p_char: c.id }) } : undefined);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
+        act1Missions: realm.solo,
+        mining: null,
       };
+      const session = online;
+      if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
+        if (online === session && available === true) {
+          session.act1Missions = true;
+          push();
+        }
+      }).catch(() => {});
+      if (realm.backend.kind === "supabase") {
+        const session = online;
+        session.hostedQuestIds = new Set();
+        void hostedQuestCatalogue(realm.backend.kind, rpc).then((ids) => {
+          if (online !== session) return;
+          session.hostedQuestIds = ids;
+          push();
+        });
+      }
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
+      if (realm.solo) (realm.backend as SoloBackend).loadHomestead(c.id).then((plot) => {
+        if (online?.room !== room) return;
+        homestead = plot;
+        homeReady = true;
+        homeView?.refresh(plot, true);
+        push();
+      }).catch(netError);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;
       room.onStatus = () => push();
       room.onRole = () => applyRole();
       buildPlayer();
+      loadMining();
       const enter = () =>
         fadeThen(() => {
           beginPlay();
           if (coldDue) startCold();
+          surveyHere();
           placeAt = performance.now();
           placeBoss = false;
           setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);
         });
-      if (!zones.has(P.zone)) void ensureZone(P.zone).then(enter);
-      else enter();
+      enter();
     },
   };
 
@@ -6071,7 +6702,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const n = npcs.find((x) => x.def.id === id);
       return n ? { x: n.x, z: n.z } : null;
     },
-    nodes: (kind: string) => (world ? world.nodes.filter((n) => n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
+    nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
     anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {
       P.action = "none";
@@ -6114,6 +6745,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return {
         cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: o.sa?.lease.view(now) ?? null, stale: o.sa ? o.room.seq.stale : null, dup: o.sa ? o.room.seq.dup : null, refused: o.sa ? { ...o.sa.refused } : null, snapAge: null,
         peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: o.sa ? o.room.seq.q(p.cid) : null })),
+        sessionDrops: o.room.sessionDrops,
         world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags },
       };
     },
@@ -6134,6 +6766,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // test builds only (`vite` dev, or a build with VITE_MP_TEST=1): the production bundle must not carry it (web/scripts/mp/forge.test.mjs)
     ...(import.meta.env.DEV || import.meta.env.VITE_MP_TEST === "1"
       ? {
+          homesteadTestFund: async (materials: [string, number][]) => {
+            const o = online;
+            if (!o?.realm.solo || P.zone !== "over") throw new Error("Solo homestead required");
+            const backend = o.realm.backend as SoloBackend;
+            for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
+            setItems((await o.realm.character(o.charId)).items);
+          },
+          mining: () => ({
+            available: online?.mining === true,
+            nodes: (zones.get(P.zone)?.nodes ?? []).filter((n): n is SeamNode => !!n.seam)
+              .map((n) => ({ id: n.id, ore: n.kind, x: n.x, z: n.z, left: nodeLeft(n), hits: n.max })),
+          }),
           /** injects a raw event, or with `{ raw: bundle }` a raw bundle, as this client: for the security scenarios */
           forge: (ev: Ev | { raw: Record<string, unknown> }) => {
             if (!online) return "mp-forge: offline";
@@ -6232,6 +6876,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           programKeys: (renderer.info.programs ?? []).map((p) => hash(p.cacheKey)).sort(),
           textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, jsHeapUsed: heap ?? null,
         };
+      },
+      homesteadScreen: (x: number, z: number) => {
+        const v = new THREE.Vector3(x, 0, z).project(camera);
+        const box = canvas.getBoundingClientRect();
+        return { x: box.left + (v.x + 1) * box.width / 2, y: box.top + (1 - v.y) * box.height / 2 };
+      },
+      homesteadReload: async (pieces?: Piece[]) => {
+        const o = online;
+        if (!o?.realm.solo) return;
+        const backend = o.realm.backend as SoloBackend;
+        if (import.meta.env.DEV && pieces) {
+          for (const id of ["mat_wood", "mat_stone", "mat_iron", "mat_fibre", "mat_copper"])
+            await backend.exec("select vm_add_item($1, $2, 40)", [o.charId, id]);
+          await backend.exec("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v",
+            ["homestead." + o.charId, JSON.stringify({ pieces, chests: {}, bed: null })]);
+        }
+        homestead = await backend.loadHomestead(o.charId);
+        homeView?.refresh(homestead, true);
+        const c = await o.realm.call<CharacterJson>("vm_character", { p_char: o.charId });
+        setItems(c.items);
       },
       /** the last frame's draws summed by category, by owner and by pass, the share tagged, and the heaviest `n` */
       attribution: (n = 20) => {

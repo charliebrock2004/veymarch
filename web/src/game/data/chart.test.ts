@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chartOf, chartPoint } from "./chart.ts";
+import { decodeSurvey, encodeSurvey, exploredPercent, pointRevealed, revealSurvey, type Discovery } from "./discovery.ts";
 import { PORTALS, SHRINES, ZONES, ZONE_IDS, toWorld } from "./zones.ts";
 
 const base = { zone: "over" as const, me: { x: 10, z: 20, yaw: 0 }, shrines: new Set(["hearthfen"]), visited: ["over"], objective: null, allies: [] };
@@ -28,7 +29,8 @@ test("a way to a land not yet visited is drawn without that land's name", () => 
 test("the nine lands keep their order and names; unvisited ones are flagged, the current one is marked", () => {
   const c = chartOf({ ...base, zone: "kingdom", me: { x: 3000, z: 0, yaw: 1 }, visited: ["over"] });
   assert.deepEqual(c.lands.map((l) => l.id), ZONE_IDS);
-  assert.equal(c.lands.length, 9);
+  assert.equal(c.lands.filter((l) => l.id !== "mine").length, 9);
+  assert.equal(c.lands.at(-1)?.id, "mine", "the optional mine is appended without reordering the nine lands");
   assert.deepEqual(c.lands.filter((l) => l.visited).map((l) => l.id), ["over", "kingdom"]);
   assert.deepEqual(c.lands.filter((l) => l.here).map((l) => l.id), ["kingdom"]);
   for (const l of c.lands) assert.equal(l.name, ZONES[l.id].name);
@@ -71,4 +73,45 @@ test("an objective reached through a door is named by its land, not marked at th
   const c = chartOf({ zone: "over", me: { x: 0, z: 0, yaw: 0 }, shrines: new Set(), visited: ["over", p.to], objective: { x: w.x, z: w.z, text: "Go on", land: p.to }, allies: [] });
   assert.equal(c.marks.some((m) => m.k === "goal"), false);
   assert.equal(c.goalElsewhere, ZONES[p.to].name);
+});
+
+test("survey reveals a circle in local metres, expands as the player walks, and is idempotent", () => {
+  const survey: Discovery = {};
+  const b = ZONES.kingdom.bounds;
+  assert.equal(exploredPercent(decodeSurvey()), 0);
+  assert.equal(revealSurvey(survey, "kingdom", 3010, 20), true);
+  assert.equal(revealSurvey(survey, "kingdom", 3010, 20), false);
+  const first = decodeSurvey(survey.kingdom);
+  assert.equal(encodeSurvey(first), survey.kingdom);
+  assert.equal(survey.kingdom!.length, 256);
+  assert.ok(pointRevealed(first, b, 10, 20));
+  assert.ok(pointRevealed(first, b, 30, 20));
+  assert.ok(!pointRevealed(first, b, 32, 42), "the diagonal of the sample square is still fogged");
+  assert.ok(!pointRevealed(first, b, 3010, 20), "point queries use local coordinates");
+  assert.ok(exploredPercent(first) > 0);
+  assert.equal(revealSurvey(survey, "kingdom", 3090, 90), true);
+  assert.ok(exploredPercent(decodeSurvey(survey.kingdom)) > exploredPercent(first));
+  assert.equal(survey.over, undefined);
+});
+
+test("survey gates people and shops, not the player, objective, or known navigation pins", () => {
+  const survey: Discovery = {};
+  const places = [
+    { k: "npc", x: 3010, z: 20, label: "Local person" },
+    { k: "shop", x: 3090, z: 90, label: "Distant store" },
+  ] as const;
+  const input = { ...base, zone: "kingdom" as const, me: { x: 3010, z: 20, yaw: 0 },
+    places, objective: { x: 3100, z: 100, text: "Distant objective" } };
+  const fresh = chartOf(input);
+  assert.equal(fresh.explored, 0);
+  assert.deepEqual(fresh.me, { x: 10, z: 20, yaw: 0 });
+  assert.ok(fresh.marks.some((m) => m.k === "goal"));
+  assert.ok(fresh.marks.some((m) => m.k === "way" && m.label === "A way on"));
+  assert.ok(!fresh.marks.some((m) => m.k === "npc" || m.k === "shop"));
+  revealSurvey(survey, "kingdom", 3010, 20);
+  const nearby = chartOf({ ...input, survey: survey.kingdom });
+  assert.deepEqual(nearby.marks.filter((m) => m.k === "npc"), [{ k: "npc", x: 10, z: 20, label: "Local person" }]);
+  assert.ok(!nearby.marks.some((m) => m.k === "shop"));
+  revealSurvey(survey, "kingdom", 3090, 90);
+  assert.ok(chartOf({ ...input, survey: survey.kingdom }).marks.some((m) => m.k === "shop" && m.label === "Distant store"));
 });

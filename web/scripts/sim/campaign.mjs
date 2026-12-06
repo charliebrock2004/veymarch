@@ -2,7 +2,7 @@
 // report.py). Deterministic expected values, read from web/server/seed.sql and the TS data files; the game does not
 // import it. Run from anywhere:
 //   node web/scripts/sim/campaign.mjs                  the filed tables, then crowns with caches, walls and bounties
-//   node web/scripts/sim/campaign.mjs --reference      only the part that must equal Docs/design/sim/RESULTS_2026-11-29_corrected.md
+//   node web/scripts/sim/campaign.mjs --reference      campaign tables without the extra crowns table
 //   node web/scripts/sim/campaign.mjs --python         the Python model as it is, faults included (with --reference:
 //                                                      Docs/design/sim/RESULTS_2026-11-29.md, the results first filed)
 //   node web/scripts/sim/campaign.mjs --before <ref>   also run the data at git <ref> and print what changed
@@ -56,8 +56,9 @@ export async function loadData(webRoot = WEB_ROOT) {
 
 // ---- model (campaign.py) ---------------------------------------------------------------------------------------
 
+const ACT_I_ADDITIONS = ["q_first_hearth", "q_stilt_camp", "q_bridge_timber"];
 const ACTS = [
-  { act: "I", zones: ["over", "castle"], mains: ["q_bell", "q_cookie", "q_gate"], sides: ["q_wolves", "q_mara", "q_penn"], bosses: ["cookie"] },
+  { act: "I", zones: ["over", "castle"], mains: ["q_bell", "q_cookie", "q_gate"], sides: ["q_wolves", "q_mara", "q_penn", ...ACT_I_ADDITIONS], bosses: ["cookie"] },
   { act: "II", zones: ["kingdom", "hunt", "kennel"], mains: ["q_oath", "q_collar"], sides: ["q_coal", "q_patrol", "q_hounds", "q_stew", "q_hides"], bosses: ["boe"] },
   { act: "III", zones: ["mire", "keep"], mains: ["q_causeway", "q_keep"], sides: ["q_witches"], bosses: ["finlay"] },
   { act: "IV", zones: ["waste", "citadel"], mains: ["q_wasteland"], sides: ["q_last_rites"], bosses: ["grave_king"] },
@@ -111,6 +112,7 @@ const FILED_GATE_LEVEL = { q_keep: 11, q_wasteland: 15 };
 
 export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) {
   const { spawns, quests: Q, bosses: BOSS, LEVEL_XP } = data;
+  const chosenSides = (ids, p) => ids.filter((id) => Q[id] && p.sides.has(id));
   const crownEv = {};
   for (const [kind, item, n, chance] of data.loot) if (item === "coin_crown") crownEv[kind] = n * chance;
   const xpOf = (kind) => mobXp[kind] ?? 0;
@@ -149,12 +151,12 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) 
   const questGain = (qid, p) => reward(qid) + extraKills(qid, p).xp;
 
   /** per act: XP at start and end, levels, and crowns (quests, bosses, foe loot) by act end */
-  function run(p) {
+  function run(p, acts = ACTS) {
     let xp = 0, cr = 0;
-    return ACTS.map((a) => {
+    return acts.map((a) => {
       const start = xp;
       for (const z of a.zones) { const g = zoneGain(z, p); xp += g.xp; cr += g.cr; }
-      for (const qid of [...a.mains, ...a.sides.filter((s) => p.sides.has(s))]) {
+      for (const qid of [...a.mains, ...chosenSides(a.sides, p)]) {
         const g = extraKills(qid, p); xp += g.xp; cr += g.cr;
         xp += reward(qid); cr += Q[qid].rewards.crowns;
       }
@@ -169,7 +171,7 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) 
       for (const z of before) xp += zoneGain(z, p).xp;
       const prior = ACTS.filter((a) => a.zones.every((z) => before.includes(z)));
       for (const a of prior) {
-        for (const qid of [...a.mains, ...a.sides.filter((s) => p.sides.has(s))]) xp += questGain(qid, p);
+        for (const qid of [...a.mains, ...chosenSides(a.sides, p)]) xp += questGain(qid, p);
         for (const b of a.bosses) xp += BOSS[b].xp;
       }
       // partial acts: quests whose zones are all already counted (e.g. q_causeway before q_keep)
@@ -190,7 +192,7 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) 
       const paid = !(corrected && first.steps.some((st) => st.k === "boss"));
       const mid = xp + zoneGain(a.zones[0], p).xp + (paid ? first.rewards.xp : 0);
       for (const z of a.zones) xp += zoneGain(z, p).xp;
-      for (const qid of [...a.mains, ...a.sides.filter((s) => p.sides.has(s))]) xp += Q[qid].rewards.xp + extraKills(qid, p).xp;
+      for (const qid of [...a.mains, ...chosenSides(a.sides, p)]) xp += Q[qid].rewards.xp + extraKills(qid, p).xp;
       for (const b of a.bosses) xp += BOSS[b].xp;
       return levelOf(mid);
     });
@@ -209,7 +211,7 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) 
     for (const [t, v] of seq) {
       if (t === "zones") xp += v.reduce((a, z) => a + zoneGain(z, p).xp, 0);
       else if (t === "q") xp += questGain(v, p);
-      else if (t === "sides") xp += v.filter((s) => p.sides.has(s)).reduce((a, s) => a + questGain(s, p), 0);
+      else if (t === "sides") xp += chosenSides(v, p).reduce((a, s) => a + questGain(s, p), 0);
       else { out.push({ boss: v, level: levelOf(xp), xp: round(xp) }); xp += BOSS[v].xp; }
     }
     return out;
@@ -248,8 +250,13 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) 
 
 // ---- report (report.py) ----------------------------------------------------------------------------------------
 
-/** The text of the filed results (Docs/design/sim/RESULTS_2026-11-29_corrected.md), from the data. */
-export function referenceReport(data, corrected = true) {
+/** The campaign tables, with a replay of the original filed quest roster when requested. */
+export function referenceReport(data, corrected = true, originalRoster = false) {
+  if (originalRoster) {
+    const quests = { ...data.quests };
+    for (const id of ACT_I_ADDITIONS) delete quests[id];
+    data = { ...data, quests };
+  }
   const m = model(data, data.mobXp, {}, corrected);
   const ec = model(data, { ...data.mobXp, ...EC07_MOB }, EC07_QUEST, corrected);
   const L = [];
@@ -294,6 +301,25 @@ export function crownsReport(data, corrected = true) {
 
 export const fullReport = (data, corrected = true) => referenceReport(data, corrected) + "\n" + crownsReport(data, corrected);
 
+export function chapterTwoReport(data, corrected = true) {
+  const additions = Object.values(data.quests).filter((q) => !q.main && q.chapter === 2).map((q) => q.id);
+  if (!additions.length) return "";
+  const m = model(data, data.mobXp, {}, corrected);
+  const acts = ACTS.map((a) => a.act === "IV" ? { ...a, sides: [...a.sides, ...additions] } : a);
+  const profile = PROFILES.at(-1);
+  const before = m.run(profile).at(-1);
+  const after = m.run({ ...profile, sides: new Set([...profile.sides, ...additions]) }, acts).at(-1);
+  return [
+    "### Chapter II side missions (EC-00 completionist; original profiles above for comparison)",
+    "",
+    "| Act IV end | XP | Level | Crowns (quests, bosses, foe loot) |",
+    "| --- | ---: | ---: | ---: |",
+    `| Without the new missions | ${num(before.end)} | L${before.endLevel} | ${num(before.crowns)} |`,
+    `| With all ${additions.length} new missions | ${num(after.end)} | L${after.endLevel} | ${num(after.crowns)} |`,
+    "",
+  ].join("\n");
+}
+
 // ---- command line ----------------------------------------------------------------------------------------------
 
 /** The report for the data files as they are at a git ref. */
@@ -325,7 +351,8 @@ async function main(argv) {
   }
   const data = await loadData(arg("--root") ? resolve(arg("--root")) : WEB_ROOT);
   const corrected = !argv.includes("--python");
-  const after = argv.includes("--reference") ? referenceReport(data, corrected) : fullReport(data, corrected);
+  const extended = chapterTwoReport(data, corrected);
+  const after = argv.includes("--reference") ? referenceReport(data, corrected, !corrected) : fullReport(data, corrected) + (extended ? "\n" + extended : "");
   const ref = arg("--before");
   if (!ref) return void process.stdout.write(after);
   const before = reportAt(ref, argv.filter((a) => a === "--python" || a === "--reference"));

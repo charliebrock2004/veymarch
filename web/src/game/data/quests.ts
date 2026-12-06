@@ -49,6 +49,8 @@ export type QuestDef = {
   thanks: string[];
   requires: string[];
   level: number;
+  /** Requires the same realm content as the Chapter II roads. */
+  chapter?: 2;
   /**
    * A party mission: taking it gives it to the party, a step one member passes is passed for all
    * on that step, and each is paid once (server/schema.sql, vm_quest). Only for side work whose
@@ -182,6 +184,38 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 60, crowns: 15, items: [] },
   },
   {
+    id: "q_first_hearth", shared: true, name: "Where the Hearth Was Lit", main: false, giver: "v3", requires: ["q_bell"], level: 2,
+    offer: ["They lit the first hearth on a stone, not in a house. Go see what they carved on it.", "Then follow the path east to the ruined shrine. Come tell me which has stood the years better."],
+    thanks: ["A hearth needs someone to tend it. Stone can wait."],
+    steps: [
+      { k: "reach", zone: "over", x: -34, z: 62, r: 8, text: "Find the first hearth stone", sub: "West of the forest path, beyond the creek" },
+      { k: "reach", zone: "over", x: 40, z: 115.6, r: 8, text: "Visit the ruined shrine", sub: "Take the east fork deeper in the forest" },
+      { k: "talk", npc: "v3", text: "Speak to Old Mabry", sub: "Near the workshop lane in Hearthfen" },
+    ],
+    rewards: { xp: 65, crowns: 12, items: [["cons_bandage", 1]] },
+  },
+  {
+    id: "q_stilt_camp", shared: true, name: "Smoke on Stilts", main: false, giver: "v2", requires: ["q_bell"], level: 3,
+    offer: ["I used to cut kindling beyond the creek. Now the goblins up on their stilts throw stones at anyone on the path.", "Drive off two of them. The one in the red cap is another matter."],
+    thanks: ["I'll leave the axe by the door tonight. Might be I can use it for wood tomorrow."],
+    steps: [
+      { k: "reach", zone: "over", x: -42, z: 96, r: 14, text: "Find the goblin stilt camp", sub: "Take the west fork of the forest path" },
+      { k: "kill", kind: "goblin", n: 2, text: "Drive off two goblins", sub: "Among the huts on stilts" },
+      { k: "talk", npc: "v2", text: "Report back to Edda", sub: "By the cottages in Hearthfen" },
+    ],
+    rewards: { xp: 90, crowns: 20, items: [["cons_bandage", 2]] },
+  },
+  {
+    id: "q_bridge_timber", shared: true, name: "Timber over Stone", main: false, giver: "bramble", requires: ["q_bell"], level: 2,
+    offer: ["Corrin wants to know if the patch across the Kingsbridge will take a loaded cart. I don't trust it with a boot.", "Go look at the timber and report back. No need to trouble the gate."],
+    thanks: ["I'll tell Corrin to unload before he crosses. We can carry sacks. We can't carry a cart out of the river."],
+    steps: [
+      { k: "reach", zone: "over", x: 82, z: 0, r: 5, text: "Inspect the timber patch", sub: "Take the east road to the middle of the Broken Kingsbridge" },
+      { k: "talk", npc: "bramble", text: "Tell Captain Bramble about the bridge", sub: "He patrols the Hearthfen palisade" },
+    ],
+    rewards: { xp: 55, crowns: 14, items: [] },
+  },
+  {
     id: "q_coal", name: "Coal for the Forge", main: false, giver: "holt", requires: ["q_gate"], level: 4,
     offer: ["Quarry's on the east hill. Four coal and I'll fold you a steel ingot. A copper pick will break it loose."],
     thanks: ["Black and dry. Here's your steel."],
@@ -223,6 +257,51 @@ export const QUESTS: QuestDef[] = [
     steps: [{ k: "give", item: "mat_hound_hide", n: 3, npc: "brannoc", text: "Bring Brannoc three hound hides", sub: "Blackwood wolves and the kennel hounds" }],
     rewards: { xp: 260, crowns: 90, items: [["arm_hound_hands", 1]] },
   },
+  // ------------------------------------------------------------ Harrenvale commissions
+  {
+    id: "q_wenna_road", shared: true, name: "A Fair Toll", main: false, giver: "wenna", requires: ["q_gate"], level: 5,
+    offer: ["A cart can pay the gate or the men with knives. It can't pay both. Dunn saw where the men lie up."],
+    thanks: ["I'll send a cart at first light. If it gets through, you'll have cheaper bread. Not fresh bread. Cheaper."],
+    steps: [
+      { k: "talk", npc: "watch1", text: "Ask Dunn about the missing carts", sub: "The west gate of Harrenvale", lines: ["Two of them by the rise west of town. They let the empty carts through."] },
+      { k: "kill", kind: "bandit", n: 2, text: "Drive off two road bandits", sub: "The rise west of Harrenvale" },
+      { k: "talk", npc: "wenna", text: "Report back to Wenna", sub: "The Harrenvale market" },
+    ],
+    rewards: { xp: 140, crowns: 45, items: [["cons_bread", 2]] },
+  },
+  {
+    id: "q_odo_board", name: "The Empty Board", main: false, giver: "odo", requires: ["q_gate"], level: 5,
+    offer: ["The stew's for the watch. I've a whole board of people who won't see a bowl of it. Boars are rooting up the north fields. Bring me four cuts and I'll see what's left after the bones."],
+    thanks: ["That'll fill the board. Here's a roast from the last batch. Eat it before somebody puts a price on it."],
+    steps: [
+      { k: "reach", zone: "kingdom", x: -60, z: 72, r: 24, text: "Go to the north-west grazing fields", sub: "Beyond the north gate, west of the hunters' road" },
+      { k: "kill", kind: "boar", n: 2, text: "Hunt two boars", sub: "Boars in the north-west fields carry raw meat" },
+      { k: "give", npc: "odo", item: "mat_meat", n: 4, text: "Bring Odo four raw meat", sub: "The Gilded Ox in Harrenvale" },
+    ],
+    rewards: { xp: 150, crowns: 55, items: [["cons_roast", 1]] },
+  },
+  {
+    id: "q_holt_rivets", name: "Rivets Before Rain", main: false, giver: "holt", requires: ["q_gate"], level: 6,
+    offer: ["Brannoc says the rain gets into the watch's shields. I say the rivets were too short. Ask him what he needs before I make the wrong thing twice."],
+    thanks: ["Broad heads. He could have said that the first time. I'll hammer the lot before the weather turns."],
+    steps: [
+      { k: "talk", npc: "brannoc", text: "Ask Brannoc about the watch's shields", sub: "The armourer's yard in Harrenvale", lines: ["Broad heads, not long shanks. Three iron will do the lot. Don't let him tell you otherwise."] },
+      { k: "reach", zone: "kingdom", x: 125, z: 52, r: 24, text: "Visit the east quarry", sub: "On the hill east of Harrenvale; iron seams need an iron pick" },
+      { k: "give", npc: "holt", item: "mat_iron", n: 3, text: "Bring Holt three iron", sub: "The smithy in Harrenvale" },
+    ],
+    rewards: { xp: 180, crowns: 55, items: [["mat_steel", 1]] },
+  },
+  {
+    id: "q_voss_lamps", shared: true, name: "Lamps on the Road", main: false, giver: "voss", requires: ["q_oath"], level: 6,
+    offer: ["The road's ours on parchment. I would like it to be ours after dark. Take word to the gate watch and walk as far as the old camp. I want to know where to hang the lamps."],
+    thanks: ["Two lamps at the turn, then. I'll pay for oil. The fortress can pay for its own dark."],
+    steps: [
+      { k: "talk", npc: "watch3", text: "Speak with Osk at the south gate", sub: "The south gate and the road below it", lines: ["At the turn, where it starts to climb. Put a lamp there and a carter can see who's asking him to stop."] },
+      { k: "reach", zone: "kingdom", x: 96, z: -82, r: 24, text: "Walk the Kingsroad to the old bandit camp", sub: "The road south-east of Harrenvale" },
+      { k: "talk", npc: "voss", text: "Report the route to Voss", sub: "His hall at the top of town" },
+    ],
+    rewards: { xp: 120, crowns: 45, items: [] },
+  },
   {
     id: "q_witches", shared: true, name: "The Bell Witches", main: false, giver: "liss", requires: ["q_causeway"], level: 11,
     offer: ["Two witches have taken to ringing the drowned bells at dusk. Every time they do, someone in Drear doesn't wake.", "Make them stop. I'll make it worth the walk."],
@@ -263,6 +342,40 @@ export const QUESTS: QuestDef[] = [
       { k: "give", npc: "caldus", item: "mat_grave_dust", n: 4, text: "Bring Caldus grave dust", sub: "Skeletons and ghosts leave it behind", lines: ["Dust to the censer. They will sleep now."] },
     ],
     rewards: { xp: 1200, crowns: 300, items: [["cons_last_rites", 2], ["mat_grave_iron", 2]] },
+  },
+  {
+    id: "q_last_drummer", name: "The Last Drummer", main: false, shared: true, chapter: 2, giver: "caldus", requires: ["q_keep"], level: 15,
+    offer: ["At the edge of the village there's a stone for Tam Greel. His company was told to march as long as they could hear his drum.", "Go to his stone. If the dead are still listening, give them a little quiet."],
+    thanks: ["Eleven years old. They could have told him when to stop. I'll go and tell him now."],
+    steps: [
+      { k: "reach", zone: "waste", x: -72, z: -6, r: 8, text: "Find Tam Greel's grave", sub: "North of the ruined village, west of the ash road" },
+      { k: "kill", kind: "ghost", n: 2, text: "Quiet two restless ghosts", sub: "Look for the pale shapes along the dead river" },
+      { k: "talk", npc: "caldus", text: "Tell Caldus about the drummer", sub: "Last rites camp", lines: ["The stone says he kept time to the end. Nobody thought to tell him that was enough."] },
+    ],
+    rewards: { xp: 480, crowns: 90, items: [["cons_last_rites", 1]] },
+  },
+  {
+    id: "q_rib_causeway", name: "A Way Back", main: false, shared: true, chapter: 2, giver: "caldus", requires: ["q_keep"], level: 16,
+    offer: ["I used to carry the wounded home across that river. Now the river's gone and the bridge is bones.", "Walk it for me. If there's still a way back from the bone gate, I want to know before I send anyone up that road."],
+    thanks: ["A bridge, then. Not a threshold. Remember that when you come back this way."],
+    steps: [
+      { k: "reach", zone: "waste", x: 3, z: 21, r: 8, text: "Find the rib causeway", sub: "Follow the ash road north to the dead river" },
+      { k: "reach", zone: "waste", x: 0, z: 110, r: 8, text: "Scout the road below the bone gate", sub: "Stay on the ash road, short of the Confessor" },
+      { k: "talk", npc: "caldus", text: "Report the way back", sub: "Last rites camp", lines: ["Good. A retreat is a road too. Too many of us forgot that."] },
+    ],
+    rewards: { xp: 420, crowns: 80, items: [["cons_greater_draught", 1]] },
+  },
+  {
+    id: "q_bone_gate_watch", name: "The Unrelieved Watch", main: false, shared: true, chapter: 2, giver: "caldus", requires: ["q_keep"], level: 17,
+    offer: ["Two knights still watch the bone gate. They face the Citadel, as if they mean to keep something in.", "Nobody came to relieve them. Put them down, then look from their side of the gate. Tell me which way the other dead are facing."],
+    thanks: ["Facing out. So the two at the gate were the only ones looking the right way. I'll remember that."],
+    steps: [
+      { k: "reach", zone: "waste", x: 0, z: 113, r: 9, text: "Approach the knights' watch", sub: "North on the ash road, beneath the bone gate" },
+      { k: "kill", kind: "undead_knight", n: 2, text: "Relieve two undead knights", sub: "The sentries below the bone gate" },
+      { k: "reach", zone: "citadel", x: 0, z: 10, r: 7, text: "Look into the Citadel's entry hall", sub: "Pass the bone gate after the Grave Confessor falls" },
+      { k: "talk", npc: "caldus", text: "Tell Caldus what the knights were guarding", sub: "Last rites camp", lines: ["The ranks inside were ready to march out? Then those two were still holding a line."] },
+    ],
+    rewards: { xp: 650, crowns: 120, items: [["mat_grave_iron", 1]] },
   },
 ];
 

@@ -58,6 +58,8 @@ create table if not exists vm_characters (
   updated_at timestamptz not null default now()
 );
 create index if not exists vm_characters_player on vm_characters (player_id);
+alter table vm_characters add column if not exists last_hp_at timestamptz not null default now();
+alter table vm_characters add column if not exists hp_heal_overflow double precision not null default 0;
 create table if not exists vm_items (
   character_id uuid not null references vm_characters on delete cascade,
   uid text not null,
@@ -126,6 +128,7 @@ alter table vm_members add column if not exists left_at timestamptz;
 alter table vm_members add column if not exists run_zone text;
 alter table vm_members add column if not exists run_cid text;
 alter table vm_members add column if not exists run_until timestamptz;
+alter table vm_members add column if not exists session uuid;
 alter table vm_players add column if not exists imports int not null default 0;
 alter table vm_boss_hits add column if not exists fire boolean not null default false;
 -- a deleted world keeps its rows (members' history) but is gone from every list and code lookup
@@ -137,6 +140,8 @@ alter table vm_item_defs add column if not exists rarity text not null default '
 alter table vm_item_defs add column if not exists value int not null default 0;
 alter table vm_item_defs add column if not exists family text not null default '';
 alter table vm_recipes add column if not exists n int not null default 1;
+-- GP-craft-level: the character level a recipe unlocks at (vm_craft refuses below it)
+alter table vm_recipes add column if not exists level int not null default 1;
 alter table vm_mob_spawns add column if not exists zone text;
 -- where a foe stands (world coordinates): a kill is paid only to someone near it
 alter table vm_mob_spawns add column if not exists x real;
@@ -301,13 +306,17 @@ $$;
 -- What a level is worth (data/progression.ts statsFor): health always, breath once Ember is learned.
 create or replace function vm_sync_stats(p_char uuid) returns int
 language plpgsql security definer set search_path = public as $$
-declare v_l int;
+declare v_l int; v_max_hp int;
 begin
   select vm_level_of(xp) into v_l from vm_characters where id = p_char;
   if v_l is null then return null; end if;
-  update vm_characters set max_hp = 100 + 9 * (v_l - 1),
+  v_max_hp := 100 + 9 * (v_l - 1);
+  update vm_characters set max_hp = v_max_hp,
+                           hp = case when max_hp < v_max_hp then v_max_hp else hp end,
+                           last_hp_at = case when max_hp < v_max_hp then clock_timestamp() else last_hp_at end,
+                           hp_heal_overflow = case when max_hp < v_max_hp then 0 else hp_heal_overflow end,
                            mana_max = case when mana_max > 0 then 30 + 2 * (v_l - 1) else 0 end
-    where id = p_char and (max_hp <> 100 + 9 * (v_l - 1) or (mana_max > 0 and mana_max <> 30 + 2 * (v_l - 1)));
+    where id = p_char and (max_hp <> v_max_hp or (mana_max > 0 and mana_max <> 30 + 2 * (v_l - 1)));
   return v_l;
 end $$;
 
@@ -533,15 +542,18 @@ $$;
 
 create or replace function vm_enter_internal(p_world uuid, p_char uuid, p_player uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_online int;
+declare v_online int; v_session uuid := gen_random_uuid();
 begin
   -- world first: lock order is world, member, character
   perform 1 from vm_worlds where id = p_world for update;
   select count(*) into v_online from vm_members
     where world_id = p_world and character_id <> p_char and player_id <> p_player and left_at is null and last_seen > now() - interval '40 seconds';
   if v_online >= 4 then raise exception 'Four players are already in that world'; end if;
-  insert into vm_members (world_id, character_id, player_id, last_seen) values (p_world, p_char, p_player, now())
-    on conflict (world_id, character_id) do update set last_seen = now(), left_at = null;
+  -- MP-05: the replaced session can no longer send runner bundles.
+  update vm_members set run_zone = null, run_cid = null, run_until = null
+    where world_id = p_world and character_id = p_char and run_cid = session::text;
+  insert into vm_members (world_id, character_id, player_id, last_seen, session) values (p_world, p_char, p_player, now(), v_session)
+    on conflict (world_id, character_id) do update set last_seen = now(), left_at = null, session = excluded.session;
   perform vm_lock_char(p_char);
   update vm_characters set last_world = p_world, updated_at = now() where id = p_char;
   perform vm_sync_stats(p_char);
@@ -551,6 +563,7 @@ begin
   return jsonb_build_object(
     'world', vm_world_json(p_world),
     'character', vm_char_json(p_char),
+    'session', v_session,
     'member', (select jsonb_build_object('x', x, 'z', z, 'yaw', yaw, 'zone', zone, 'dungeon', dungeon, 'flags', flags)
                from vm_members where world_id = p_world and character_id = p_char));
 end $$;
@@ -750,6 +763,24 @@ begin
   return vm_enter_internal(p_world, p_char, p_player);
 end $$;
 
+-- Sessions are public sender labels, not credentials. Only a current member can read its world's roster.
+create or replace function vm_peer_sessions(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  if not exists (select 1 from vm_members where world_id = p_world and character_id = p_char
+    and left_at is null and last_seen > now() - interval '40 seconds') then
+    raise exception 'Not in this world';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('cid', m.session, 'ch', m.character_id,
+      'ms', floor(extract(epoch from m.last_seen + interval '40 seconds' - now()) * 1000)::int))
+    from vm_members m
+    where m.world_id = p_world and m.session is not null and m.left_at is null
+      and m.last_seen > now() - interval '40 seconds'
+  ), '[]'::jsonb);
+end $$;
+
 -- Every few seconds: persist the position (if it is physically possible), health and play time,
 -- advance the world clock, and return the shared world state.
 --
@@ -785,6 +816,11 @@ begin
   perform 1 from vm_worlds where id = p_world for update;
   select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
   if not found then raise exception 'Not in this world'; end if;
+  -- MP-05: issued IDs are UUIDs; legacy clients use a non-UUID connection ID.
+  if v_m.session is not null and p_cid <> v_m.session::text
+      and p_cid ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+    return jsonb_build_object('granted', false, 'why', 'session', 'lease', vm_lease_of(p_world, p_zone));
+  end if;
   if p_release then
     update vm_members set run_zone = null, run_cid = null, run_until = null
       where world_id = p_world and character_id = p_char and run_zone = p_zone and run_cid = p_cid;
@@ -807,6 +843,28 @@ begin
   update vm_members set run_zone = p_zone, run_cid = p_cid, run_until = now() + vm_lease_ms() * interval '1 millisecond'
     where world_id = p_world and character_id = p_char;
   return jsonb_build_object('granted', true, 'lease', vm_lease_of(p_world, p_zone));
+end $$;
+
+create or replace function vm_save_health(p_char uuid, p_hp real, p_play int) returns void
+language plpgsql set search_path = public as $$
+declare v_c vm_characters; v_at timestamptz; v_cap double precision; v_hp real;
+begin
+  select * into strict v_c from vm_characters where id = p_char for update;
+  v_at := greatest(v_c.last_hp_at, clock_timestamp());
+  v_hp := least(v_c.hp, v_c.max_hp);
+  if p_hp is not null then
+    -- Passive heal is at most 2 HP/sec (Game.ts); vm_use already credits its heal to hp.
+    v_cap := least(v_c.max_hp, v_c.hp + v_c.hp_heal_overflow + 2 * extract(epoch from v_at - v_c.last_hp_at));
+    v_hp := least(greatest(p_hp, 0), v_cap);
+    if p_hp > v_cap then
+      raise log 'MP-06 HP clamped for character %: reported %, allowed %', p_char, p_hp, v_cap;
+    end if;
+  end if;
+  update vm_characters set hp = v_hp,
+    last_hp_at = case when p_hp is null then last_hp_at else v_at end,
+    hp_heal_overflow = case when p_hp is null then hp_heal_overflow else 0 end,
+    play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
+    where id = p_char;
 end $$;
 
 create or replace function vm_heartbeat(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real, p_yaw real,
@@ -860,9 +918,7 @@ begin
   else
     update vm_members set last_seen = now() where world_id = p_world and character_id = p_char;
   end if;
-  update vm_characters set hp = least(greatest(coalesce(p_hp, hp), 0), max_hp),
-                           play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
-    where id = p_char;
+  perform vm_save_health(p_char, p_hp, p_play);
   -- MP-03: a lease on a zone this member has left is given up. The heartbeat does not renew a lease: it does
   -- not know which connection is calling, and a second tab would keep a closed tab's lease alive.
   if v_m.run_zone is not null and v_m.run_zone is distinct from (case when v_ok then v_zone else v_m.zone end) then
@@ -891,18 +947,24 @@ begin
     where world_id = p_world and character_id = p_char;
 end $$;
 
--- Sleeping on the bedroll moves the clock on (to morning, or by two hours), but only when nobody
--- else is in the world: in a shared world the clock belongs to everyone.
+-- Resting at the bedroll mends the character. The clock moves on (to morning, or by two hours)
+-- only when nobody else is in the world: in a shared world the clock belongs to everyone.
 create or replace function vm_rest(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_m vm_members; v_w vm_worlds; v_h real;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_w from vm_worlds where id = p_world for update;
-  v_m := vm_member(p_world, p_char);
+  select * into v_m from vm_members
+    where world_id = p_world and character_id = p_char and left_at is null
+      and last_seen > now() - interval '40 seconds' for update;
+  if not found then raise exception 'Not active in this world'; end if;
   if v_m.zone <> 'over' or v_m.x is null or vm_dist(v_m.x, v_m.z, -7.4, -11.9) > 16 then raise exception 'Your bedroll is in Hearthfen'; end if;
   perform vm_tick(p_world);
   select * into v_w from vm_worlds where id = p_world;
+  perform vm_lock_char(p_char);
+  update vm_characters set hp = max_hp, last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now()
+    where id = p_char;
   if exists (select 1 from vm_members where world_id = p_world and character_id <> p_char and player_id <> p_player
              and left_at is null and last_seen > now() - interval '40 seconds') then
     return jsonb_build_object('hour', v_w.hour, 'day', v_w.day, 'slept', false);
@@ -984,9 +1046,93 @@ begin
                             'node', jsonb_build_object('id', p_node, 'left', v_left, 'regrow_at', v_regrow), 'now', now());
 end $$;
 
+-- GP-mining begin
+create table if not exists vm_mine_defs (
+  id text primary key, zone text not null, x real not null, z real not null,
+  tier int not null, hits int not null, drops jsonb not null, reset_seconds int not null
+);
+create table if not exists vm_mine_state (
+  character_id uuid not null references vm_characters(id) on delete cascade,
+  node text not null references vm_mine_defs(id),
+  hits_left int not null, regrow_at timestamptz,
+  primary key (character_id, node)
+);
+create table if not exists vm_mine_strikes (
+  character_id uuid not null references vm_characters(id) on delete cascade,
+  strike uuid not null, node text not null references vm_mine_defs(id),
+  primary key (character_id, strike)
+);
+
+alter table vm_mine_defs enable row level security;
+alter table vm_mine_state enable row level security;
+alter table vm_mine_strikes enable row level security;
+revoke all on vm_mine_defs, vm_mine_state, vm_mine_strikes from public;
+
+create or replace function vm_mine(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_node text, p_strike uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_c vm_characters; v_m vm_members; v_d vm_mine_defs; v_s vm_mine_state;
+  v_receipt text; v_tier int; v_drop jsonb; v_got int; v_drops jsonb := '[]'::jsonb;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if p_node is null and p_strike is null then
+    return jsonb_build_object('mining', 1, 'now', now(), 'nodes',
+      coalesce((select jsonb_agg(jsonb_build_object('id', node, 'left', hits_left, 'regrow_at', regrow_at))
+        from vm_mine_state where character_id = p_char and (regrow_at is null or regrow_at > now())), '[]'::jsonb));
+  end if;
+  if p_strike is null then raise exception 'Missing mining strike'; end if;
+  select * into v_d from vm_mine_defs where id = p_node;
+  if not found then raise exception 'No known ore seam'; end if;
+
+  perform vm_lock_char(p_char);
+  select * into v_c from vm_characters where id = p_char;
+  select * into v_s from vm_mine_state where character_id = p_char and node = p_node;
+  if v_s.hits_left is null or v_s.regrow_at <= now() then
+    v_s.hits_left := v_d.hits;
+    v_s.regrow_at := now();
+  end if;
+
+  -- Serialized under the character lock. A replay refreshes the bag and the seam but never strikes again.
+  select node into v_receipt from vm_mine_strikes where character_id = p_char and strike = p_strike;
+  if v_receipt is not null and v_receipt <> p_node then raise exception 'Mining strike already used'; end if;
+  if v_receipt is null then
+    if v_m.zone is distinct from v_d.zone or v_m.x is null or v_m.z is null or v_m.pos_at is null
+      or v_m.pos_at < now() - interval '10 seconds' or vm_dist(v_m.x, v_m.z, v_d.x, v_d.z) > 3.3 then
+      raise exception 'Too far from the seam';
+    end if;
+    select coalesce(max(d.tier), 0) into v_tier from vm_items i join vm_item_defs d on i.def = d.id
+      where i.character_id = p_char and i.equipped and d.slot = 'main' and d.moveset like '%pick%';
+    if v_tier < v_d.tier then raise exception 'Equip a stronger pick'; end if;
+    if (v_c.flags->>'mine_at')::timestamptz > now() - interval '350 milliseconds' then raise exception 'Mining too fast'; end if;
+    insert into vm_mine_strikes(character_id, strike, node) values (p_char, p_strike, p_node);
+    update vm_characters set flags = flags || jsonb_build_object('mine_at', now()) where id = p_char;
+    if v_s.hits_left <= 0 then
+      return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
+        'node', jsonb_build_object('id', p_node, 'left', 0, 'regrow_at', v_s.regrow_at));
+    end if;
+
+    v_s.hits_left := greatest(0, v_s.hits_left - least(2, 1 + v_tier - v_d.tier));
+    v_s.regrow_at := case when v_s.hits_left = 0 then now() + v_d.reset_seconds * interval '1 second' end;
+    insert into vm_mine_state(character_id, node, hits_left, regrow_at)
+      values (p_char, p_node, v_s.hits_left, v_s.regrow_at)
+      on conflict (character_id, node) do update set hits_left = excluded.hits_left, regrow_at = excluded.regrow_at;
+    if v_s.hits_left = 0 then
+      for v_drop in select value from jsonb_array_elements(v_d.drops) loop
+        v_got := vm_add_item(p_char, v_drop->>0, (v_drop->>1)::int);
+        if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_array(v_drop->>0, v_got)); end if;
+      end loop;
+    end if;
+  end if;
+  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
+    'node', jsonb_build_object('id', p_node, 'left', v_s.hits_left, 'regrow_at', v_s.regrow_at));
+end $$;
+-- GP-mining end
+
 -- Crafting by hand works anywhere. Everything else needs a station of the recipe's kind (any of
 -- them: Hearthfen's forge or Holt's), in your zone, within its reach plus a few seconds' walk
--- (the last saved position is a little old). p_station is only the client's hint.
+-- (the last saved position is a little old). p_station is only the client's hint. A recipe
+-- also needs the character's level to have reached the recipe's.
 create or replace function vm_craft(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_recipe text, p_station text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_r vm_recipes; v_in record; v_m vm_members; v_d vm_item_defs; v_n int; v_mod text;
@@ -996,6 +1142,9 @@ begin
   perform vm_lock_char(p_char);
   select * into v_r from vm_recipes where id = p_recipe;
   if not found then raise exception 'Unknown recipe'; end if;
+  if vm_level_of((select xp from vm_characters where id = p_char)) < coalesce(v_r.level, 1) then
+    raise exception 'You need to be level % to craft that', v_r.level;
+  end if;
   if v_r.station <> 'hand' then
     if v_m.x is null or not exists (select 1 from vm_stations s where s.kind = v_r.station and s.zone = v_m.zone
                                      and vm_dist(v_m.x, v_m.z, s.x, s.z) <= s.r + 8) then
@@ -1040,7 +1189,7 @@ end $$;
 
 create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_d vm_item_defs; v_hp real;
+declare v_d vm_item_defs;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   perform vm_lock_char(p_char);
@@ -1048,7 +1197,10 @@ begin
   if not found then raise exception 'You do not have that'; end if;
   if v_d.kind = 'consumable' and v_d.heal > 0 then
     if not vm_take_item(p_char, v_d.id, 1) then raise exception 'You do not have that'; end if;
-    update vm_characters set hp = least(max_hp, hp + v_d.heal) where id = p_char returning hp into v_hp;
+    -- Keep the RPC's immediate save; any heal clipped here still counts once toward the next heartbeat.
+    update vm_characters set hp = least(max_hp, hp + v_d.heal),
+      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_d.heal - max_hp)
+      where id = p_char;
   elsif v_d.slot <> 'none' then
     perform vm_equip_uid(p_char, p_uid);
   end if;
@@ -1342,7 +1494,8 @@ begin
   -- Member before character (lock order).
   update vm_members set x = null, z = null where world_id = p_world and character_id = p_char and left_at is null;
   perform vm_lock_char(p_char);
-  update vm_characters set deaths = deaths + 1, hp = max_hp, updated_at = now() where id = p_char;
+  update vm_characters set deaths = deaths + 1, hp = max_hp, last_hp_at = clock_timestamp(),
+    hp_heal_overflow = 0, updated_at = now() where id = p_char;
   return vm_char_json(p_char);
 end $$;
 
@@ -1647,7 +1800,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_claim_runner'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_mine','vm_claim_runner','vm_peer_sessions'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

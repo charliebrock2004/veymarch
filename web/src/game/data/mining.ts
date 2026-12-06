@@ -4,6 +4,60 @@
  * the walls broken are kept with the codex on this device.
  */
 import type { Find } from "./explore.ts";
+import type { ZoneId } from "./zones.ts";
+
+export const ORES = {
+  stone: { tier: 2, hits: 3, item: "mat_stone", yield: 3, color: 0xc6bdb1 },
+  copper: { tier: 2, hits: 4, item: "mat_copper", yield: 3, color: 0x56c79a },
+  coal: { tier: 3, hits: 4, item: "mat_coal", yield: 3, color: 0x818498 },
+  iron: { tier: 4, hits: 5, item: "mat_iron", yield: 3, color: 0xd99c72 },
+  blackiron: { tier: 6, hits: 6, item: "mat_black_iron", yield: 2, color: 0x8ca6f3 },
+  graveiron: { tier: 7, hits: 7, item: "mat_grave_iron", yield: 2, color: 0xce9af4 },
+} as const;
+
+export type Ore = keyof typeof ORES;
+export type Seam = { id: string; ore: Ore; zone: ZoneId; x: number; z: number; face: boolean };
+export const SEAM_RESPAWN_SECONDS = 150;
+export const SEAM_REACH = 3;
+
+const seamField = (zone: ZoneId, ore: Ore, positions: [number, number, boolean?][]): Seam[] =>
+  positions.map(([x, z, face = false], i) => ({ id: `seam_${zone}_${ore}_${i}`, zone, ore, x, z, face }));
+
+export const MINE_ENTRANCE = { x: 111, z: 60 };
+export const mineCenter = (z: number) => 3 * Math.sin(z * 0.089) + 2 * Math.sin(z * 0.047);
+export const mineWidth = (z: number) => 5.2 + 2 * (0.5 + 0.5 * Math.sin(z * 0.151));
+const lode = (ore: Ore, positions: [number, number][]) =>
+  seamField("mine", ore, positions.map(([z, side]) => [mineCenter(z) + side * (mineWidth(z) - 1.65), z, true]));
+
+export const SEAMS: Seam[] = [
+  ...seamField("over", "stone", [[-23, 22], [-9, 47], [59, 23, true], [68, 29], [78, 27, true], [49, 119]]),
+  ...seamField("over", "copper", [[60, 28], [67, 34, true], [76, 33], [52, 120], [57, 124]]),
+  ...seamField("kingdom", "stone", [[108, 39], [113, 46], [110, 53, true], [100, 57]]),
+  ...seamField("kingdom", "copper", [[104, 47], [105, 55, true], [119, 62]]),
+  ...seamField("kingdom", "coal", [[114, 64], [117, 70, true], [123, 74]]),
+  ...seamField("kingdom", "iron", [[130, 61, true], [136, 59], [139, 65, true]]),
+  ...seamField("hunt", "coal", [[-51, -78], [-58, -80, true], [-63, -83]]),
+  ...seamField("hunt", "iron", [[-60, -92, true], [-62, -100], [-53, -99]]),
+  ...seamField("mire", "iron", [[39, 76], [44, 80, true], [46, 76]]),
+  ...seamField("mire", "blackiron", [[34, 86, true], [40, 88]]),
+  ...lode("stone", [[8, -1], [15, 1], [21, -1]]),
+  ...lode("copper", [[12, 1], [18, -1], [24, 1], [30, -1]]),
+  ...lode("coal", [[28, 1], [35, -1], [40, 1], [45, -1]]),
+  ...lode("iron", [[43, 1], [49, -1], [54, 1], [59, -1]]),
+  ...lode("blackiron", [[62, 1], [66, -1], [71, 1]]),
+  ...lode("graveiron", [[74, -1], [80, 1], [83, -1]]),
+];
+
+export const seamDamage = (ore: Ore, pickTier: number) =>
+  pickTier < ORES[ore].tier ? 0 : Math.min(2, 1 + pickTier - ORES[ore].tier);
+
+export function seamDrops(ore: Ore, pickTier: number): [string, number][] {
+  const data = ORES[ore];
+  if (!seamDamage(ore, pickTier)) return [];
+  return ore === "stone" ? [[data.item, data.yield]] : [[data.item, data.yield], ["mat_stone", 1]];
+}
+
+export type SeamState = { left: number; resetAt: number };
 
 export type Vein = Find & { kind: "vein"; tier: number; loot: [string, number][]; needs: string };
 
