@@ -7362,8 +7362,8 @@
   ],
   "P0-11": [
    "done",
-   "PR #2",
-   "`fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14"
+   "PR #2; feature/fix-save-zone-restore",
+   "`fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14. World entry loads the saved zone first; browser smoke checks all three solo files through Save/Load for exact zone and position, bag and recorded progression, including Harrenvale at (3002.19, 38.74)."
   ],
   "MP-T3": [
    "done",
