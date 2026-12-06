@@ -126,6 +126,7 @@ export type Hud = {
   xpHi: number;
   crowns: number;
   load: number | null;
+  waystoneNote: string;
   defence: number;
   /** a full-screen announcement (KINGDOM UNLOCKED, a level, a finished quest) */
   banner: { title: string; sub: string; at: number } | null;
@@ -643,6 +644,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const discovered = new Set<string>(["hearthfen"]);
   let lastShrine: string | null = null;
   let mapHere: string | null = null;
+  let waystoneNote = "";
   let introSeen = false;
   /** the camera leaves the shoulder to show a boss as it wakes */
   const INTRO_CAM = 3.2;
@@ -1286,7 +1288,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, defence: gearDefence(), banner,
+      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, waystoneNote, defence: gearDefence(), banner,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
@@ -2419,6 +2421,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode !== "play" && mode !== "talk") return;
     talk = null;
     mapHere = here;
+    waystoneNote = "";
     mode = "map";
     audio.ui();
     push();
@@ -2490,15 +2493,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return mayRecall(combatT, pursued, !!zoneBoss()?.fighting);
   }
 
+  function waystoneRefusal(message: string) {
+    waystoneNote = message;
+    push();
+  }
+
   async function moveByWaystone(zone: ZoneId, at: { x: number; z: number }, shrine?: string) {
     const o = online;
-    if (!o?.realm.solo || travelling || P.dead || P.action !== "none") return;
-    if (!recallSafe()) return say("The Home Stone won't answer during combat.");
+    if (!o?.realm.solo || travelling || P.dead) return;
+    if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
+    if (P.action !== "none") return waystoneRefusal("Finish what you're doing before travelling.");
     travelling = true;
     try {
-      if (!await ensureZone(zone)) return say("That road is not open yet.");
+      if (!await ensureZone(zone)) return waystoneRefusal("That road is not open yet.");
       if (online !== o || P.dead) return;
-      if (!recallSafe()) return say("The Home Stone won't answer during combat.");
+      if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
       await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, { zone, ...at });
       if (online !== o) return;
       const from = P.zone;
@@ -2514,6 +2523,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.bell(0.18, 523);
       say(shrine ? "The waystone brings you through." : "Home again.");
     } catch (e) {
+      waystoneRefusal("The waystone couldn't move you. Try again.");
       netError(e);
     } finally {
       travelling = false;
@@ -3254,6 +3264,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ inventory
   function openBag() {
     if (mode !== "play") return;
+    waystoneNote = "";
     mode = "bag";
     audio.ui();
     push();

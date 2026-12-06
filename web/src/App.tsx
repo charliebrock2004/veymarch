@@ -749,6 +749,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {hud.online?.solo
                   ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                   : <span>Home Stone · Single Player only</span>}
+                {hud.waystoneNote && <span role="status">{hud.waystoneNote}</span>}
                 {sets.map(([k, b]) => (
                   <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
                 ))}
@@ -1013,7 +1014,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <p className="vm-sub">{m.here ? "Rested. Travel to any shrine you have found, or close to stay." : "Rest at a shrine to travel."}</p>
+        <p className="vm-sub" role="status">{hud.waystoneNote || (m.here ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.")}</p>
         <div className="vm-journal vm-scroll">
           <ChartView c={m.chart} />
           <h3 className="vm-chart-name">Shrines</h3>
