@@ -28,6 +28,30 @@ test("validate rejects a broken list", () => {
   assert.ok(validate(d, { [d.scenes[0].zone]: { bounds: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 } } }).some((p) => p.includes("is outside")));
 });
 
+test("dist is accepted for player and npc scenes", () => {
+  const d = copy();
+  d.scenes.find((s) => s.kind === "player").dist = 2.4;
+  d.scenes.find((s) => s.kind === "npc").dist = 3.2;
+  assert.deepEqual(validate(d), []);
+});
+
+test("dist is restricted to player and npc scenes and the 1.2–12 m range", () => {
+  let d = copy();
+  d.scenes.find((s) => s.kind === "view").dist = 2.4;
+  assert.ok(validate(d).some((p) => p.includes("dist only allowed")));
+  for (const dist of [1.0, 13]) {
+    d = copy();
+    d.scenes.find((s) => s.kind === "player").dist = dist;
+    assert.ok(validate(d).some((p) => p.includes("dist out of range")));
+  }
+});
+
+test("validate rejects a bad closeClip", () => {
+  const d = copy();
+  d.scenes.find((s) => s.kind === "player").closeClip = [0.8, 0, 0.4, 0.5];
+  assert.ok(validate(d).some((p) => p.includes("bad closeClip")));
+});
+
 test("difference and luminance measure images", async (t) => {
   let ip;
   try { ip = await imagePage(); } catch { return t.skip("no Chromium"); }

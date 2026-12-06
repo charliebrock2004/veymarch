@@ -11,7 +11,7 @@ The fixed visual-quality cameras, the script that captures them, and the stored 
 
 ## Status
 
-**Done, HEADLESS only:** all 34 scenes (41 images with boss and character frames and the 2 extras) captured at Low on a software renderer from current `main`: `baseline/low-1280x720-headless/`.
+**Done, HEADLESS only:** all 34 scenes (41 images with boss and character frames and the 2 extras) captured at Low on a software renderer from close-camera commit `3efe00c`: `baseline/low-1280x720-headless/`.
 
 **Outstanding (needs hardware this session did not have):**
 
@@ -44,6 +44,8 @@ node scripts/vq/vq.mjs check                                  # validate vq-scen
 node --test scripts/vq/vq.test.mjs
 ```
 
+Pass `--scenes-file PATH` to validate and capture an alternate scene file; the manifest hashes the file that was read.
+
 The script decides HEADLESS or REAL DEVICE from the WebGL renderer string, not from a flag: SwiftShader or llvmpipe is always labelled HEADLESS, and a real GPU is refused without `--device`. The `--gpu`, `--cdp`, `VQ_HEADED` and `VQ_CHROME` paths have **not been run** (no GPU or phone here); expect to fix small things on first use.
 
 `compare.md` has one row per scene with a difference number, the before/after draw calls and triangles, and empty *Owner mark* and *Note* columns for the better/same/worse sign-off. The numbers only point at what moved.
@@ -59,8 +61,8 @@ The script decides HEADLESS or REAL DEVICE from the WebGL renderer string, not f
 
 ## Known limits
 
-- **Weather is not controllable.** The game has no weather state, only each zone's built-in air (rain over the Keep, ash on the Waste, Mire murk). Every scene has `weather: "zone"`. When a later task adds `__veyr.setWeather`, the script calls it with the scene's value; until then no other value can be applied.
-- **No close-up camera.** The character close-ups are the gameplay camera (5.6 m behind the player) cropped, so they are low resolution: about 510×580 px for the player and 320×400 px for Tanic at 1280×720. A real close camera needs a dev hook in `Game.ts`, which this task did not add.
+- **Weather is not controllable.** Every scene still has `weather: "zone"` because the game has no weather system yet. A weather system and `setWeather` belong to GX-E05 (`engine/weather.ts`); GX-A01's capture script already calls `setWeather` if the game ever exposes it.
+- **Close camera and fallback.** `Game.ts` exposes the dev hook `__veyr.camDistance(d: number | null)`: it holds the gameplay camera at a clamped distance in metres and resets the hold when passed `null`. Character scenes may set `dist` (a 1.2–12 m distance, player and NPC scenes only) and optionally `closeClip` (the same normalized `[x, y, width, height]` format as `clip`) to crop the close-camera image. With the hook, `dist` is applied before capture and no `closeClip` means the full frame is used. Without the hook, older builds ignore `dist` and use the scene's existing `clip` crop. VQ-char-1 and VQ-char-2 use 2.4 m with no `closeClip`, retaining their clips as the older-build fallback.
 - **Tanic is not pinned.** He walks a route the seed does not fix, so his camera is placed relative to wherever he stops. The background of `VQ-char-2` can differ between runs; judge the character, not the backdrop.
 - **Not pixel-identical between runs.** Animation phase (grass, idle poses, particles, wandering villagers and mobs) depends on wall-clock time. Two captures of unchanged code differ by a small amount; see the repeatability figures below before reading meaning into a small difference number.
 - **Boss frames are timed in game seconds** after the intro starts and after it ends, with god mode on. The boss's own moves after the intro use the seeded rng, but frame timing on a slow machine can still shift the pose.
@@ -68,16 +70,16 @@ The script decides HEADLESS or REAL DEVICE from the WebGL renderer string, not f
 
 ## Repeatability (HEADLESS, measured)
 
-Three full Low captures of unchanged game rendering code were compared in pairs with `vq.mjs compare` (mean absolute difference per colour channel, 0–255). The last pair is the stored baseline against the run before it:
+The stored close-camera baseline was compared with the previous HEADLESS baseline using `vq.mjs compare` (mean absolute difference per colour channel, 0–255). The three close-camera images changed dimensions, so 38 of the 41 images have a comparable pixel difference:
 
 | Images compared | Median difference | At or under 5 | Worst |
 | --- | --- | --- | --- |
-| 41 | 2.7 | 31 | `VQ-char-2`, 46.9 |
+| 38 | 3.4 | 28 | `VQ-boss-cookie-intro`, 23.37 |
 
-- A difference under about 8 on an unchanged camera is animation noise, not a change.
-- **`VQ-char-2` (Tanic) is not repeatable.** He stops at different points of his route, so the backdrop and his pose change (46.9 between two runs). Compare it by eye only.
-- **`VQ-boss-cookie-intro` is not repeatable.** The game's intro camera sits against Cookie's head, so the frame is filled by an animated model at point-blank range: 53.5 in one pair of runs, 6.6 in another. Compare it by eye only. The framing itself is a fault of the current intro camera, recorded here and not fixed (this task may not change `Game.ts`).
-- Other outliers: `VQ-citadel-2` 9.1, `VQ-over-3` 6.3, `VQ-kingdom-2` 6.1.
+- The 37 non-character images with comparable dimensions had a median difference of 3.4; 28 of the 38 comparable images were at or under 5.
+- The new full-frame close-ups are 1280×720, versus the previous crops of 512×576 for VQ-char-1 and 320×396 for VQ-char-2, so their differences are not measured.
+- Non-character images above 10: `VQ-boss-cookie-intro` 23.37, `VQ-kennel-1` 21.96 and `VQ-over-3` 12.44. None of them is caused by the close camera: regional scenes run before the character scenes, and the hook is reset after each scene. The pairs show live mobs, whose AI is not seeded. In `VQ-kennel-1` a hound stands in a different place, with its red attack marker on the floor in front of the player. In `VQ-over-3` the orange ring around the player and the green figure are in the old image but not the new one. `VQ-boss-cookie-intro` remains especially variable because the intro camera frames an animated model at point-blank range.
+- Other largest comparable differences: `VQ-char-3` 9.50, `VQ-citadel-2` 7.54 and `VQ-kingdom-2` 7.44.
 
 ## Open faults found by the baseline
 
