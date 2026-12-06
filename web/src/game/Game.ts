@@ -51,6 +51,7 @@ import { VEINS, broken, veinRefusal, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
+import { DIFFICULTIES, DIFFICULTY_KEY, effectiveDifficulty, parseDifficulty, scaleHp, type Difficulty } from "./data/difficulty.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
 
@@ -144,6 +145,7 @@ export type Hud = {
   stats: { time: number; deaths: number; kills: number };
   hurtAt: number;
   quality: Quality;
+  difficulty: Difficulty;
   muted: boolean;
   /** AUD: music alone off, and the recorded piece playing now */
   musicMuted: boolean;
@@ -197,6 +199,7 @@ export type GameApi = {
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
   setQuality: (q: Quality) => void;
+  setDifficulty: (d: Difficulty) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
   perfLog: (seconds: number) => void;
@@ -281,6 +284,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ renderer and scene
   const isTouch = matchMedia("(pointer: coarse)").matches;
   let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || (isTouch ? "medium" : "high");
+  let difficulty: Difficulty = parseDifficulty(localStorage.getItem(DIFFICULTY_KEY));
+  let healCd = 0;
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
@@ -788,6 +793,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     floater: (t, x, y, z, k) => floater(t, x, y, z, k),
     combat: () => (combatT = 3),
     parent: (zn) => zoneRoot(zn),
+    difficulty: () => effectiveDifficulty(difficulty, !soloSession()),
   };
 
   // ------------------------------------------------------------ helpers
@@ -1293,7 +1299,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }),
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
-      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
+      reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, difficulty, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
       combat: combatT > 0, charge: P.holding ? Math.min(1, P.holdT / 0.35) : 0,
       inDungeon: ZONES[P.zone].indoor, zone: P.zone, fps: Math.round(fps), talentFree: talentFree(level, talents),
       online: online ? onlineHud() : null,
@@ -2951,6 +2957,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.dead || !exposed) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
+    // solo difficulty scales boss blows; shared online realms always use server/bosstune values
+    if (soloSession() && o.src && BOSS_SRC.has(o.src)) dmg = Math.max(1, Math.round(dmg * effectiveDifficulty(difficulty, false).bossDmg));
     if (P.iframe > 0) {
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
@@ -2997,7 +3005,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.hp -= d;
     hurtAt = performance.now();
     combatT = 4;
-    P.regenT = 6;
+    P.regenT = 10;
     floater(String(d), P.x, P.y + 2.0, P.z, "dmg");
     audio.hurt();
     post.flash(0x8a1010, Math.min(0.35, 0.12 + d * 0.01));
@@ -3284,12 +3292,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         say("Already whole.");
         return;
       }
+      if (combatT > 0 && healCd > 0) {
+        say(`Wait ${Math.ceil(healCd)}s to heal again.`);
+        return;
+      }
       const next = consume(items, d.id, 1);
       if (!next) return;
       items = next;
       if (online) rpc<{ items: StackJson[] }>("vm_use", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       const heal = Math.round(d.heal * (1 + marks.draught));
       P.hp = Math.min(P.maxHp, P.hp + heal);
+      if (combatT > 0) healCd = effectiveDifficulty(difficulty, !soloSession()).healCd;
       floater("+" + heal, P.x, P.y + 2, P.z, "heal");
       audio.pickup();
       say("Bandaged. +" + d.heal);
@@ -3624,6 +3637,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.emberCd = Math.max(0, P.emberCd - dt);
     P.stamT = Math.max(0, P.stamT - dt);
     P.regenT = Math.max(0, P.regenT - dt);
+    if (healCd > 0) healCd = Math.max(0, healCd - dt);
     if (P.blocking) P.blockT += dt;
     if (P.holding) {
       P.holdT += dt;
@@ -3894,6 +3908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       // some bosses set their own health as they wake
       else if (rematch === zb.def.id && zb.fighting && zb.max !== Math.round(rematchBase * REMATCH.hp)) zb.setMax(Math.round(rematchBase * REMATCH.hp));
       if (runs && inArena && (!worldFlags[zb.def.flag] || rematch === zb.def.id) && zb.st === "dormant") {
+        if (soloSession() && !rematch) zb.setMax(scaleHp(zb.def.hp, effectiveDifficulty(difficulty, false).bossHp));
         zb.startIntro();
         // a new fight, sized for whoever is in the arena: the server picks the health
         if (online && !rematch)
@@ -3902,8 +3917,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
               const st = all?.[zb.def.id];
               if (!online || !st) return;
               online.boss[zb.def.id] = st;
-              zb.setMax(st.max);
-              online.room.event({ k: "bmax", b: zb.def.id, m: st.max }, true);
+              const max = soloSession() ? scaleHp(st.max, effectiveDifficulty(difficulty, false).bossHp) : st.max;
+              zb.setMax(max);
+              online.room.event({ k: "bmax", b: zb.def.id, m: max }, true);
             })
             .catch(() => {});
       }
@@ -5128,6 +5144,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         placesOf: places.length,
         dodges: codex.dodges,
         parries: codex.parries,
+        difficulty: !soloSession() ? "Realm (Normal)" : DIFFICULTIES[difficulty].label,
       }),
     };
   }
@@ -5584,6 +5601,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       canvas.width = 0;
       cull();
+      push();
+    },
+    setDifficulty(d) {
+      const next = parseDifficulty(d);
+      if (next === difficulty) return;
+      const prevMax = mobs.map((m) => m.max);
+      difficulty = next;
+      try {
+        localStorage.setItem(DIFFICULTY_KEY, next);
+      } catch {}
+      if (soloSession()) {
+        for (let i = 0; i < mobs.length; i++) mobs[i].rescaleHp(prevMax[i]);
+        const bd = effectiveDifficulty(difficulty, false).bossHp;
+        for (const zb of bosses.values()) {
+          if (rematch !== zb.def.id && zb.st !== "dead") zb.setMax(scaleHp(zb.def.hp, bd));
+        }
+      }
       push();
     },
     setVolume(kind, v) {

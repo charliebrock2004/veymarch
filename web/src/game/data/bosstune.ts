@@ -46,10 +46,10 @@ export type BossTune = {
 type Base = { dmg: number; pace: number; press: Omit<Press, "targets"> };
 
 const BASE: Record<string, Base> = {
-  cookie: { dmg: 1.2, pace: 0.85, press: { pattern: "far", from: 2, every: 9, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 14, text: "Catch!" } },
-  boe: { dmg: 1.25, pace: 0.85, press: { pattern: "all", from: 2, every: 8.5, chain: 1, gap: 0, r: 2.2, t: 1.35, dmg: 18, text: "The collar flares." } },
-  finlay: { dmg: 1.25, pace: 0.8, press: { pattern: "volley", from: 2, every: 10, chain: 2, gap: 0.7, r: 2.2, t: 1.3, dmg: 26, text: "Hold the line!" } },
-  grave_king: { dmg: 1.4, pace: 0.75, press: { pattern: "tide", from: 1, every: 9, chain: 2, gap: 0.6, r: 2.4, t: 1.25, dmg: 30, text: "The graves remember you." } },
+  cookie: { dmg: 1.3, pace: 0.8, press: { pattern: "far", from: 2, every: 8.5, chain: 1, gap: 0, r: 2.4, t: 1.5, dmg: 18, text: "Catch!" } },
+  boe: { dmg: 1.35, pace: 0.8, press: { pattern: "all", from: 2, every: 8.0, chain: 1, gap: 0, r: 2.2, t: 1.35, dmg: 22, text: "The collar flares." } },
+  finlay: { dmg: 1.38, pace: 0.76, press: { pattern: "volley", from: 2, every: 9.0, chain: 2, gap: 0.7, r: 2.2, t: 1.3, dmg: 28, text: "Hold the line!" } },
+  grave_king: { dmg: 1.5, pace: 0.72, press: { pattern: "tide", from: 1, every: 8.2, chain: 2, gap: 0.6, r: 2.4, t: 1.25, dmg: 30, text: "The graves remember you." } },
 };
 
 /** The shortest warning any circle gives: a lone player can always walk out of one. */

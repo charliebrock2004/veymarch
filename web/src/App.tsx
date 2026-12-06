@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
+import { DIFFICULTIES, DIFFICULTY_ORDER } from "./game/data/difficulty";
 import { chartPoint, type Chart } from "./game/data/chart";
 import { Controls } from "./ui/Controls";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
@@ -209,9 +210,24 @@ function Settings({ hud, api, back }: { hud: Hud; api: GameApi; back: () => void
 }
 
 function SettingsBody({ hud, api, extra }: { hud: Hud; api: GameApi; extra?: React.ReactNode }) {
+  const diffDef = DIFFICULTIES[hud.difficulty];
   return (
     <div className="vm-settings vm-scroll">
       {extra}
+      <div className="vm-field">
+        <label>Difficulty</label>
+        <div className="vm-seg" role="group" aria-label="Difficulty">
+          {DIFFICULTY_ORDER.map((d) => (
+            <button key={d} className={hud.difficulty === d ? "on" : ""} aria-pressed={hud.difficulty === d} onClick={() => api.setDifficulty(d)}>
+              {DIFFICULTIES[d].label}
+            </button>
+          ))}
+        </div>
+        <p>
+          {diffDef.desc}
+          {hud.online && !hud.online.solo ? " Online realms use the realm's own foe and boss values." : ""}
+        </p>
+      </div>
       <div className="vm-field">
         <label>Graphics</label>
         <div className="vm-seg">

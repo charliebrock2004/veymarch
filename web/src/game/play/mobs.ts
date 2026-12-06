@@ -11,6 +11,7 @@ import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
+import { effectiveDifficulty, scaleDmg, scaleHp, type EffectiveDifficulty } from "../data/difficulty";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -84,6 +85,8 @@ type Cfg = {
   guard?: boolean;
   /** sound when it notices a player */
   cry?: "growl" | "shriek" | "wind" | "clack" | "bell" | "charge";
+  /** mini-boss / elite foe: louder, clearer tells before heavy blows */
+  elite?: boolean;
 };
 
 const QUADS: ReadonlySet<MobKind> = new Set<MobKind>(["wolf", "deer", "hound", "boar", "blackwolf", "kennel_hound", "croc"]);
@@ -94,47 +97,47 @@ const A = (o: Partial<Attack> & Pick<Attack, "name" | "range" | "tell" | "dmg">)
 
 export const MOBS: Record<MobKind, Cfg> = {
   wolf: {
-    hp: 34, speed: 2.2, run: 6.2, aggro: 13, leash: 34, radius: 0.55, height: 1.1, fireWeak: 1.2, strafe: true, xp: "wolf", family: "hound",
+    hp: 42, speed: 2.3, run: 6.4, aggro: 14, leash: 34, radius: 0.55, height: 1.1, fireWeak: 1.2, strafe: true, xp: "wolf", family: "hound",
     loot: MOB_LOOT.wolf,
     attacks: [
-      A({ name: "pounce", range: 4.6, tell: 0.55, active: 0.38, recover: 0.75, shape: 2, size: 4.8, width: 0.8, dmg: 11, lunge: 11, knock: 1.6, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce" }),
-      A({ name: "bite", range: 1.7, tell: 0.42, active: 0.18, recover: 0.5, shape: 1, size: 2.0, half: 0.55, dmg: 8, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.0 }),
+      A({ name: "pounce", range: 4.6, tell: 0.55, active: 0.38, recover: 0.75, shape: 2, size: 4.8, width: 0.8, dmg: 14, lunge: 11, knock: 1.6, cooldown: 1.9, tellPose: "crouch", hitPose: "pounce" }),
+      A({ name: "bite", range: 1.7, tell: 0.42, active: 0.18, recover: 0.5, shape: 1, size: 2.0, half: 0.55, dmg: 10, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 }),
     ],
   },
   goblin: {
-    hp: 30, speed: 2.4, run: 4.8, aggro: 12, leash: 30, radius: 0.45, height: 1.3, fireWeak: 1.25, xp: "goblin",
+    hp: 38, speed: 2.5, run: 5.0, aggro: 13, leash: 30, radius: 0.45, height: 1.3, fireWeak: 1.25, strafe: true, xp: "goblin",
     loot: MOB_LOOT.goblin,
     attacks: [
-      A({ name: "stab", range: 2.4, tell: 0.42, active: 0.2, recover: 0.6, shape: 2, size: 2.8, width: 0.7, dmg: 9, lunge: 6, tellPose: "windup", hitPose: "thrust" }),
-      A({ name: "flurry", range: 1.8, tell: 0.5, active: 0.35, recover: 0.8, shape: 1, size: 2.1, half: 0.8, dmg: 7, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 2 }),
+      A({ name: "stab", range: 2.4, tell: 0.42, active: 0.2, recover: 0.6, shape: 2, size: 2.8, width: 0.7, dmg: 11, lunge: 6, tellPose: "windup", hitPose: "thrust", cooldown: 1.0 }),
+      A({ name: "flurry", range: 1.8, tell: 0.5, active: 0.35, recover: 0.8, shape: 1, size: 2.1, half: 0.8, dmg: 9, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.7 }),
     ],
   },
   redcap: {
-    hp: 90, speed: 2.0, run: 3.8, aggro: 13, leash: 26, radius: 0.6, height: 1.7, fireWeak: 1.25, xp: "redcap",
+    hp: 115, speed: 2.1, run: 4.0, aggro: 14, leash: 26, radius: 0.6, height: 1.7, fireWeak: 1.25, elite: true, xp: "redcap",
     loot: MOB_LOOT.redcap,
     attacks: [
-      A({ name: "slam", range: 3.0, tell: 0.85, active: 0.25, recover: 1.0, shape: 0, size: 2.4, dmg: 18, lunge: 2, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2 }),
-      A({ name: "sweep", range: 2.6, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 3.0, half: 1.1, dmg: 12, lunge: 1, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
+      A({ name: "slam", range: 3.0, tell: 0.85, active: 0.25, recover: 1.0, shape: 0, size: 2.4, dmg: 23, lunge: 2, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 1.8 }),
+      A({ name: "sweep", range: 2.6, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 3.0, half: 1.1, dmg: 15, lunge: 1, tellPose: "windup", hitPose: "light1", cooldown: 1.4 }),
     ],
   },
   soldier: {
-    hp: 30, speed: 1.9, run: 3.4, aggro: 14, leash: 40, radius: 0.45, height: 1.4, fireWeak: 1.5, xp: "soldier",
+    hp: 38, speed: 2.0, run: 3.6, aggro: 15, leash: 40, radius: 0.45, height: 1.4, fireWeak: 1.5, xp: "soldier",
     loot: MOB_LOOT.soldier,
     attacks: [
-      A({ name: "bayonet", range: 2.8, tell: 0.55, active: 0.22, recover: 0.9, shape: 2, size: 3.2, width: 0.6, dmg: 10, lunge: 7, tellPose: "windup", hitPose: "thrust" }),
+      A({ name: "bayonet", range: 2.8, tell: 0.55, active: 0.22, recover: 0.9, shape: 2, size: 3.2, width: 0.6, dmg: 13, lunge: 7, tellPose: "windup", hitPose: "thrust", cooldown: 1.0 }),
     ],
   },
   mouse: {
-    hp: 12, speed: 3, run: 6.8, aggro: 12, leash: 40, radius: 0.3, height: 0.4, fireWeak: 1.5, xp: "mouse",
+    hp: 16, speed: 3.1, run: 7.0, aggro: 13, leash: 40, radius: 0.3, height: 0.4, fireWeak: 1.5, xp: "mouse",
     loot: MOB_LOOT.mouse,
-    attacks: [A({ name: "nip", range: 1.3, tell: 0.4, active: 0.15, recover: 0.6, shape: 1, size: 1.4, half: 0.7, dmg: 5, lunge: 5, knock: 0.6, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 })],
+    attacks: [A({ name: "nip", range: 1.3, tell: 0.4, active: 0.15, recover: 0.6, shape: 1, size: 1.4, half: 0.7, dmg: 7, lunge: 5, knock: 0.6, tellPose: "crouch", hitPose: "bite", cooldown: 0.8 })],
   },
   horse: {
-    hp: 120, speed: 1.4, run: 2.0, aggro: 16, leash: 60, radius: 1.0, height: 2.2, fireWeak: 1.5, xp: "horse",
+    hp: 155, speed: 1.5, run: 2.2, aggro: 16, leash: 60, radius: 1.0, height: 2.2, fireWeak: 1.5, elite: true, xp: "horse",
     loot: MOB_LOOT.horse,
     attacks: [
-      A({ name: "charge", range: 14, tell: 1.0, active: 1.05, recover: 1.5, shape: 2, size: 13, width: 1.5, dmg: 18, lunge: 12.5, knock: 3, tellPose: "rock", hitPose: "charge", cooldown: 1.2 }),
-      A({ name: "buck", range: 2.6, tell: 0.6, active: 0.25, recover: 0.9, shape: 0, size: 2.6, dmg: 12, lunge: 0, knock: 2.2, tellPose: "rock", hitPose: "rock", cooldown: 1.5 }),
+      A({ name: "charge", range: 14, tell: 1.0, active: 1.05, recover: 1.5, shape: 2, size: 13, width: 1.5, dmg: 23, lunge: 12.5, knock: 3, tellPose: "rock", hitPose: "charge", cooldown: 1.1 }),
+      A({ name: "buck", range: 2.6, tell: 0.6, active: 0.25, recover: 0.9, shape: 0, size: 2.6, dmg: 16, lunge: 0, knock: 2.2, tellPose: "rock", hitPose: "rock", cooldown: 1.3 }),
     ],
   },
   deer: {
@@ -145,172 +148,172 @@ export const MOBS: Record<MobKind, Cfg> = {
 
   // ---------------------------------------------------------------- the Kingdom (levels 4-7)
   bandit: {
-    hp: 55, speed: 2.2, run: 4.6, aggro: 13, leash: 32, radius: 0.45, height: 1.8, fireWeak: 1.2, strafe: true, mix: true, cry: "shriek", xp: "bandit",
+    hp: 70, speed: 2.3, run: 4.8, aggro: 14, leash: 32, radius: 0.45, height: 1.8, fireWeak: 1.2, strafe: true, mix: true, cry: "shriek", xp: "bandit",
     loot: MOB_LOOT.bandit,
     attacks: [
-      A({ name: "slash", range: 2.3, tell: 0.45, active: 0.22, recover: 0.6, shape: 1, size: 2.6, half: 0.75, dmg: 11, lunge: 2.5, tellPose: "windup", hitPose: "light1", cooldown: 1.3 }),
-      A({ name: "lunge", range: 3.6, min: 1.6, tell: 0.55, active: 0.25, recover: 0.85, shape: 2, size: 3.6, width: 0.6, dmg: 13, lunge: 8, tellPose: "windup", hitPose: "thrust", cooldown: 1.8 }),
+      A({ name: "slash", range: 2.3, tell: 0.45, active: 0.22, recover: 0.6, shape: 1, size: 2.6, half: 0.75, dmg: 14, lunge: 2.5, tellPose: "windup", hitPose: "light1", cooldown: 1.1 }),
+      A({ name: "lunge", range: 3.6, min: 1.6, tell: 0.55, active: 0.25, recover: 0.85, shape: 2, size: 3.6, width: 0.6, dmg: 17, lunge: 8, tellPose: "windup", hitPose: "thrust", cooldown: 1.5 }),
     ],
   },
   deserter: {
-    hp: 110, speed: 1.9, run: 3.8, aggro: 14, leash: 34, radius: 0.5, height: 1.9, fireWeak: 1.1, mix: true, mass: 0.7, cry: "clack", xp: "deserter",
+    hp: 140, speed: 2.0, run: 4.0, aggro: 15, leash: 34, radius: 0.5, height: 1.9, fireWeak: 1.1, mix: true, mass: 0.7, cry: "clack", xp: "deserter",
     loot: MOB_LOOT.deserter,
     attacks: [
-      A({ name: "thrust", range: 3.4, tell: 0.6, active: 0.22, recover: 0.9, shape: 2, size: 3.6, width: 0.6, dmg: 13, lunge: 5, tellPose: "windup", hitPose: "thrust", cooldown: 1.5 }),
-      A({ name: "overhand", range: 2.4, tell: 0.75, active: 0.25, recover: 1.0, shape: 1, size: 2.8, half: 0.6, dmg: 14, lunge: 2, knock: 2, tellPose: "charge", hitPose: "heavy", cooldown: 1.8 }),
+      A({ name: "thrust", range: 3.4, tell: 0.6, active: 0.22, recover: 0.9, shape: 2, size: 3.6, width: 0.6, dmg: 17, lunge: 5, tellPose: "windup", hitPose: "thrust", cooldown: 1.3 }),
+      A({ name: "overhand", range: 2.4, tell: 0.75, active: 0.25, recover: 1.0, shape: 1, size: 2.8, half: 0.6, dmg: 19, lunge: 2, knock: 2, tellPose: "charge", hitPose: "heavy", cooldown: 1.6 }),
     ],
   },
   hound: {
-    hp: 50, speed: 2.4, run: 6.6, aggro: 14, leash: 36, radius: 0.5, height: 1.0, fireWeak: 1.2, strafe: true, family: "hound", cry: "growl", xp: "hound",
+    hp: 65, speed: 2.5, run: 6.8, aggro: 15, leash: 36, radius: 0.5, height: 1.0, fireWeak: 1.2, strafe: true, family: "hound", cry: "growl", xp: "hound",
     loot: MOB_LOOT.hound,
     attacks: [
-      A({ name: "pounce", range: 4.8, tell: 0.55, active: 0.38, recover: 0.75, shape: 2, size: 5.0, width: 0.8, dmg: 14, lunge: 11, knock: 1.6, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce", body: true }),
-      A({ name: "bite", range: 1.7, tell: 0.42, active: 0.18, recover: 0.5, shape: 1, size: 2.0, half: 0.55, dmg: 12, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.0 }),
+      A({ name: "pounce", range: 4.8, tell: 0.55, active: 0.38, recover: 0.75, shape: 2, size: 5.0, width: 0.8, dmg: 18, lunge: 11, knock: 1.6, cooldown: 1.9, tellPose: "crouch", hitPose: "pounce", body: true }),
+      A({ name: "bite", range: 1.7, tell: 0.42, active: 0.18, recover: 0.5, shape: 1, size: 2.0, half: 0.55, dmg: 15, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 }),
     ],
   },
   boar: {
-    hp: 70, speed: 1.8, run: 5.2, aggro: 11, leash: 30, radius: 0.6, height: 1.0, fireWeak: 1.2, mix: true, mass: 0.6, cry: "growl", xp: "boar",
+    hp: 90, speed: 1.9, run: 5.4, aggro: 12, leash: 30, radius: 0.6, height: 1.0, fireWeak: 1.2, mix: true, mass: 0.6, cry: "growl", xp: "boar",
     loot: MOB_LOOT.boar,
     attacks: [
-      A({ name: "gore", range: 1.9, tell: 0.5, active: 0.2, recover: 0.7, shape: 1, size: 2.2, half: 0.6, dmg: 12, lunge: 3, knock: 1.8, tellPose: "crouch", hitPose: "bite", cooldown: 1.2 }),
-      A({ name: "charge", range: 8, min: 3.5, tell: 0.8, active: 0.7, recover: 1.2, shape: 2, size: 8, width: 0.9, dmg: 14, lunge: 11, knock: 2.4, tellPose: "crouch", hitPose: "pounce", cooldown: 2.4, body: true }),
+      A({ name: "gore", range: 1.9, tell: 0.5, active: 0.2, recover: 0.7, shape: 1, size: 2.2, half: 0.6, dmg: 15, lunge: 3, knock: 1.8, tellPose: "crouch", hitPose: "bite", cooldown: 1.1 }),
+      A({ name: "charge", range: 8, min: 3.5, tell: 0.8, active: 0.7, recover: 1.2, shape: 2, size: 8, width: 0.9, dmg: 19, lunge: 11, knock: 2.4, tellPose: "crouch", hitPose: "pounce", cooldown: 2.1, body: true }),
     ],
   },
 
   // ---------------------------------------------------------------- the hunting grounds and the kennels (7-10)
   blackwolf: {
-    hp: 80, speed: 2.4, run: 6.8, aggro: 15, leash: 40, radius: 0.7, height: 1.4, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.8, cry: "growl", xp: "blackwolf",
+    hp: 105, speed: 2.5, run: 7.0, aggro: 16, leash: 40, radius: 0.7, height: 1.4, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.8, cry: "growl", xp: "blackwolf",
     loot: MOB_LOOT.blackwolf,
     attacks: [
-      A({ name: "pounce", range: 5.2, min: 2.4, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.4, width: 0.9, dmg: 17, lunge: 12, knock: 2, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce", body: true }),
-      A({ name: "bite", range: 1.9, tell: 0.42, active: 0.18, recover: 0.55, shape: 1, size: 2.2, half: 0.55, dmg: 15, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.0 }),
-      A({ name: "rend", range: 2.2, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 2.6, half: 1.0, dmg: 18, lunge: 4, knock: 1.8, tellPose: "crouch", hitPose: "bite", cooldown: 1.6 }),
+      A({ name: "pounce", range: 5.2, min: 2.4, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.4, width: 0.9, dmg: 22, lunge: 12, knock: 2, cooldown: 1.9, tellPose: "crouch", hitPose: "pounce", body: true }),
+      A({ name: "bite", range: 1.9, tell: 0.42, active: 0.18, recover: 0.55, shape: 1, size: 2.2, half: 0.55, dmg: 19, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 }),
+      A({ name: "rend", range: 2.2, tell: 0.6, active: 0.25, recover: 0.8, shape: 1, size: 2.6, half: 1.0, dmg: 23, lunge: 4, knock: 1.8, tellPose: "crouch", hitPose: "bite", cooldown: 1.4 }),
     ],
   },
   kennel_hound: {
-    hp: 85, speed: 2.2, run: 6.4, aggro: 15, leash: 36, radius: 0.65, height: 1.3, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.8, cry: "growl", xp: "kennel_hound",
+    hp: 110, speed: 2.3, run: 6.6, aggro: 16, leash: 36, radius: 0.65, height: 1.3, fireWeak: 1.2, strafe: true, mix: true, family: "hound", mass: 0.8, cry: "growl", xp: "kennel_hound",
     loot: MOB_LOOT.kennel_hound,
     attacks: [
-      A({ name: "pounce", range: 5.0, min: 2.2, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.2, width: 0.85, dmg: 17, lunge: 11.5, knock: 1.8, cooldown: 2.2, tellPose: "crouch", hitPose: "pounce", body: true }),
-      A({ name: "bite", range: 1.9, tell: 0.45, active: 0.18, recover: 0.55, shape: 1, size: 2.2, half: 0.55, dmg: 16, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 1.0 }),
+      A({ name: "pounce", range: 5.0, min: 2.2, tell: 0.55, active: 0.38, recover: 0.8, shape: 2, size: 5.2, width: 0.85, dmg: 22, lunge: 11.5, knock: 1.8, cooldown: 1.9, tellPose: "crouch", hitPose: "pounce", body: true }),
+      A({ name: "bite", range: 1.9, tell: 0.45, active: 0.18, recover: 0.55, shape: 1, size: 2.2, half: 0.55, dmg: 20, lunge: 3, tellPose: "crouch", hitPose: "bite", cooldown: 0.9 }),
     ],
   },
   kennelmaster: {
-    hp: 420, speed: 1.6, run: 3.0, aggro: 14, leash: 30, radius: 0.8, height: 2.3, fireWeak: 1.1, mix: true, mass: 0.3, reel: 0.5, hyper: "attack", cry: "growl", xp: "kennelmaster",
+    hp: 520, speed: 1.7, run: 3.2, aggro: 15, leash: 30, radius: 0.8, height: 2.3, fireWeak: 1.1, mix: true, mass: 0.3, reel: 0.5, hyper: "attack", elite: true, cry: "growl", xp: "kennelmaster",
     loot: MOB_LOOT.kennelmaster,
     attacks: [
-      A({ name: "whip", range: 4.2, tell: 0.75, active: 0.3, recover: 0.9, shape: 1, size: 4.8, half: 1.15, dmg: 18, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
-      A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 22, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.2 }),
+      A({ name: "whip", range: 4.2, tell: 0.75, active: 0.3, recover: 0.9, shape: 1, size: 4.8, half: 1.15, dmg: 23, lunge: 1, knock: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.4 }),
+      A({ name: "slam", range: 3.0, tell: 1.0, active: 0.3, recover: 1.3, shape: 0, size: 2.8, dmg: 29, lunge: 2, knock: 3, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 1.9 }),
     ],
   },
 
   // ---------------------------------------------------------------- the Mire (10-13)
   drowned: {
-    hp: 120, speed: 0.9, run: 1.7, aggro: 11, leash: 26, radius: 0.5, height: 1.8, fireWeak: 0.8, mix: true, unarmed: true, mass: 0.8, cry: "bell", xp: "drowned",
+    hp: 150, speed: 1.0, run: 1.9, aggro: 12, leash: 26, radius: 0.5, height: 1.8, fireWeak: 0.8, mix: true, unarmed: true, mass: 0.8, cry: "bell", xp: "drowned",
     loot: MOB_LOOT.drowned,
     attacks: [
-      A({ name: "grab", range: 2.4, tell: 0.7, active: 0.28, recover: 1.0, shape: 2, size: 2.8, width: 0.6, dmg: 20, lunge: 3.5, knock: 1.4, tellPose: "windup", hitPose: "thrust", cooldown: 1.6 }),
-      A({ name: "slam", range: 2.2, tell: 0.95, active: 0.3, recover: 1.2, shape: 0, size: 2.2, dmg: 24, lunge: 1, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.0 }),
+      A({ name: "grab", range: 2.4, tell: 0.7, active: 0.28, recover: 1.0, shape: 2, size: 2.8, width: 0.6, dmg: 25, lunge: 3.5, knock: 1.4, tellPose: "windup", hitPose: "thrust", cooldown: 1.4 }),
+      A({ name: "slam", range: 2.2, tell: 0.95, active: 0.3, recover: 1.2, shape: 0, size: 2.2, dmg: 30, lunge: 1, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 1.8 }),
     ],
   },
   croc: {
-    hp: 160, speed: 0.9, run: 2.4, aggro: 9, leash: 22, radius: 0.9, height: 0.7, fireWeak: 1, mix: true, mass: 0.4, cry: "growl", xp: "croc",
+    hp: 200, speed: 1.0, run: 2.6, aggro: 10, leash: 22, radius: 0.9, height: 0.7, fireWeak: 1, mix: true, mass: 0.4, cry: "growl", xp: "croc",
     loot: MOB_LOOT.croc,
     attacks: [
-      A({ name: "bite", range: 2.8, tell: 0.95, active: 0.22, recover: 1.3, shape: 1, size: 3.2, half: 0.45, dmg: 24, lunge: 5, knock: 2.2, tellPose: "crouch", hitPose: "bite", cooldown: 1.8 }),
-      A({ name: "tail", range: 2.6, tell: 0.7, active: 0.35, recover: 1.0, shape: 0, size: 2.6, dmg: 18, lunge: 0, knock: 2.6, tellPose: "crouch", hitPose: "tail", cooldown: 2.0 }),
+      A({ name: "bite", range: 2.8, tell: 0.95, active: 0.22, recover: 1.3, shape: 1, size: 3.2, half: 0.45, dmg: 30, lunge: 5, knock: 2.2, tellPose: "crouch", hitPose: "bite", cooldown: 1.6 }),
+      A({ name: "tail", range: 2.6, tell: 0.7, active: 0.35, recover: 1.0, shape: 0, size: 2.6, dmg: 23, lunge: 0, knock: 2.6, tellPose: "crouch", hitPose: "tail", cooldown: 1.8 }),
     ],
   },
   witch: {
-    hp: 140, speed: 1.6, run: 3.4, aggro: 15, leash: 30, radius: 0.45, height: 1.8, fireWeak: 1.3, mix: true, keep: 7, unarmed: true, cry: "shriek", xp: "witch",
+    hp: 175, speed: 1.7, run: 3.6, aggro: 16, leash: 30, radius: 0.45, height: 1.8, fireWeak: 1.3, mix: true, keep: 7, unarmed: true, cry: "shriek", xp: "witch",
     loot: MOB_LOOT.witch,
     attacks: [
-      A({ name: "claw", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.2, half: 0.7, dmg: 18, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.2 }),
-      A({ name: "hex", range: 11, min: 3, tell: 0.9, active: 0.3, recover: 0.9, shape: 0, size: 2.2, dmg: 22, lunge: 0, knock: 1.5, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x9a5ad8, cooldown: 2.6 }),
+      A({ name: "claw", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.2, half: 0.7, dmg: 22, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.1 }),
+      A({ name: "hex", range: 11, min: 3, tell: 0.9, active: 0.3, recover: 0.9, shape: 0, size: 2.2, dmg: 28, lunge: 0, knock: 1.5, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x9a5ad8, cooldown: 2.2 }),
     ],
   },
 
   // ---------------------------------------------------------------- the Black Keep (13-16)
   black_guard: {
-    hp: 170, speed: 1.7, run: 3.4, aggro: 14, leash: 32, radius: 0.55, height: 2.0, fireWeak: 1.1, mix: true, front: 0.5, guard: true, mass: 0.6, cry: "clack", xp: "black_guard",
+    hp: 215, speed: 1.8, run: 3.6, aggro: 15, leash: 32, radius: 0.55, height: 2.0, fireWeak: 1.1, mix: true, front: 0.5, guard: true, mass: 0.6, cry: "clack", xp: "black_guard",
     loot: MOB_LOOT.black_guard,
     attacks: [
-      A({ name: "thrust", range: 3.0, tell: 0.55, active: 0.22, recover: 0.9, shape: 2, size: 3.2, width: 0.6, dmg: 24, lunge: 5, tellPose: "windup", hitPose: "thrust", cooldown: 1.5 }),
-      A({ name: "bash", range: 1.9, tell: 0.5, active: 0.2, recover: 0.8, shape: 1, size: 2.1, half: 0.7, dmg: 22, lunge: 2.5, knock: 2.4, tellPose: "windup", hitPose: "light2", cooldown: 1.4 }),
-      A({ name: "overhand", range: 2.5, tell: 0.8, active: 0.25, recover: 1.0, shape: 1, size: 2.9, half: 0.55, dmg: 28, lunge: 2, knock: 2.6, tellPose: "charge", hitPose: "heavy", cooldown: 2.0 }),
+      A({ name: "thrust", range: 3.0, tell: 0.55, active: 0.22, recover: 0.9, shape: 2, size: 3.2, width: 0.6, dmg: 30, lunge: 5, tellPose: "windup", hitPose: "thrust", cooldown: 1.3 }),
+      A({ name: "bash", range: 1.9, tell: 0.5, active: 0.2, recover: 0.8, shape: 1, size: 2.1, half: 0.7, dmg: 27, lunge: 2.5, knock: 2.4, tellPose: "windup", hitPose: "light2", cooldown: 1.2 }),
+      A({ name: "overhand", range: 2.5, tell: 0.8, active: 0.25, recover: 1.0, shape: 1, size: 2.9, half: 0.55, dmg: 35, lunge: 2, knock: 2.6, tellPose: "charge", hitPose: "heavy", cooldown: 1.8 }),
     ],
   },
   keep_knight: {
-    hp: 260, speed: 1.5, run: 3.2, aggro: 14, leash: 32, radius: 0.65, height: 2.2, fireWeak: 1.1, mix: true, mass: 0.35, reel: 0.7, hyper: "active", cry: "clack", xp: "keep_knight",
+    hp: 330, speed: 1.6, run: 3.4, aggro: 15, leash: 32, radius: 0.65, height: 2.2, fireWeak: 1.1, mix: true, mass: 0.35, reel: 0.7, hyper: "active", elite: true, cry: "clack", xp: "keep_knight",
     loot: MOB_LOOT.keep_knight,
     attacks: [
-      A({ name: "cleave", range: 3.6, tell: 0.9, active: 0.3, recover: 1.2, shape: 2, size: 4.0, width: 0.8, dmg: 32, lunge: 4, knock: 3.2, tellPose: "charge", hitPose: "heavy", cooldown: 2.0 }),
-      A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 26, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.8 }),
+      A({ name: "cleave", range: 3.6, tell: 0.9, active: 0.3, recover: 1.2, shape: 2, size: 4.0, width: 0.8, dmg: 40, lunge: 4, knock: 3.2, tellPose: "charge", hitPose: "heavy", cooldown: 1.8 }),
+      A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 33, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
     ],
   },
   crypt_dead: {
-    hp: 130, speed: 1.5, run: 2.8, aggro: 13, leash: 30, radius: 0.45, height: 1.8, fireWeak: 1.4, mix: true, cry: "clack", xp: "crypt_dead",
+    hp: 165, speed: 1.6, run: 3.0, aggro: 14, leash: 30, radius: 0.45, height: 1.8, fireWeak: 1.4, mix: true, cry: "clack", xp: "crypt_dead",
     loot: MOB_LOOT.crypt_dead,
     attacks: [
-      A({ name: "hack", range: 2.2, tell: 0.55, active: 0.22, recover: 0.7, shape: 1, size: 2.5, half: 0.7, dmg: 22, lunge: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.3 }),
-      A({ name: "lunge", range: 3.0, min: 1.4, tell: 0.65, active: 0.25, recover: 0.9, shape: 2, size: 3.2, width: 0.6, dmg: 24, lunge: 6, tellPose: "windup", hitPose: "thrust", cooldown: 1.7 }),
+      A({ name: "hack", range: 2.2, tell: 0.55, active: 0.22, recover: 0.7, shape: 1, size: 2.5, half: 0.7, dmg: 28, lunge: 2, tellPose: "windup", hitPose: "light1", cooldown: 1.2 }),
+      A({ name: "lunge", range: 3.0, min: 1.4, tell: 0.65, active: 0.25, recover: 0.9, shape: 2, size: 3.2, width: 0.6, dmg: 30, lunge: 6, tellPose: "windup", hitPose: "thrust", cooldown: 1.5 }),
     ],
   },
   // ---------------------------------------------------------------- the Undead Wasteland (16-20)
   skeleton: {
-    hp: 150, speed: 1.8, run: 3.6, aggro: 14, leash: 32, radius: 0.42, height: 1.8, fireWeak: 1.3, mix: true, mass: 0.9, cry: "clack", xp: "skeleton",
+    hp: 190, speed: 1.9, run: 3.8, aggro: 15, leash: 32, radius: 0.42, height: 1.8, fireWeak: 1.3, mix: true, strafe: true, mass: 0.9, cry: "clack", xp: "skeleton",
     loot: MOB_LOOT.skeleton,
     attacks: [
-      A({ name: "slash", range: 2.3, tell: 0.5, active: 0.22, recover: 0.7, shape: 1, size: 2.6, half: 0.75, dmg: 26, lunge: 2.5, tellPose: "windup", hitPose: "light1", cooldown: 1.2 }),
-      A({ name: "thrust", range: 3.0, min: 1.4, tell: 0.6, active: 0.22, recover: 0.8, shape: 2, size: 3.4, width: 0.6, dmg: 28, lunge: 6, tellPose: "windup", hitPose: "thrust", cooldown: 1.6 }),
+      A({ name: "slash", range: 2.3, tell: 0.5, active: 0.22, recover: 0.7, shape: 1, size: 2.6, half: 0.75, dmg: 33, lunge: 2.5, tellPose: "windup", hitPose: "light1", cooldown: 1.1 }),
+      A({ name: "thrust", range: 3.0, min: 1.4, tell: 0.6, active: 0.22, recover: 0.8, shape: 2, size: 3.4, width: 0.6, dmg: 35, lunge: 6, tellPose: "windup", hitPose: "thrust", cooldown: 1.4 }),
     ],
   },
   zombie: {
-    hp: 210, speed: 0.8, run: 1.8, aggro: 11, leash: 26, radius: 0.5, height: 1.8, fireWeak: 1.6, mix: true, unarmed: true, mass: 0.7, cry: "bell", xp: "zombie",
+    hp: 265, speed: 0.9, run: 2.0, aggro: 12, leash: 26, radius: 0.5, height: 1.8, fireWeak: 1.6, mix: true, unarmed: true, mass: 0.7, cry: "bell", xp: "zombie",
     loot: MOB_LOOT.zombie,
     attacks: [
-      A({ name: "grab", range: 2.4, tell: 0.75, active: 0.3, recover: 1.0, shape: 2, size: 2.8, width: 0.7, dmg: 30, lunge: 3.5, knock: 1.4, tellPose: "windup", hitPose: "thrust", cooldown: 1.6 }),
-      A({ name: "slam", range: 2.2, tell: 1.0, active: 0.3, recover: 1.2, shape: 0, size: 2.4, dmg: 34, lunge: 1, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.0 }),
+      A({ name: "grab", range: 2.4, tell: 0.75, active: 0.3, recover: 1.0, shape: 2, size: 2.8, width: 0.7, dmg: 38, lunge: 3.5, knock: 1.4, tellPose: "windup", hitPose: "thrust", cooldown: 1.4 }),
+      A({ name: "slam", range: 2.2, tell: 1.0, active: 0.3, recover: 1.2, shape: 0, size: 2.4, dmg: 43, lunge: 1, knock: 2.4, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 1.8 }),
     ],
   },
   ghost: {
-    hp: 130, speed: 2.0, run: 4.2, aggro: 16, leash: 34, radius: 0.45, height: 1.9, fireWeak: 1.5, mix: true, keep: 6, unarmed: true, mass: 1.4, cry: "wind", xp: "ghost",
+    hp: 165, speed: 2.1, run: 4.4, aggro: 17, leash: 34, radius: 0.45, height: 1.9, fireWeak: 1.5, mix: true, keep: 6, unarmed: true, mass: 1.4, cry: "wind", xp: "ghost",
     loot: MOB_LOOT.ghost,
     attacks: [
-      A({ name: "chill", range: 2.0, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.3, half: 0.8, dmg: 24, lunge: 3, tellPose: "windup", hitPose: "light2", cooldown: 1.2 }),
-      A({ name: "wail", range: 10, min: 3, tell: 0.9, active: 0.3, recover: 0.9, shape: 0, size: 2.4, dmg: 30, lunge: 0, knock: 1.6, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x8ad8c8, cooldown: 2.4 }),
+      A({ name: "chill", range: 2.0, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.3, half: 0.8, dmg: 30, lunge: 3, tellPose: "windup", hitPose: "light2", cooldown: 1.1 }),
+      A({ name: "wail", range: 10, min: 3, tell: 0.9, active: 0.3, recover: 0.9, shape: 0, size: 2.4, dmg: 38, lunge: 0, knock: 1.6, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x8ad8c8, cooldown: 2.1 }),
     ],
   },
   necromancer: {
-    hp: 260, speed: 1.5, run: 3.2, aggro: 16, leash: 30, radius: 0.45, height: 1.85, fireWeak: 1.3, mix: true, keep: 8, unarmed: true, cry: "shriek", xp: "necromancer",
+    hp: 325, speed: 1.6, run: 3.4, aggro: 17, leash: 30, radius: 0.45, height: 1.85, fireWeak: 1.3, mix: true, keep: 8, unarmed: true, cry: "shriek", xp: "necromancer",
     loot: MOB_LOOT.necromancer,
     attacks: [
-      A({ name: "claw", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.2, half: 0.7, dmg: 26, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.2 }),
-      A({ name: "soulfire", range: 12, min: 3, tell: 0.85, active: 0.3, recover: 0.8, shape: 0, size: 2.8, dmg: 36, lunge: 0, knock: 1.8, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x6aff9a, cooldown: 2.2 }),
+      A({ name: "claw", range: 1.9, tell: 0.45, active: 0.2, recover: 0.6, shape: 1, size: 2.2, half: 0.7, dmg: 32, lunge: 2, tellPose: "windup", hitPose: "light2", cooldown: 1.1 }),
+      A({ name: "soulfire", range: 12, min: 3, tell: 0.85, active: 0.3, recover: 0.8, shape: 0, size: 2.8, dmg: 45, lunge: 0, knock: 1.8, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0x6aff9a, cooldown: 1.9 }),
     ],
   },
   undead_knight: {
-    hp: 380, speed: 1.4, run: 3.0, aggro: 14, leash: 32, radius: 0.65, height: 2.2, fireWeak: 1.2, mix: true, mass: 0.35, reel: 0.7, hyper: "active", front: 0.6, guard: true, cry: "clack", xp: "undead_knight",
+    hp: 480, speed: 1.5, run: 3.2, aggro: 15, leash: 32, radius: 0.65, height: 2.2, fireWeak: 1.2, mix: true, mass: 0.35, reel: 0.7, hyper: "active", front: 0.6, guard: true, elite: true, cry: "clack", xp: "undead_knight",
     loot: MOB_LOOT.undead_knight,
     attacks: [
-      A({ name: "cleave", range: 3.6, tell: 0.9, active: 0.3, recover: 1.2, shape: 2, size: 4.0, width: 0.8, dmg: 42, lunge: 4, knock: 3.2, tellPose: "charge", hitPose: "heavy", cooldown: 2.0 }),
-      A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 34, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.8 }),
+      A({ name: "cleave", range: 3.6, tell: 0.9, active: 0.3, recover: 1.2, shape: 2, size: 4.0, width: 0.8, dmg: 52, lunge: 4, knock: 3.2, tellPose: "charge", hitPose: "heavy", cooldown: 1.8 }),
+      A({ name: "sweep", range: 3.2, tell: 0.75, active: 0.28, recover: 1.0, shape: 1, size: 3.6, half: 1.2, dmg: 43, lunge: 1.5, knock: 3, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
     ],
   },
   standard_bearer: {
-    hp: 900, speed: 1.4, run: 3.0, aggro: 15, leash: 30, radius: 0.75, height: 2.5, fireWeak: 1.1, mix: true, mass: 0.25, reel: 0.5, hyper: "attack", cry: "charge", xp: "standard_bearer",
+    hp: 1120, speed: 1.5, run: 3.2, aggro: 16, leash: 30, radius: 0.75, height: 2.5, fireWeak: 1.1, mix: true, mass: 0.25, reel: 0.5, hyper: "attack", elite: true, cry: "charge", xp: "standard_bearer",
     loot: MOB_LOOT.standard_bearer,
     attacks: [
-      A({ name: "plant", range: 3.4, tell: 1.1, active: 0.3, recover: 1.3, shape: 0, size: 4.2, dmg: 48, lunge: 1, knock: 3.6, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.4 }),
-      A({ name: "pike", range: 4.6, min: 1.6, tell: 0.8, active: 0.3, recover: 1.0, shape: 2, size: 5.0, width: 0.8, dmg: 40, lunge: 5, knock: 2.8, tellPose: "windup", hitPose: "thrust", cooldown: 1.8 }),
+      A({ name: "plant", range: 3.4, tell: 1.1, active: 0.3, recover: 1.3, shape: 0, size: 4.2, dmg: 58, lunge: 1, knock: 3.6, tellPose: "charge", hitPose: "heavy", ground: true, cooldown: 2.1 }),
+      A({ name: "pike", range: 4.6, min: 1.6, tell: 0.8, active: 0.3, recover: 1.0, shape: 2, size: 5.0, width: 0.8, dmg: 50, lunge: 5, knock: 2.8, tellPose: "windup", hitPose: "thrust", cooldown: 1.6 }),
     ],
   },
   grave_confessor: {
-    hp: 1100, speed: 1.3, run: 2.8, aggro: 18, leash: 28, radius: 0.6, height: 2.3, fireWeak: 1.2, mix: true, keep: 6, mass: 0.3, reel: 0.6, hyper: "attack", unarmed: true, cry: "bell", xp: "grave_confessor",
+    hp: 1380, speed: 1.4, run: 3.0, aggro: 18, leash: 28, radius: 0.6, height: 2.3, fireWeak: 1.2, mix: true, keep: 6, mass: 0.3, reel: 0.6, hyper: "attack", elite: true, unarmed: true, cry: "bell", xp: "grave_confessor",
     loot: MOB_LOOT.grave_confessor,
     attacks: [
-      A({ name: "censer", range: 3.0, tell: 0.7, active: 0.3, recover: 0.9, shape: 1, size: 3.4, half: 1.3, dmg: 38, lunge: 2, knock: 2.6, tellPose: "windup", hitPose: "light1", cooldown: 1.6 }),
-      A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 46, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.6 }),
+      A({ name: "censer", range: 3.0, tell: 0.7, active: 0.3, recover: 0.9, shape: 1, size: 3.4, half: 1.3, dmg: 48, lunge: 2, knock: 2.6, tellPose: "windup", hitPose: "light1", cooldown: 1.4 }),
+      A({ name: "absolution", range: 13, min: 3, tell: 1.0, active: 0.35, recover: 1.0, shape: 0, size: 3.6, dmg: 58, lunge: 0, knock: 2.2, tellPose: "cast", hitPose: "cast", ground: true, target: true, color: 0xd8f0ff, cooldown: 2.3 }),
     ],
   },
 };
@@ -805,7 +808,7 @@ export class Mob {
     this.x = this.wx = homeX;
     this.z = this.wz = homeZ;
     this.yaw = rng() * Math.PI * 2;
-    this.hp = this.cfg.hp;
+    this.hp = this.max;
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
@@ -868,8 +871,19 @@ export class Mob {
     }
   }
 
+  private diff(): EffectiveDifficulty {
+    return this.env.difficulty?.() ?? effectiveDifficulty("normal", false);
+  }
+
   get max() {
-    return this.cfg.hp;
+    return scaleHp(this.cfg.hp, this.diff().foeHp);
+  }
+
+  /** Rescales current health proportionally when solo difficulty changes. */
+  rescaleHp(prevMax: number) {
+    if (!this.alive || prevMax <= 0) return;
+    const ratio = Math.min(1, Math.max(0, this.hp / prevMax));
+    this.hp = Math.max(1, Math.round(this.max * ratio));
   }
 
   distTo(x: number, z: number) {
@@ -912,7 +926,7 @@ export class Mob {
   }
 
   reset() {
-    this.hp = this.cfg.hp;
+    this.hp = this.max;
     this.alive = true;
     this.state = "idle";
     this.target = null;
@@ -929,12 +943,13 @@ export class Mob {
 
   /** Rouse idle packmates close by. */
   private rally() {
+    const pace = this.diff().pace;
     for (const o of PACK) {
       if (o === this || o.env !== this.env || !o.alive || o.zone !== this.zone || o.state !== "idle" || o.cfg.flees || o.puppet) continue;
-      if (Math.hypot(o.x - this.x, o.z - this.z) > 8) continue;
+      if (Math.hypot(o.x - this.x, o.z - this.z) > 11) continue;
       o.state = "chase";
       o.aggro = true;
-      o.cd = 0.7 + rng() * 0.9;
+      o.cd = (0.35 + rng() * 0.5) * pace;
     }
   }
 
@@ -1160,8 +1175,17 @@ export class Mob {
   private puppetUpdate(dt: number) {
     const env = this.env;
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
-    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    if (this.flash > 0) {
+      this.mat.emissive.setHex(0xff8866);
+      this.mat.emissiveIntensity = 0.9;
+    } else if (this.cfg.elite && this.state === "tell" && this.atk) {
+      const tk = 1 - Math.max(0, this.t) / this.atk.tell;
+      this.mat.emissive.setHex(0xb83018);
+      this.mat.emissiveIntensity = 0.25 + tk * 0.55;
+    } else {
+      this.mat.emissive.setHex(0x000000);
+      this.mat.emissiveIntensity = 0;
+    }
     if (this.state === "dead") {
       this.deadT += dt;
       if (this.deadT > 3.5) this.rig.group.position.y = this.y - (this.deadT - 3.5) * 0.6;
@@ -1196,8 +1220,17 @@ export class Mob {
     const env = this.env;
     const p = this.choose(dt);
     if (this.flash > 0) this.flash -= dt;
-    this.mat.emissive.setHex(this.flash > 0 ? 0xff8866 : 0x000000);
-    this.mat.emissiveIntensity = this.flash > 0 ? 0.9 : 0;
+    if (this.flash > 0) {
+      this.mat.emissive.setHex(0xff8866);
+      this.mat.emissiveIntensity = 0.9;
+    } else if (this.cfg.elite && this.state === "tell" && this.atk) {
+      const tk = 1 - Math.max(0, this.t) / this.atk.tell;
+      this.mat.emissive.setHex(0xb83018);
+      this.mat.emissiveIntensity = 0.25 + tk * 0.55;
+    } else {
+      this.mat.emissive.setHex(0x000000);
+      this.mat.emissiveIntensity = 0;
+    }
     if (this.state === "dead") {
       this.deadT += dt;
       if (this.deadT > 3.5) this.rig.group.position.y = this.y - (this.deadT - 3.5) * 0.6;
@@ -1290,11 +1323,12 @@ export class Mob {
           atk = ok.length ? ok[Math.floor(rng() * ok.length)] : null;
         } else atk = cfg.attacks.find((a) => d <= a.range && (this.kind !== "horse" || a.name !== "charge" || d > 4)) ?? null;
         this.waitT -= dt;
-        // melee foes take turns: no more than two wind up on one target at a time
-        if (atk && this.cd <= 0 && !cfg.keep && this.busyOn(p) >= 2) {
+        const diff = this.diff();
+        // melee foes take turns up to the difficulty's simultaneous attacker cap
+        if (atk && this.cd <= 0 && !cfg.keep && this.busyOn(p) >= diff.maxAttackers) {
           atk = null;
-          this.cd = 0.35 + rng() * 0.5;
-          this.waitT = 1;
+          this.cd = (0.22 + rng() * 0.35) * diff.pace;
+          this.waitT = 0.9;
         }
         if (atk && this.cd <= 0) {
           this.atk = atk;
@@ -1308,6 +1342,11 @@ export class Mob {
           if (cfg.family === "hound" || (this.kind === "croc" && atk.name === "bite")) this.sfx.growl();
           if (this.kind === "horse" && atk.name === "charge") this.sfx.charge();
           if ((this.kind === "boar" && atk.name === "charge") || (this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
+          if (cfg.elite) {
+            env.floater(atk.ground || atk.dmg >= 22 ? "!!" : "!", this.x, this.y + cfg.height + 0.7, this.z, "crit");
+            if (atk.tellPose === "cast") this.sfx.bell(0.16, 220);
+            else if (this.kind !== "horse" && !(this.kind === "kennelmaster" && atk.name === "slam")) this.sfx.charge();
+          }
           break;
         }
         if (cfg.keep) {
@@ -1329,13 +1368,16 @@ export class Mob {
           break;
         }
         const close = cfg.attacks.length ? Math.min(...cfg.attacks.map((a) => a.range)) * 0.85 : 1;
-        if ((cfg.strafe || this.waitT > 0) && d < 5.5 && this.cd > 0) {
-          want = cfg.speed * 1.3;
-          const tx = -(p.z - this.z) * this.strafeDir;
-          const tz = (p.x - this.x) * this.strafeDir;
-          wantX = tx + (d < 3.2 ? this.x - p.x : p.x - this.x) * 0.6;
-          wantZ = tz + (d < 3.2 ? this.z - p.z : p.z - this.z) * 0.6;
-          if (rng() < dt * 0.3) this.strafeDir *= -1;
+        if ((cfg.strafe || this.waitT > 0) && d < 6.0 && this.cd > 0) {
+          // flank toward the player's blind side while waiting for an opening
+          want = cfg.speed * 1.45;
+          const fx = Math.sin(p.yaw);
+          const fz = Math.cos(p.yaw);
+          const flankX = p.x - fx * 2.4 + fz * this.strafeDir * 2.1;
+          const flankZ = p.z - fz * 2.4 - fx * this.strafeDir * 2.1;
+          wantX = flankX - this.x;
+          wantZ = flankZ - this.z;
+          if (rng() < dt * 0.25) this.strafeDir *= -1;
         } else if (d > close) {
           want = d > 6 ? cfg.run : cfg.run * 0.7;
           wantX = p.x - this.x;
@@ -1363,7 +1405,7 @@ export class Mob {
         }
         if (this.decal) {
           const [cx, cz] = this.origin(atk);
-          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? 0xd9663a });
+          this.decal.show(atk.shape, cx, env.groundAt(cx, cz), cz, this.yaw, atk.size, k, { half: atk.half, w: atk.width, color: atk.color ?? (cfg.elite ? 0xff3b24 : 0xd9663a) });
         }
         if (this.t <= 0) {
           this.state = "active";
@@ -1392,7 +1434,8 @@ export class Mob {
             if (q.dead || q.zone !== this.zone || this.hitSet.has(q) || this.ignores(q)) continue;
             if (!this.inAttack(atk, ox, oz, q.x, q.z)) continue;
             this.hitSet.add(q);
-            env.hurt(q, atk.dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
+            const dmg = scaleDmg(atk.dmg, this.diff().foeDmg);
+            env.hurt(q, dmg, this.x, this.z, { knock: atk.knock, source: this, parryable: true, src: this.key });
             if (!atk.ground && q === p) this.hitDone = true;
           }
           if (atk.ground && this.t < atk.active * 0.5 && !this.hitDone) {
@@ -1406,7 +1449,7 @@ export class Mob {
         if (this.t <= 0) {
           this.state = "recover";
           this.t = atk.recover;
-          this.cd = atk.cooldown + rng() * 0.6;
+          this.cd = atk.cooldown * this.diff().pace + rng() * 0.4;
         }
         break;
       }

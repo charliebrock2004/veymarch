@@ -105,21 +105,23 @@ export function epithet(marks: MarkView[]): string {
 
 export type Card = { title: string; lines: [string, string][] };
 /** The character card: your earned name and the record behind it. */
-export function cardView(marks: MarkView[], r: { level: number; kills: number; deaths: number; bosses: number; lands: number; places: number; placesOf: number; dodges: number; parries: number }): Card {
+export function cardView(marks: MarkView[], r: { level: number; kills: number; deaths: number; bosses: number; lands: number; places: number; placesOf: number; dodges: number; parries: number; difficulty?: string }): Card {
   const ranks = marks.reduce((n, m) => n + m.rank, 0);
+  const lines: [string, string][] = [
+    ["Level", String(r.level)],
+    ["Mark ranks", `${ranks}/${marks.length * 3}`],
+    ["Foes felled", String(r.kills)],
+    ["Great ones felled", String(r.bosses)],
+    ["Times buried", String(r.deaths)],
+    ["Blows turned", String(r.parries)],
+    ["Blows slipped", String(r.dodges)],
+    ["Lands walked", String(r.lands)],
+    ["Hidden places", `${r.places}/${r.placesOf}`],
+  ];
+  if (r.difficulty) lines.push(["Difficulty", r.difficulty]);
   return {
     title: epithet(marks),
-    lines: [
-      ["Level", String(r.level)],
-      ["Mark ranks", `${ranks}/${marks.length * 3}`],
-      ["Foes felled", String(r.kills)],
-      ["Great ones felled", String(r.bosses)],
-      ["Times buried", String(r.deaths)],
-      ["Blows turned", String(r.parries)],
-      ["Blows slipped", String(r.dodges)],
-      ["Lands walked", String(r.lands)],
-      ["Hidden places", `${r.places}/${r.placesOf}`],
-    ],
+    lines,
   };
 }
 

@@ -4,6 +4,7 @@ import type { DecalPool, Flashes, Beam } from "../engine/fx";
 import type { Particles } from "../engine/particles";
 import type { Colliders } from "../world/collide";
 import type { ZoneId } from "../data/zones";
+import type { EffectiveDifficulty } from "../data/difficulty";
 
 export type PlayerState = {
   x: number;
@@ -54,4 +55,6 @@ export interface Env {
   floater: (text: string, x: number, y: number, z: number, kind?: "dmg" | "heal" | "info" | "crit" | "fire") => void;
   combat: (on: boolean) => void;
   parent: (zone: ZoneId) => THREE.Object3D;
+  /** Current effective difficulty scaling (realm normal online; local setting in solo). */
+  difficulty?: () => EffectiveDifficulty;
 }
