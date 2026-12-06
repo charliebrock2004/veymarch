@@ -174,8 +174,11 @@ begin
   v_loot := vm_loot(p_player, p_secret, p_world, p_char, p_mob);
   if (v_loot->>'dup')::boolean then raise exception 'That foe is already dead'; end if;
   v_last := (select count(*) = (select count(*) from vm_graves()) - 1 from jsonb_object_keys(v_w.named_graves));
+  if v_last then
+    perform vm_need_room(p_char, 'cons_last_rites', 2);
+    perform vm_add_item(p_char, 'cons_last_rites', 2);
+  end if;
   perform vm_add_item(p_char, 'coin_crown', case when v_last then 300 else 40 end);
-  if v_last then perform vm_add_item(p_char, 'cons_last_rites', 2); end if;
   update vm_worlds set named_graves = named_graves || jsonb_build_object(p_grave,
     jsonb_build_object('mob', p_mob, 'until', dead_mobs->p_mob)) where id = p_world;
   update vm_members set carried_name = null where world_id = p_world and character_id = p_char;

@@ -1736,13 +1736,25 @@ test("MP-10d carried names are personal; laid graves, foe generations and one-ti
     // Expire this generation as the timed wilderness respawn would.
     await db.pg.query("update vm_worlds set dead_mobs = jsonb_set(dead_mobs, '{ws1}', to_jsonb(now() - interval '1 second')) where id = $1", [a.w.id]);
     assert.equal((await enter(b)).naming.rested.ws1, undefined);
+    const isLast = i === rest.length - 1;
+    if (isLast) {
+      await give(a.c.id, "cons_bandage", 3);
+      const full = await me(a);
+      await assert.rejects(name(a, grave, "ws1"), /You can carry only 4 healing items/);
+      assert.deepEqual((await me(a)).items, full.items, "no partial reward when the draughts will not fit");
+      assert.equal((await me(a)).kills, full.kills);
+      const state = (await enter(a)).naming;
+      assert.equal(state.carried, grave.id);
+      assert.equal(state.rested.ws1, undefined);
+      assert.ok(!state.laid.includes(grave.id));
+      await call("vm_use", { ...a.p, p_char: a.c.id, p_uid: full.items.find((s) => s.def === "cons_bandage").uid });
+    }
     const before = await me(a);
     assert.deepEqual((await name(a, first, "ws1")).state.laid.length, i + 1, "a delayed retry must not use the new carried name");
     assert.equal((await enter(a)).naming.carried, grave.id);
     const paid = await name(a, grave, "ws1");
     assert.equal(paid.named, true);
     const bonus = paid.drops.filter((d) => d.item === "coin_crown").reduce((sum, d) => sum + d.n, 0);
-    const isLast = i === rest.length - 1;
     assert.equal(count(paid.items, "coin_crown") - count(before.items, "coin_crown"), bonus + (isLast ? NAME_ALL[0][1] : NAME_CROWNS));
     assert.equal(count(paid.items, "cons_last_rites") - count(before.items, "cons_last_rites"), isLast ? NAME_ALL[1][1] : 0);
     assert.deepEqual((await name(a, grave, "ws1")).items, paid.items);
