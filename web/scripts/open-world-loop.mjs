@@ -12,6 +12,7 @@ const width = Number(arg("w", "960")), height = Number(arg("h", "540")), quality
 const h = await open({
   url: arg("url", "http://127.0.0.1:4173/"),
   width, height, quality, seed: 1,
+  storage: { "veyrmarch.ff.homeTravel": "1" },
   query: "?bench=1&fixed=1&hold=1&batchSteps=1",
 });
 const { V, page } = h;

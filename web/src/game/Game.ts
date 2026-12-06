@@ -128,6 +128,7 @@ export type Hud = {
   xpHi: number;
   crowns: number;
   load: number | null;
+  homeTravel: boolean;
   waystoneNote: string;
   defence: number;
   /** a full-screen announcement (KINGDOM UNLOCKED, a level, a finished quest) */
@@ -294,6 +295,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
   const BENCH = QS.get("bench") === "1";
+  const homeTravelEnabled = localStorage.getItem("veyrmarch.ff.homeTravel") === "1";
   const FREEZE = QS.get("freeze") === "1";
   if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
   // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
@@ -1297,7 +1299,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, waystoneNote, defence: gearDefence(), banner,
+      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, homeTravel: homeTravelEnabled, waystoneNote, defence: gearDefence(), banner,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
@@ -2079,7 +2081,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
     });
     // shrines: rest, wake here after a fall, and travel between the ones you know
-    if (online?.realm.solo) {
+    if (homeTravelEnabled && online?.realm.solo) {
       if (!homeMarker) {
         homeMarker = tag(new THREE.Mesh(rockGeo(73, true, 0x7d8897), new THREE.MeshLambertMaterial({ vertexColors: true })), "prop");
         homeMarker.scale.set(0.57, 1.26, 0.57);
@@ -2089,7 +2091,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({ x: HOME.x, z: HOME.z, r: 3, zone: HOME.zone,
         label: () => "Use the Homestead Waystone", act: () => openMap(HOME.id) });
     }
-    if (homeMarker) homeMarker.visible = !!online?.realm.solo;
+    if (homeMarker) homeMarker.visible = homeTravelEnabled && !!online?.realm.solo;
     for (const sh of SHRINES) {
       if (sh.id === "hearthfen" || !zones.has(sh.zone)) continue;
       const w = sh.id === "forest" ? { x: a.shrine.x, z: a.shrine.z } : toWorld(sh.zone, sh.x, sh.z);
@@ -2440,7 +2442,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function mapView(): Hud["map"] {
-    const waystones = online?.realm.solo ? [...SHRINES, HOME] : SHRINES;
+    const waystones = homeTravelEnabled && online?.realm.solo ? [...SHRINES, HOME] : SHRINES;
     return {
       here: mapHere,
       shrines: waystones.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: sh.id === HOME.id || discovered.has(sh.id), here: sh.id === mapHere })),
@@ -2466,7 +2468,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Fast travel: the server checks you stand at a shrine you know and moves you to another. */
   function fastTravel(id: string) {
     const o = online;
-    if (o?.realm.solo && mapHere && id !== mapHere && (mapHere === HOME.id || id === HOME.id)) {
+    if (homeTravelEnabled && o?.realm.solo && mapHere && id !== mapHere && (mapHere === HOME.id || id === HOME.id)) {
       const sh = SHRINES.find((s) => s.id === id && discovered.has(id));
       if (id === HOME.id) void moveByWaystone(HOME.zone, { x: HOME.x, z: HOME.z + 1.5 });
       else if (sh) {
@@ -2547,7 +2549,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function recallHome() {
-    if (mode !== "bag") return;
+    if (!homeTravelEnabled || mode !== "bag") return;
     if (!online?.realm.solo) return say("Home Stone recall is available in Single Player only.");
     void moveByWaystone(HOME.zone, { x: HOME.x, z: HOME.z + 1.5 });
   }

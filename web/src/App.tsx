@@ -747,9 +747,9 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
                 <span>Crowns {hud.crowns}</span>
                 {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
-                {hud.online?.solo
+                {hud.homeTravel && (hud.online?.solo
                   ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
-                  : <span>Home Stone · Single Player only</span>}
+                  : <span>Home Stone · Single Player only</span>)}
                 {sets.map(([k, b]) => (
                   <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
                 ))}
