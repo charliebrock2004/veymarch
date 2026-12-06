@@ -55,6 +55,8 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
+import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
+import { SteedBody } from "./play/steed";
 
 // ------------------------------------------------------------------ public types
 
@@ -170,10 +172,12 @@ export type Hud = {
   tip: { text: string; at: number } | null;
   /** a gamepad is driving */
   pad: boolean;
+  /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
+  steed: { has: boolean; riding: boolean; calling: boolean };
 };
 
 export type Press =
-  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock";
+  | "attackDown" | "attackUp" | "dodge" | "interact" | "blockDown" | "blockUp" | "ember" | "bag" | "close" | "talk" | "wake" | "pause" | "resume" | "endClose" | "rewardClose" | "title" | "heal" | "lock" | "steed";
 
 export type GameApi = {
   dispose: () => void;
@@ -634,6 +638,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let fadeCb: (() => void) | null = null;
   let hurtAt = 0;
   let combatT = 0;
+  // the steed (data/steed.ts): whistled for, then ridden across the open lands; built once, kept while the game lives
+  let steed: SteedBody | null = null;
+  let riding = false;
+  let steedCallT = 0;
   let saveT = 0;
   let hudT = 0;
   let fps = 60;
@@ -1307,6 +1315,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       radar: mode === "play" ? radar() : null,
       codex: mode === "journal" ? codexView() : null,
       tip, pad: padOn,
+      steed: { has: level >= STEED_LEVEL && !online, riding, calling: steedCallT > 0 },
     };
   }
   const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
@@ -2545,6 +2554,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
+    dismount();
     P.zone = z;
     lastZonePresent.set(z, simNow());
     lockOn = null;
@@ -3039,6 +3049,45 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     });
   }
 
+  const steedCtx = () => ({ level, online: !!online, zone: P.zone, inCombat: combatT > 0, dead: P.dead, busy: P.action !== "none" && P.action !== "charge" });
+  /** G: whistle for the steed, or get down from it. */
+  function whistle() {
+    if (mode !== "play") return;
+    if (riding || steedCallT > 0) return dismount();
+    const why = mountRefusal(steedCtx());
+    if (why !== null) {
+      if (why) say(why);
+      return;
+    }
+    steedCallT = STEED_CALL;
+    P.holding = false;
+    audio.bell(0.1, 784);
+    say("You whistle. Hooves on the road.");
+    push();
+  }
+  function mount() {
+    steedCallT = 0;
+    // something may have changed while it came: a foe, a door
+    if (mountRefusal(steedCtx()) !== null) return;
+    if (!steed) steed = new SteedBody();
+    zoneRoot(P.zone).add(steed.group);
+    riding = true;
+    P.blocking = false;
+    P.holding = false;
+    dust.burst(10, P.x, P.y + 0.1, P.z, 2, 0x9a8a70, 0.8, 0.4, { up: 0.6, grav: 0, a: 0.4 });
+    push();
+  }
+  /** Out of the saddle. `thrown`: a blow knocked you off. */
+  function dismount(thrown = false) {
+    steedCallT = 0;
+    if (!riding) return;
+    riding = false;
+    steed?.group.parent?.remove(steed.group);
+    if (thrown) say("You are thrown from the saddle!");
+    dust.burst(8, P.x, P.y + 0.1, P.z, 1.5, 0x9a8a70, 0.6, 0.35, { up: 0.5, grav: 0, a: 0.4 });
+    push();
+  }
+
   function hurtPlayer(dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
     // a shared world does not stop for menus
     const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
@@ -3089,6 +3138,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // armour takes its share of whatever got through
     if (d > 0) d = Math.max(1, Math.round(d * (1 - armourCut(gearDefence())) * (1 - marks.guard)));
     P.hp -= d;
+    if (riding) dismount(true);
     hurtAt = performance.now();
     combatT = 4;
     P.regenT = 6;
@@ -3783,13 +3833,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       }
     }
+    // the steed comes at the whistle, and will not stay where it cannot go
+    if (steedCallT > 0) {
+      steedCallT -= dt;
+      if (steedCallT <= 0) mount();
+    }
+    if (riding && (P.dead || online || ZONES[P.zone].indoor)) dismount();
     // movement
     // with the view held on a foe you circle it at a walk; Shift still breaks into a run
     const sprintWant = (mag > 0.92 && !lockOn) || keys.has("ShiftLeft") || keys.has("ShiftRight");
-    P.sprint = sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
+    P.sprint = !riding && sprintWant && (!inCombat || P.stam > 5) && P.action === "none" && !P.blocking;
+    // in the saddle a gallop is free on an open road; with foes about it tires you like a run
+    const gallop = riding && sprintWant && (!inCombat || P.stam > 5);
     let target = 0;
     if (playing && canMove && mag > 0.08) {
-      target = (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul;
+      target = riding ? rideSpeed(Math.min(1, mag), gallop) : (P.sprint ? SPEEDS.sprint : SPEEDS.walk * Math.min(1, mag * 1.25)) * speedMul;
       if (P.blocking) target = Math.min(target, 2.0);
       const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
       if (wet > 0.3) target *= 0.7;
@@ -3797,6 +3855,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (P.sprint && inCombat && target > 0) {
       P.stam = Math.max(0, P.stam - 11 * (1 - marks.sprint) * dt);
+      P.stamT = 0.4;
+    }
+    if (gallop && inCombat && target > 0) {
+      P.stam = Math.max(0, P.stam - GALLOP_STAM * dt);
       P.stamT = 0.4;
     }
     const k = 1 - Math.exp(-dt * (target > 0 ? 10 : 14));
@@ -3839,11 +3901,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const sp = Math.hypot(P.vx, P.vz);
     P.speed = sp;
     const lk = lockPos();
-    const strafe = !!lk && !P.sprint && (P.action === "none" || P.action === "charge" || P.action === "cast");
+    const strafe = !riding && !!lk && !P.sprint && (P.action === "none" || P.action === "charge" || P.action === "cast");
     if (strafe || (sp > 0.3 && (P.action === "none" || P.action === "charge" || P.action === "cast"))) {
       const want = strafe ? Math.atan2(lk!.x - P.x, lk!.z - P.z) : Math.atan2(P.vx, P.vz);
       const diff = Math.atan2(Math.sin(want - P.yaw), Math.cos(want - P.yaw));
-      P.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * 12);
+      P.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * (riding ? STEED_TURN : 12));
     }
     // stamina, health, mana
     const regenMod = 1 + items.reduce((a, it) => a + (it.equipped && it.mod ? MODIFIERS[it.mod]?.regen ?? 0 : 0), 0);
@@ -3862,13 +3924,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const g = playerRig.group;
     g.position.set(P.x, P.y, P.z);
     g.rotation.y = P.yaw;
+    if (riding && steed) {
+      steed.group.position.set(P.x, P.y, P.z);
+      steed.group.rotation.y = P.yaw;
+      steed.update(dt, sp);
+      // the floor-sitting clip, lifted onto the saddle
+      g.position.y += steed.seat - RIDER_HIP;
+    }
     const armed = mainWeapon().id !== "wpn_fists";
     const isPick = mainWeapon().moveset.includes("pick");
     const hp = {
-      t, move: sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
+      t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
       action: P.action, at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
     };
-    if (playerActor) poseAdventurer(playerActor, hp, dt);
+    if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
   }
 
@@ -4411,6 +4480,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       else if (mode === "map") press("close");
     }
     if (e.code === "KeyH") press("heal");
+    if (e.code === "KeyG") press("steed");
     if (e.code === "KeyT" || e.code === "KeyR") press("lock");
     if (e.code === "Escape") press(mode === "play" ? "pause" : "close");
   };
@@ -4448,6 +4518,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     switch (p) {
       case "attackDown":
         if (mode !== "play" || P.dead) return;
+        if (riding) return dismount();
         if (P.action === "none" || P.action.startsWith("light")) {
           P.holding = true;
           P.holdT = 0;
@@ -4464,6 +4535,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       case "dodge": {
         if (mode !== "play" || P.dead) return;
+        if (riding) return dismount();
         if (P.action === "dodge" || P.action === "hurt" && P.at < 0.15) return;
         if (P.action !== "none" && P.action !== "charge" && P.action !== "gather" && !(P.hitDone && P.at > P.dur * 0.5)) return;
         if (P.stam < 12) {
@@ -4498,6 +4570,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (mode === "talk") return advanceTalk();
         if (mode === "dead") return wake();
         if (mode !== "play" || P.dead) return;
+        if (riding && promptAct) dismount();
         if (promptAct) promptAct();
         push();
         return;
@@ -4505,6 +4578,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return advanceTalk();
       case "blockDown":
         if (mode !== "play") return;
+        if (riding) return dismount();
         P.blocking = true;
         P.blockT = 0;
         return;
@@ -4512,7 +4586,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.blocking = false;
         return;
       case "ember":
+        if (riding && mode === "play") return dismount();
         return castEmber();
+      case "steed":
+        return whistle();
       case "lock":
         toggleLock();
         break;
@@ -5256,7 +5333,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ gamepad
-  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "interact", 6: "ember", 12: "heal", 8: "bag", 11: "lock" };
+  const PAD_DOWN: Record<number, Press> = { 0: "dodge", 2: "attackDown", 5: "attackDown", 7: "attackDown", 4: "blockDown", 3: "interact", 6: "ember", 12: "heal", 13: "steed", 8: "bag", 11: "lock" };
   const PAD_UP: Record<number, Press> = { 2: "attackUp", 5: "attackUp", 7: "attackUp", 4: "blockUp" };
   function pollPad(rdt: number) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -5557,6 +5634,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       disposed = true;
       cancelAnimationFrame(raf);
       perfHud.dispose();
+      steed?.dispose();
       leaveOnline();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -5977,6 +6055,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     god: (on: boolean) => {
       (P as { god?: boolean }).god = on;
+    },
+    /** the steed: whether it is ridden or coming; `throw` lands a light blow to test being thrown */
+    steed: (act?: "throw") => {
+      if (act === "throw") hurtPlayer(1, P.x + 1, P.z);
+      return { riding, calling: steedCallT > 0, speed: P.speed, seat: steed?.seat ?? 0, ready: !!steed?.ready };
     },
     prompt: () => prompt,
     /** read-only, for the campaign bot's report */
