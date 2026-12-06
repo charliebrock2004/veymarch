@@ -1436,7 +1436,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const mobByKey = new Map<string, Mob>();
 
   function spawnMobs() {
-    for (const m of mobs) m.remove();
+    for (const m of mobs) m.dispose(deferDispose);
     mobs.length = 0;
     mobKey.clear();
     mobByKey.clear();
