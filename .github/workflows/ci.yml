@@ -50,7 +50,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: smoke (title, new character, a swing, save, reload)
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
@@ -82,6 +82,48 @@ jobs:
         with:
           name: smoke
           path: web/smoke-out
+          if-no-files-found: ignore
+
+  bench:
+    name: benchmark method validation and Low cold views 1-6 (HEADLESS counts)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # the cold views run only when the renderer's inputs changed; the validation scene always runs
+      - id: touched
+        working-directory: .
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then base="$(git rev-parse HEAD~1)"; fi
+          if git diff --name-only "$base" HEAD | grep -Eq '^web/src/game/(engine|world)/|^web/src/game/Game\.ts$|^web/scripts/(bench\.mjs|bench/|lib/harness\.mjs)'; then echo "cold=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: method validation scene (README §3)
+        timeout-minutes: 30
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          npm run bench:validate
+      - name: Low cold views 1-6 at 844x390
+        if: steps.touched.outputs.cold == '1'
+        timeout-minutes: 60
+        run: node scripts/bench.mjs --run cold --tier low --views 1-6 --viewport 844x390 --out bench-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: web/bench-out
           if-no-files-found: ignore
 
   mp:

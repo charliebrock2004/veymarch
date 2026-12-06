@@ -10,6 +10,23 @@ const CELL = 8;
 
 export class Colliders {
   private grid = new Map<number, { c: Circle[]; b: Box[] }>();
+  private owned = new Map<string, Set<Circle | Box>>();
+  private owner?: string;
+  /** A view on the same grid that records what it adds under `tag`, so `drop(tag)` can remove it. */
+  scoped(tag: string): Colliders {
+    const view = Object.create(this) as Colliders;
+    view.owner = tag;
+    return view;
+  }
+  drop(tag: string) {
+    const owned = this.owned.get(tag);
+    if (!owned) return;
+    for (const cell of this.grid.values()) {
+      cell.c = cell.c.filter((c) => !owned.has(c));
+      cell.b = cell.b.filter((b) => !owned.has(b));
+    }
+    this.owned.delete(tag);
+  }
   private key(i: number, j: number) {
     return (i + 4096) * 8192 + (j + 4096);
   }
@@ -26,6 +43,11 @@ export class Colliders {
     const c: Circle = { x, z, r, on };
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)
       for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) this.cell(i, j).c.push(c);
+    if (this.owner !== undefined) {
+      const owned = this.owned.get(this.owner) ?? new Set<Circle | Box>();
+      owned.add(c);
+      this.owned.set(this.owner, owned);
+    }
     return c;
   }
   /** Box of full size w × d centred at x,z, rotated by `rot` about y. */
@@ -34,6 +56,11 @@ export class Colliders {
     const ext = Math.hypot(w, d) / 2;
     for (let i = Math.floor((x - ext) / CELL); i <= Math.floor((x + ext) / CELL); i++)
       for (let j = Math.floor((z - ext) / CELL); j <= Math.floor((z + ext) / CELL); j++) this.cell(i, j).b.push(b);
+    if (this.owner !== undefined) {
+      const owned = this.owned.get(this.owner) ?? new Set<Circle | Box>();
+      owned.add(b);
+      this.owned.set(this.owner, owned);
+    }
     return b;
   }
 

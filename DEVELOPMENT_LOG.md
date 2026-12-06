@@ -331,4 +331,19 @@
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `node scripts/measure-ktx2.mjs --url https://veyrmarch.vercel.app/ --runs 1` (HEADLESS, software-rendered; not device performance): flag off 44.62 MB in 35 scene textures, no KTX2 requests; flag on 19.29 MB, 6 KTX2 loads, 0 failures; transcoder blocked, all 6 fall back to the embedded images.
 - **Not tested.** No save from the previous build was loaded in this one (this release changes no save code). No realm character, no real device, no visual review of the KTX2 atlases. GX-B02 stays `partial`.
 
-### 2026-12-06 — MP-10: Desktop location-notice checks are quarantined under issue #45.
+## 2026-12-06 — GP-quests: party missions shared by the realm
+
+- Task: GP-quests (PR #38)
+- What changed: Five side quests (the Castellan's Oath, Wolves at Dusk, the Missing Patrol, Feral Hounds, the Bell Witches) are shared by the realm. Taking one gives it to every eligible party member; kills in the same land advance the same step for all; each character is paid once, under a lock; late joiners and reconnects get the party's quests at the party's step (`vm_quest_sync`). The main road and hand-over quests stay personal. `web/scripts/zone-notice.mjs` now warms the kingdom before timing the location notice (first entry stalls desktop frames ~10 s on SwiftShader).
+- Files: `web/server/schema.sql`, `web/server/migrations/GP-shared_quests.sql`, `web/server/migrations/GP-heal_cap.sql`, `web/server/migrations/MP-03_runner_lease.sql`, `web/server/rpc.test.mjs`, `web/server/seed.sql`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/src/game/data/quests.ts`, `web/src/game/systems/quests.ts`, `web/src/game/systems/quests.test.ts`, `web/src/App.tsx`, `web/scripts/zone-notice.mjs`
+- Tests run: `npx tsc --noEmit`, `npm test`, `node --experimental-strip-types --test server/rpc.test.mjs`, full CI (at f25de09 before this main sync).
+- Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
+- Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
+- Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — MP-10: Chapter II opens online when the realm holds it
+
+- Task: MP-10 + MPT-23 (PR #40)
+- What changed: `vm_enter` and `vm_heartbeat` report `content` from `vm_content()` (2 only when the waste/citadel zones, keep→waste portal, Grave King and q_wasteland rows exist). The client drops `CHAPTER2_ONLINE` and shuts Chapter II roads online while `content < 2` (missing = 1). Online Confessor kill now opens the bone gate. MPT-23 walks two players through Chapter II on the local realm and is required in CI.
+- Owner SQL: `schema.sql` then `seed.sql`; until then `content` stays 1 and Chapter II stays shut online.
+- Not done: naming the dead stays solo-only.

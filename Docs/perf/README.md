@@ -148,15 +148,15 @@ Device pixel ratio is 1 in headless runs. Devices use their own ratio, capped by
 
 | File | Label | What is valid | What is missing |
 | --- | --- | --- | --- |
-| `BENCH_BASELINE_2026-11-29.md` | HEADLESS | Low counts for views 1–6 at 1280×720 and 844×390 (a traversal run, not cold) | <ul><li>Medium counts: suspect (§3).</li><li>High, and the 390×844 and 1920×1080 viewports: not measured.</li><li>Views 7–12, cold runs and disposal runs: not measured.</li><li>All frame times.</li></ul> |
+| `BENCH_BASELINE_2026-11-29_cold.md` (`f276039`) | HEADLESS | <ul><li>Per-pass counts, programs, textures and geometries for cold runs of all twelve views at Low, Medium and High at all four viewports (144 of 144 cells).</li><li>Low traversal, warm and disposal runs at 1280×720.</li><li>Raw cells: `bench/2026-11-29-f276039/`.</li></ul> | <ul><li>Warm, traversal and disposal at Medium and High and at the other viewports.</li><li>All frame times, GPU memory and thermal behaviour.</li><li>DESKTOP and DEVICE runs.</li></ul> |
+| `BENCH_BASELINE_2026-11-29.md` (`eb6ca56`) | HEADLESS | Low counts for views 2–6 at 1280×720 and 844×390 (a traversal run, not cold) | <ul><li>**View 1 is not view 1**: it was read from the Hearthfen bed, where the cold open leaves a new character (see the cold baseline §3).</li><li>Medium counts: whole-frame, superseded by the cold baseline.</li><li>All frame times.</li></ul> |
+| `BUDGET_ATTRIBUTION_2026-11-29.md` (`f276039`) | HEADLESS | Calls and triangles by pass, category and owner; the 20 heaviest meshes per view; programs by hashed cache key with the materials that hold them (BENCH-02) | Programs held only by pass or depth materials are listed without a constructor |
 
-**Note on the 2026-11-29 numbers.** They were taken in **one context in sequence** (a traversal). Views 2–6 therefore include resources from earlier zones in their texture and program counts. Their draw calls and triangles are per view and remain valid. Their textures and programs are traversal figures, not cold figures.
+**Note on the `eb6ca56` numbers.** They were taken in **one context in sequence** (a traversal). Views 2–6 therefore include resources from earlier zones in their texture and program counts. Their draw calls and triangles are per view and remain valid. Their textures and programs are traversal figures, not cold figures.
 
 ## 10. Measurements still missing (for BENCH-01 and P0-09)
 
-1. Cold runs of all twelve views at Low, Medium and High at all four viewports (HEADLESS or DESKTOP).
-2. Per-pass Medium and High counts (§3).
-3. Warm, traversal and disposal runs.
-4. Program cache-key list (for PERF-04).
-5. DESKTOP frame times on both desktop references.
-6. DEVICE frame times and the thermal run (blocked on D6).
+1. Warm, traversal and disposal runs at Medium and High and at viewports other than 1280×720.
+2. An exact-repeat check of Medium and High cells (the Low traversal repeats exactly).
+3. DESKTOP frame times on both desktop references, including the cost of the counters with the overlay on (P0-08: ≤ 0.2 ms).
+4. DEVICE frame times and the thermal run (blocked on D6); the `?bench=1&view=` device path has not been run on a device.

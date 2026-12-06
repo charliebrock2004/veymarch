@@ -148,3 +148,10 @@ test("between quests: Hearthfen's side work is offered when nothing else can be 
 test("between quests: nothing left, nothing shown", () => {
   assert.equal(nextWork(done(...QUESTS.map((q) => q.id)), ctx({ level: 20 }), home), null);
 });
+
+test("the journal says which quests are party missions", () => {
+  const book = { q_wolves: { s: 0, b: 0, done: false }, q_mara: { s: 0, b: 0, done: false } };
+  const j = journal(book, ctx());
+  assert.equal(j.find((e) => e.id === "q_wolves")?.shared, true);
+  assert.equal(j.find((e) => e.id === "q_mara")?.shared, false);
+});
