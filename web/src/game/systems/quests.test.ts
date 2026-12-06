@@ -11,7 +11,7 @@ import { RECIPES } from "../data/items.ts";
 import { autoStarts, aheadDone, canStart, hostedQuestCatalogue, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const ctx = (o: Partial<QuestCtx> = {}): QuestCtx => ({
-  level: 1, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
+  level: 1, content: 2, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
 });
 
 test("a new character starts on the bell, and only the bell", () => {
@@ -257,6 +257,37 @@ test("between quests: the Green Gate starting by itself shows its first open ste
   assert.equal(w?.kind, "auto");
   assert.equal(w?.quest.id, "q_gate");
   assert.equal(w?.kind === "auto" && w.step.text, "Walk the Kingsroad to Harrenvale");
+});
+
+test("Caldus's new party missions only surface when the realm has Chapter II", () => {
+  const missions = QUESTS.filter((q) => q.chapter === 2);
+  assert.deepEqual(missions.map((q) => q.id), ["q_last_drummer", "q_rib_causeway", "q_bone_gate_watch"]);
+  for (const q of missions) {
+    assert.equal(q.main, false);
+    assert.equal(q.shared, true);
+    assert.deepEqual(q.requires, ["q_keep"]);
+    assert.ok(q.steps.length >= 2 && q.steps.length <= 5);
+    assert.ok(q.steps.every((s) => ["reach", "kill", "talk"].includes(s.k)));
+    for (const s of q.steps.filter((s) => s.k === "kill")) {
+      assert.ok(MOB_SPAWNS.filter((m) => m[4] === "waste" && m[1] === s.kind).length >= s.n!);
+    }
+    const book = done(...QUESTS.filter((x) => x.id !== q.id).map((x) => x.id));
+    const shut = ctx({ level: q.level, content: 1 });
+    const open = ctx({ level: q.level, content: 2, zone: "waste", x: ZONES.waste.ox + q.steps[0].x!, z: q.steps[0].z });
+    assert.equal(canStart({}, q, q.level, open.content), false);
+    assert.equal(canStart(book, q, q.level - 1, open.content), false);
+    assert.equal(npcBusiness(book, "caldus", q.level, shut), null);
+    assert.equal(npcBusiness(book, "caldus", q.level, open)?.quest.id, q.id);
+    assert.equal(nextWork(book, shut), null);
+    assert.equal(nextWork(book, open)?.quest.id, q.id);
+    const active = { ...book, [q.id]: { s: 0, b: 0, done: false } };
+    assert.equal(tracked(active, shut.content), null);
+    assert.equal(tracked(active, open.content)?.id, q.id);
+    assert.deepEqual(readyToStep(active, { ...open, content: 1 }), []);
+    assert.deepEqual(readyToStep(active, open), [q.id]);
+    assert.ok(!journal(active, shut).some((j) => j.id === q.id));
+    assert.ok(journal(active, open).some((j) => j.id === q.id));
+  }
 });
 
 test("between quests: after the Green Gate, the Castellan's work in Harrenvale comes first", () => {

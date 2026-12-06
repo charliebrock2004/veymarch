@@ -150,6 +150,27 @@ test("a pre-commission Harrenvale checkpoint can start new work without replacin
   assert.deepEqual(r.quests, { ...oldQuests, q_wenna_road: { s: 0, b: 0, done: false } });
 });
 
+test("a Chapter II checkpoint gains the new mission definitions, not new quest progress", async (t) => {
+  const db = await openDb();
+  t.after(() => db.pg.close());
+  const fx = read("30-q_wasteland-step2.json");
+  const { p, char, world } = fx.ids;
+  const rpc = rpcOn(db.pg);
+  const missions = QUESTS.filter((q) => q.chapter === 2);
+  assert.equal(missions.length, 3);
+  await load(db.pg, fx.tables);
+  const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
+  await db.pg.exec(seed);
+  await db.pg.exec(seed);
+  const rows = (await db.pg.query("select def from vm_quests where def->>'chapter' = '2' order by id")).rows;
+  assert.deepEqual(rows.map((r) => r.def), [...missions].sort((a, b) => a.id.localeCompare(b.id)));
+  const { quests } = await rpc("vm_character", { ...p, p_char: char });
+  assert.deepEqual(quests, fx.tables.vm_characters[0].quests);
+  await satisfy(db.pg, { p, char, world }, QUESTS.find((q) => q.id === fx.next.quest).steps[fx.next.step]);
+  const r = await rpc("vm_quest", { ...p, p_world: world, p_char: char, p_quest: fx.next.quest, p_op: "step" });
+  assert.equal(r.step, fx.next.step + 1);
+});
+
 test("the device's own record keeps every field", async () => {
   const { codex } = read("codex.json");
   const store = new Map([["veyrmarch.codex.fixture", JSON.stringify(codex)]]);

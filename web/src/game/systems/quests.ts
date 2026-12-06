@@ -13,6 +13,7 @@ export type QuestBook = Record<string, QuestState>;
 /** What the client can see of the world when judging a step. */
 export type QuestCtx = {
   level: number;
+  content: number;
   zone: ZoneId;
   x: number;
   z: number;
@@ -61,8 +62,10 @@ export function stepOf(book: QuestBook, q: QuestDef): QuestStep | null {
   return q.steps[st.s] ?? null;
 }
 
-export function canStart(book: QuestBook, q: QuestDef, level: number) {
-  return !book[q.id] && q.requires.every((r) => isDone(book, r)) && (q.main || level >= q.level);
+export const questOpen = (q: QuestDef, content: number) => !q.chapter || content >= q.chapter;
+
+export function canStart(book: QuestBook, q: QuestDef, level: number, content = 2) {
+  return questOpen(q, content) && !book[q.id] && q.requires.every((r) => isDone(book, r)) && (q.main || level >= q.level);
 }
 
 /** The main road never refuses for level (CP-08); below the advised level the offer carries this line. */
@@ -111,7 +114,7 @@ export function readyToStep(book: QuestBook, ctx: QuestCtx): string[] {
   const out: string[] = [];
   for (const q of QUESTS) {
     const st = book[q.id];
-    if (!st || st.done) continue;
+    if (!st || st.done || !questOpen(q, ctx.content)) continue;
     const step = q.steps[st.s];
     if (step && (looksDone(step, st, ctx) || aheadDone(q, st, ctx))) out.push(q.id);
   }
@@ -119,8 +122,8 @@ export function readyToStep(book: QuestBook, ctx: QuestCtx): string[] {
 }
 
 /** Main-road quests with nothing to say start by themselves once the road before is walked. */
-export function autoStarts(book: QuestBook, level: number): string[] {
-  return QUESTS.filter((q) => q.main && q.offer.length === 0 && canStart(book, q, level)).map((q) => q.id);
+export function autoStarts(book: QuestBook, level: number, content = 2): string[] {
+  return QUESTS.filter((q) => q.main && q.offer.length === 0 && canStart(book, q, level, content)).map((q) => q.id);
 }
 
 const commissionAfterDelivery: Readonly<Record<string, string | undefined>> = {
@@ -137,7 +140,7 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   let waiting: { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean } | undefined;
   for (const q of QUESTS) {
     const st = book[q.id];
-    if (!st || st.done) continue;
+    if (!st || st.done || !questOpen(q, ctx.content)) continue;
     const step = q.steps[st.s];
     if (!step || step.npc !== npc || (step.k !== "talk" && step.k !== "give")) continue;
     const ready = step.k === "talk" || anyCount(ctx, step.item!) >= (step.n ?? 1);
@@ -152,15 +155,15 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   }
   for (const q of QUESTS) {
     if (waiting && q.id !== commissionAfterDelivery[waiting.quest.id]) continue;
-    if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level)) return { kind: "offer", quest: q };
+    if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level, ctx.content)) return { kind: "offer", quest: q };
   }
   return waiting ?? null;
 }
 
 /** The quest the HUD follows: the first live main quest, else the first live side quest. */
-export function tracked(book: QuestBook): QuestDef | null {
-  for (const q of QUESTS) if (q.main && isActive(book, q.id)) return q;
-  for (const q of QUESTS) if (isActive(book, q.id)) return q;
+export function tracked(book: QuestBook, content = 2): QuestDef | null {
+  for (const q of QUESTS) if (q.main && questOpen(q, content) && isActive(book, q.id)) return q;
+  for (const q of QUESTS) if (questOpen(q, content) && isActive(book, q.id)) return q;
   return null;
 }
 
@@ -175,7 +178,7 @@ export type NextWork =
   | { kind: "level"; quest: QuestDef };
 
 export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string) => ZoneId | null = () => null): NextWork | null {
-  const open = QUESTS.filter((q) => !book[q.id] && canOffer(q, ctx) && q.requires.every((r) => isDone(book, r)));
+  const open = QUESTS.filter((q) => questOpen(q, ctx.content) && !book[q.id] && canOffer(q, ctx) && q.requires.every((r) => isDone(book, r)));
   if (!open.length) return null;
   const here = (q: QuestDef) => giverZone(q.giver) === ctx.zone;
   // work you can take now: the main road first, then whoever is nearby; otherwise the lowest level away
@@ -203,7 +206,7 @@ export function journal(book: QuestBook, ctx: QuestCtx): JournalEntry[] {
   const out: JournalEntry[] = [];
   for (const q of QUESTS) {
     const st = book[q.id];
-    if (!st) continue;
+    if (!st || (!st.done && !questOpen(q, ctx.content))) continue;
     const step = q.steps[Math.min(st.s, q.steps.length - 1)];
     out.push({
       id: q.id, name: q.name, main: q.main, shared: !!q.shared, done: st.done, stepN: Math.min(st.s + 1, q.steps.length), steps: q.steps.length,

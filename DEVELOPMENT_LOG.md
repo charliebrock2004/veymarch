@@ -428,3 +428,7 @@
 - Files: `web/src/ui/PaintedMap.tsx`, `web/src/ui/mapPaint.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/src/game/Game.ts`, `web/src/game/data/{chart,codex,discovery}.ts`, fixtures and map tests.
 - Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/map.mjs` on Vite preview, and `node scripts/map-online.mjs` on a local realm.
 - Not done: Physical-device checks and performance budgets; browser screenshots use headless Chromium/SwiftShader.
+## 2026-12-06 — GP-missions-ch2: Caldus's Wasteland side missions
+
+- Added The Last Drummer (15), A Way Back (16), and The Unrelieved Watch (17): three party missions from Caldus, using the existing graves, dead river, bone gate and Citadel approach. The offers and progression use the Chapter II road gate; no main steps, existing IDs, save fields, or multiplayer messages changed.
+- Regenerated the idempotent realm seed and added quest-data, checkpoint/reseed, and two-player completion tests. EC-00's original profiles are unchanged; taking all three adds 1,550 XP and 290 crowns in the completionist run, which stays level 22. No assets added or realm updated.

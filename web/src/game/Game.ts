@@ -12,7 +12,7 @@ import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgre
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -32,7 +32,7 @@ import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
 import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
-import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
+import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
@@ -1212,7 +1212,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests) : null;
+    const q = online ? tracked(quests, questContent()) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -2710,7 +2710,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode === "play") preloadAdjacent(z);
   }
 
-  const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && !CHAPTER2_ONLINE;
+  // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
+  const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && questContent() < p.chapter;
   const portalOpen = (p: PortalDef, shared?: boolean) => !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
@@ -2739,6 +2740,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (!portalOpen(p)) {
+      if (p.flag === "citadel_gate" && mobByKey.get("wgc")?.alive === false) openSoloBoneGate();
       if (p.edge) {
         if (simNow() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = simNow();
@@ -4906,6 +4908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
+        if (key === "wgc") openSoloBoneGate();
         if (r.dup) return;
         if (r.shared) questHint();
         lootDrops(r.drops);
@@ -4919,6 +4922,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       })
       .catch(netError);
+  }
+
+  function openSoloBoneGate() {
+    if (online?.realm.solo && !worldFlags.citadel_gate) {
+      void worldFlag("citadel_gate").then(() => applyWorldFlag("citadel_gate")).catch(() => {});
+    }
   }
 
   /** A blow on a boss: the server prices it against the shared health pool. Returns a local estimate for the number. */
@@ -5286,9 +5295,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ progression, quests and shops
+  const questContent = () => soloSession() ? 2 : online && "content" in online && typeof online.content === "number" ? online.content : 1;
+
   function questCtx(): QuestCtx {
     return {
-      level, zone: P.zone, x: P.x, z: P.z,
+      level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
       act1Missions: online?.act1Missions ?? false,
       hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
@@ -5573,7 +5584,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         let paid = false;
         for (const [id, st] of Object.entries(quests)) {
           const def = QUEST_BY_ID[id];
-          if (!def?.shared) continue;
+          if (!def?.shared || !questOpen(def, questContent())) continue;
           const old = was[id];
           if (!old) {
             audio.quest();
@@ -5599,8 +5610,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questTick() {
     if (!online || mode === "title" || mode === "create" || mode === "loading") return;
     if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
-    for (const id of autoStarts(quests, level)) questCall(id, "start");
     const ctx = questCtx();
+    for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
     for (const id of readyToStep(quests, ctx)) {
       const step = QUEST_BY_ID[id].steps[quests[id].s];
       // a "reach" is checked against the saved position: save it first
@@ -5610,7 +5621,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function questCall(id: string, op: "start" | "step", beatFirst = false, then?: (r: QuestJson) => void) {
     const o = online;
-    if (!o) return;
+    if (!o || !questOpen(QUEST_BY_ID[id], questContent())) return;
     const now = performance.now();
     if ((questWait.get(id) ?? 0) > now) return;
     questWait.set(id, now + 60000);
@@ -5647,7 +5658,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
       else showBanner(q.name, "Quest complete · " + gifts);
       // the last road of this chapter ends here
-      if (id === "q_wasteland" || (id === "q_keep" && online && !CHAPTER2_ONLINE)) {
+      if (id === "q_wasteland" || (id === "q_keep" && questContent() < 2)) {
         ending = id === "q_wasteland" ? "graveking" : "finlay";
         setTimeout(() => {
           if (mode === "play" || mode === "reward") {

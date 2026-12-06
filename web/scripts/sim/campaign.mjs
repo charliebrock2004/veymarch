@@ -151,9 +151,9 @@ export function model(data, mobXp = data.mobXp, questXp = {}, corrected = true) 
   const questGain = (qid, p) => reward(qid) + extraKills(qid, p).xp;
 
   /** per act: XP at start and end, levels, and crowns (quests, bosses, foe loot) by act end */
-  function run(p) {
+  function run(p, acts = ACTS) {
     let xp = 0, cr = 0;
-    return ACTS.map((a) => {
+    return acts.map((a) => {
       const start = xp;
       for (const z of a.zones) { const g = zoneGain(z, p); xp += g.xp; cr += g.cr; }
       for (const qid of [...a.mains, ...chosenSides(a.sides, p)]) {
@@ -301,6 +301,25 @@ export function crownsReport(data, corrected = true) {
 
 export const fullReport = (data, corrected = true) => referenceReport(data, corrected) + "\n" + crownsReport(data, corrected);
 
+export function chapterTwoReport(data, corrected = true) {
+  const additions = Object.values(data.quests).filter((q) => !q.main && q.chapter === 2).map((q) => q.id);
+  if (!additions.length) return "";
+  const m = model(data, data.mobXp, {}, corrected);
+  const acts = ACTS.map((a) => a.act === "IV" ? { ...a, sides: [...a.sides, ...additions] } : a);
+  const profile = PROFILES.at(-1);
+  const before = m.run(profile).at(-1);
+  const after = m.run({ ...profile, sides: new Set([...profile.sides, ...additions]) }, acts).at(-1);
+  return [
+    "### Chapter II side missions (EC-00 completionist; original profiles above for comparison)",
+    "",
+    "| Act IV end | XP | Level | Crowns (quests, bosses, foe loot) |",
+    "| --- | ---: | ---: | ---: |",
+    `| Without the new missions | ${num(before.end)} | L${before.endLevel} | ${num(before.crowns)} |`,
+    `| With all ${additions.length} new missions | ${num(after.end)} | L${after.endLevel} | ${num(after.crowns)} |`,
+    "",
+  ].join("\n");
+}
+
 // ---- command line ----------------------------------------------------------------------------------------------
 
 /** The report for the data files as they are at a git ref. */
@@ -332,7 +351,8 @@ async function main(argv) {
   }
   const data = await loadData(arg("--root") ? resolve(arg("--root")) : WEB_ROOT);
   const corrected = !argv.includes("--python");
-  const after = argv.includes("--reference") ? referenceReport(data, corrected, !corrected) : fullReport(data, corrected);
+  const extended = chapterTwoReport(data, corrected);
+  const after = argv.includes("--reference") ? referenceReport(data, corrected, !corrected) : fullReport(data, corrected) + (extended ? "\n" + extended : "");
   const ref = arg("--before");
   if (!ref) return void process.stdout.write(after);
   const before = reportAt(ref, argv.filter((a) => a === "--python" || a === "--reference"));
