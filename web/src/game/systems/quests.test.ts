@@ -8,7 +8,7 @@ import { SHOPS } from "../data/shops.ts";
 import { BOSSES, bossHp } from "../data/bosses.ts";
 import { LEVEL_CAP, LEVEL_XP, levelOf, MOB_XP } from "../data/progression.ts";
 import { RECIPES } from "../data/items.ts";
-import { autoStarts, aheadDone, canStart, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
+import { autoStarts, aheadDone, canStart, hostedQuestCatalogue, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const ctx = (o: Partial<QuestCtx> = {}): QuestCtx => ({
   level: 1, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
@@ -148,6 +148,39 @@ test("waiting Harrenvale deliveries leave room for the related commissions", () 
   assert.equal(npcBusiness(book, "brannoc", 7, ctx({ count: (id) => id === "mat_hound_hide" ? 3 : 0 }))?.quest.id, "q_hides");
   delete book.q_holt_rivets;
   assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_hides");
+});
+
+test("only advertised Harrenvale quests surface on hosted realms", async () => {
+  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  const known = ["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"];
+  const noCatalogue = async () => { throw Error("Could not find the function public.vm_quest_catalogue"); };
+  const oldIds = await hostedQuestCatalogue({ kind: "supabase", rpc: noCatalogue });
+  const old = ctx({ zone: "kingdom", level: 9, hostedQuestIds: oldIds });
+  const onlyCommissionsOpen = done(...QUESTS.filter((q) => !known.includes(q.id)).map((q) => q.id));
+  for (const id of known) assert.equal(npcBusiness(book, QUEST_BY_ID[id].giver, 9, old), null, id);
+  assert.equal(nextWork(onlyCommissionsOpen, old), null);
+  assert.equal(npcBusiness(done("q_gate"), "holt", 9, old)?.quest.id, "q_coal");
+
+  const active = { ...book, q_odo_board: { s: 0, b: 0, done: false } };
+  assert.equal(tracked(active, oldIds), null);
+  assert.equal(journal(active, old).some((q) => q.id === "q_odo_board"), false);
+  const field = { ...old, x: ZONES.kingdom.ox - 60, z: 72 };
+  assert.deepEqual(readyToStep(active, field), []);
+  const rpc = async <T>(fn: string) => {
+    assert.equal(fn, "vm_quest_catalogue");
+    return ["q_odo_board"] as T;
+  };
+  const newIds = await hostedQuestCatalogue({ kind: "supabase", rpc });
+  const migrated = { ...old, hostedQuestIds: newIds };
+  assert.equal(npcBusiness(book, "odo", 9, migrated)?.quest.id, "q_odo_board");
+  assert.equal(npcBusiness(book, "wenna", 9, migrated), null);
+  assert.equal(nextWork(onlyCommissionsOpen, migrated)?.quest.id, "q_odo_board");
+  assert.deepEqual(readyToStep(active, { ...field, hostedQuestIds: newIds }), ["q_odo_board"]);
+
+  for (const kind of ["solo", "local"] as const) {
+    const hostedQuestIds = await hostedQuestCatalogue({ kind, rpc: () => assert.fail("unexpected catalogue probe") });
+    assert.equal(npcBusiness(book, "wenna", 9, { ...old, hostedQuestIds })?.quest.id, "q_wenna_road");
+  }
 });
 
 const homes: Record<string, string> = { tanic: "over", sera: "over", mara: "over", penn: "over", voss: "kingdom", elspeth: "kingdom", holt: "kingdom", odo: "kingdom", aldo: "kingdom", maree: "kingdom", brannoc: "kingdom", phem: "mire", liss: "mire" };

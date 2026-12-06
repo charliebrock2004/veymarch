@@ -10,7 +10,7 @@ import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -682,6 +682,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     runner: boolean;
     lastBeat: number;
     names: Set<string>;
+    hostedQuestIds?: ReadonlySet<string>;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
   };
@@ -1181,7 +1182,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world || !dun) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests) : null;
+    const q = online ? tracked(quests, online.hostedQuestIds) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -5054,6 +5055,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questCtx(): QuestCtx {
     return {
       level, zone: P.zone, x: P.x, z: P.z,
+      hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
       worldFlag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
@@ -5790,6 +5792,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
       };
+      if (realm.backend.kind === "supabase") {
+        const session = online;
+        session.hostedQuestIds = new Set();
+        void hostedQuestCatalogue(realm.backend).then((ids) => {
+          if (online !== session) return;
+          session.hostedQuestIds = ids;
+          push();
+        });
+      }
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;

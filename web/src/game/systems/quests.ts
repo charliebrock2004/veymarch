@@ -1,5 +1,6 @@
 import { QUESTS, QUEST_BY_ID, type QuestDef, type QuestStep } from "../data/quests.ts";
 import { ZONES, type ZoneId } from "../data/zones.ts";
+import type { Backend } from "../../net/backend.ts";
 
 /**
  * The client's view of quests: which step you are on, whether it looks done from here, and what
@@ -21,7 +22,25 @@ export type QuestCtx = {
   kills: (kind: string) => number;
   /** paid for this boss in this world (its flag is set and the reward came) */
   boss: (id: string) => boolean;
+  hostedQuestIds?: ReadonlySet<string>;
 };
+
+const harrenvaleCommissions = new Set(["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"]);
+
+function questAvailable(id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
+  return !hostedQuestIds || !harrenvaleCommissions.has(id) || hostedQuestIds.has(id);
+}
+
+export async function hostedQuestCatalogue(backend: Pick<Backend, "kind" | "rpc">): Promise<ReadonlySet<string> | undefined> {
+  if (backend.kind !== "supabase") return undefined;
+  try {
+    const ids = await backend.rpc<unknown>("vm_quest_catalogue", {});
+    if (Array.isArray(ids)) return new Set(ids.filter((id): id is string => typeof id === "string"));
+  } catch {
+    // Older hosted realms do not have the catalogue RPC.
+  }
+  return new Set();
+}
 
 export const isActive = (book: QuestBook, id: string) => !!book[id] && !book[id].done;
 export const isDone = (book: QuestBook, id: string) => !!book[id]?.done;
@@ -81,6 +100,7 @@ export function aheadDone(q: QuestDef, st: QuestState, ctx: QuestCtx): boolean {
 export function readyToStep(book: QuestBook, ctx: QuestCtx): string[] {
   const out: string[] = [];
   for (const q of QUESTS) {
+    if (!questAvailable(q.id, ctx.hostedQuestIds)) continue;
     const st = book[q.id];
     if (!st || st.done) continue;
     const step = q.steps[st.s];
@@ -107,6 +127,7 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   | null {
   let waiting: { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean } | undefined;
   for (const q of QUESTS) {
+    if (!questAvailable(q.id, ctx.hostedQuestIds)) continue;
     const st = book[q.id];
     if (!st || st.done) continue;
     const step = q.steps[st.s];
@@ -123,15 +144,15 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
   }
   for (const q of QUESTS) {
     if (waiting && q.id !== commissionAfterDelivery[waiting.quest.id]) continue;
-    if (q.giver === npc && q.offer.length && canStart(book, q, level)) return { kind: "offer", quest: q };
+    if (q.giver === npc && q.offer.length && questAvailable(q.id, ctx.hostedQuestIds) && canStart(book, q, level)) return { kind: "offer", quest: q };
   }
   return waiting ?? null;
 }
 
 /** The quest the HUD follows: the first live main quest, else the first live side quest. */
-export function tracked(book: QuestBook): QuestDef | null {
+export function tracked(book: QuestBook, hostedQuestIds?: ReadonlySet<string>): QuestDef | null {
   for (const q of QUESTS) if (q.main && isActive(book, q.id)) return q;
-  for (const q of QUESTS) if (isActive(book, q.id)) return q;
+  for (const q of QUESTS) if (questAvailable(q.id, hostedQuestIds) && isActive(book, q.id)) return q;
   return null;
 }
 
@@ -146,7 +167,7 @@ export type NextWork =
   | { kind: "level"; quest: QuestDef };
 
 export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string) => ZoneId | null = () => null): NextWork | null {
-  const open = QUESTS.filter((q) => !book[q.id] && q.requires.every((r) => isDone(book, r)));
+  const open = QUESTS.filter((q) => questAvailable(q.id, ctx.hostedQuestIds) && !book[q.id] && q.requires.every((r) => isDone(book, r)));
   if (!open.length) return null;
   const here = (q: QuestDef) => giverZone(q.giver) === ctx.zone;
   // work you can take now: the main road first, then whoever is nearby; otherwise the lowest level away
@@ -173,6 +194,7 @@ export type JournalEntry = { id: string; name: string; main: boolean; /** a part
 export function journal(book: QuestBook, ctx: QuestCtx): JournalEntry[] {
   const out: JournalEntry[] = [];
   for (const q of QUESTS) {
+    if (!questAvailable(q.id, ctx.hostedQuestIds)) continue;
     const st = book[q.id];
     if (!st) continue;
     const step = q.steps[Math.min(st.s, q.steps.length - 1)];
