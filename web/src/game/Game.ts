@@ -25,6 +25,7 @@ import { buildSky } from "./engine/sky";
 import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
+import { chartOf, type Chart } from "./data/chart";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -109,6 +110,8 @@ export type Hud = {
   place: string;
   placeSub: string;
   placeAt: number;
+  /** the title belongs to a boss's entrance (shown large); otherwise it is a quiet location notice */
+  placeBoss: boolean;
   toast: string;
   toastId: number;
   talk: { name: string; role: string; text: string; more: boolean; trades: { id: string; label: string; ok: boolean }[]; shop: string | null } | null;
@@ -123,7 +126,7 @@ export type Hud = {
   banner: { title: string; sub: string; at: number } | null;
   journal: JournalEntry[];
   /** shrines for fast travel: open while resting at one */
-  map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[] } | null;
+  map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[]; chart: Chart } | null;
   shop: { id: string; name: string; buys: boolean; stock: { id: string; name: string; price: number; ok: boolean }[]; sell: { uid: string; id: string; name: string; count: number; price: number }[] } | null;
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
   /** the boss line on screen (Finlay speaks) */
@@ -186,6 +189,8 @@ export type GameApi = {
   buy: (item: string, n: number) => void;
   sell: (uid: string, n: number) => void;
   journal: () => void;
+  /** opens the map from play (travel still needs a shrine) */
+  map: () => void;
   learn: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
@@ -567,6 +572,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let placeName = "";
   let placeSub = "";
   let placeAt = 0;
+  let placeBoss = false;
+  /** when each region's notice was last shown: stepping back and forth over a boundary does not repeat it */
+  const placeShown = new Map<string, number>();
+  const PLACE_AGAIN_MS = 90000;
   let region: string | null = null;
   let talk: Hud["talk"] = null;
   let talkQueue: string[] = [];
@@ -688,6 +697,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let camYaw = 0;
   let camPitch = 0.3;
   let camDist = 5.6;
+  let camHold: number | null = null; // GX-A01 close camera (dev hook)
+  let camSnap = false; // GX-A01 close camera (dev hook)
   let lookT = 10;
   let shake = 0;
   let hitStop = 0;
@@ -1044,6 +1055,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const nodeState = new Map<string, { left: number; regrow: number }>();
 
   // ------------------------------------------------------------ objective
+  /** A point wayTo() gave is a door, not the place itself: this is the land it leads toward, for the map to name. */
+  const wayLand = new WeakMap<THREE.Vector3, ZoneId>();
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
     if (target === P.zone) return null;
@@ -1063,7 +1076,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!step) return null;
     while (step.from !== P.zone) step = prev.get(step.from)!;
     const w = toWorld(step.from, step.x, step.z);
-    return new THREE.Vector3(w.x, 0, w.z);
+    const at = new THREE.Vector3(w.x, 0, w.z);
+    wayLand.set(at, target);
+    return at;
   }
 
   /** Where a quest step points: its NPC, place, foe, boss arena or the door toward its zone. */
@@ -1208,7 +1223,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
-      place: placeName, placeSub, placeAt, toast, toastId, talk,
+      place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
       items: items.filter((s) => ITEMS[s.def] && ITEMS[s.def].kind !== "coin").map((s) => {
@@ -2116,7 +2131,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       here: mapHere,
       shrines: SHRINES.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: discovered.has(sh.id), here: sh.id === mapHere })),
+      chart: chart(),
     };
+  }
+
+  function chart(): Chart {
+    const obj = objective();
+    const land = obj.at ? wayLand.get(obj.at) : undefined;
+    const now = performance.now();
+    const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
+    return chartOf({
+      zone: P.zone,
+      me: { x: P.x, z: P.z, yaw: P.yaw },
+      shrines: discovered,
+      visited: codex.z,
+      objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
+      allies,
+    });
   }
 
   /** Fast travel: the server checks you stand at a shrine you know and moves you to another. */
@@ -2646,7 +2677,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function hurtPlayer(dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
     // a shared world does not stop for menus
-    const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause"));
+    const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
@@ -2998,7 +3029,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const portrait = canvas.clientHeight > canvas.clientWidth;
     const camBoss = zoneBoss();
     const bossOn = camBoss && camBoss.fighting;
-    camDist += ((portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8) - camDist) * Math.min(1, rdt * 2);
+    const camGoal = portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8;
+    if (camHold !== null) camDist = camHold;
+    else if (camSnap) { camDist = camGoal; camSnap = false; }
+    else camDist += (camGoal - camDist) * Math.min(1, rdt * 2); // GX-A01 close camera (dev hook)
     lookT += rdt;
     const moving = Math.hypot(P.vx, P.vz) > 0.5;
     if (lookT > 1.6 && moving && P.action === "none") {
@@ -3560,6 +3594,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         introBoss = zb;
         audio.bell(0.2, 523);
         placeAt = performance.now();
+        placeBoss = true;
         placeName = zb.def.name;
         placeSub = zb.def.title;
       }
@@ -3824,8 +3859,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             revealT = 3.2;
           }
           region = reg;
-          [placeName, placeSub] = regionTitle(reg);
-          placeAt = performance.now();
+          const shown = placeShown.get(reg);
+          if (shown === undefined || performance.now() - shown > PLACE_AGAIN_MS) {
+            [placeName, placeSub] = regionTitle(reg);
+            placeAt = performance.now();
+            placeBoss = false;
+          }
+          placeShown.set(reg, performance.now());
           push();
         }
         if (P.zone === "over" && world && Math.hypot(P.x - GATE.x, P.z) < 15 && gateOpen(seals) && !flags.gate && !gateOpening) startGate();
@@ -3911,6 +3951,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (e.code === "KeyI" || e.code === "Tab") {
       e.preventDefault();
       press("bag");
+    }
+    if (e.code === "KeyM") {
+      if (mode === "play") openMap(null);
+      else if (mode === "map") press("close");
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyT" || e.code === "KeyR") press("lock");
@@ -5082,6 +5126,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.reward();
       push();
     },
+    map() {
+      if (mode === "play") openMap(null);
+    },
     journal() {
       if (mode === "play" || mode === "pause") {
         mode = "journal";
@@ -5251,6 +5298,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         beginPlay();
         if (coldDue) startCold();
         placeAt = performance.now();
+        placeBoss = false;
         setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);
       });
     },
@@ -5387,6 +5435,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camYaw = yaw;
       if (pitch !== undefined) camPitch = pitch;
     },
+    camDistance: (d: number | null) => { camHold = d === null ? null : Math.max(1.2, Math.min(12, d)); if (camHold !== null) camDist = camHold; else camSnap = true; }, // GX-A01 close camera (dev hook)
     aim: (x: number, z: number) => {
       P.yaw = Math.atan2(x - P.x, z - P.z);
       camYaw = P.yaw;

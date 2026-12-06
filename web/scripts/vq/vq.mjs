@@ -1,7 +1,7 @@
 // GX-A01: the fixed visual-quality (VQ) scenes. Captures them, builds a contact sheet, and builds before/after pairs.
 //
 //   node scripts/vq/vq.mjs capture [--url http://127.0.0.1:4173/] [--quality low] [--w 1280 --h 720] [--out DIR]
-//                                  [--scenes VQ-over-1,boss,extra] [--format jpg|png] [--hud] [--settle-max 240]
+//                                  [--scenes VQ-over-1,boss,extra] [--scenes-file PATH] [--format jpg|png] [--hud] [--settle-max 240]
 //                                  [--gpu --device "name of the machine"] [--cdp http://127.0.0.1:9222 --device "name of the phone"]
 //                                  [--baseline]      store the run as the baseline for this tier/viewport/device
 //                                  [--profile-ok]    with --cdp: allow the attached browser's own profile (its save is played on)
@@ -22,11 +22,12 @@ import { contactSheet, difference, imagePage, luminance, pair, pairSheet, shotsO
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../..");
 const BASELINES = join(ROOT, "Docs/graphics/vq/baseline");
-const SCENES_FILE = join(HERE, "vq-scenes.json");
 const cmd = process.argv[2];
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const flag = (k) => process.argv.includes("--" + k);
 const read = (f) => JSON.parse(readFileSync(f, "utf8"));
+const DEFAULT_SCENES_FILE = resolve(HERE, "vq-scenes.json");
+const SCENES_FILE = resolve(arg("scenes-file", DEFAULT_SCENES_FILE));
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const doc = read(SCENES_FILE);
 const problems = validate(doc);
@@ -45,6 +46,9 @@ async function sheet(dir) {
 
 // ------------------------------------------------------------------ capture
 async function capture() {
+  if (flag("baseline") && SCENES_FILE !== DEFAULT_SCENES_FILE && !/^[^-]/.test(arg("out") ?? "")) {
+    throw new Error("--baseline with --scenes-file needs --out DIR: the stored baseline is the standard vq-scenes.json set");
+  }
   const url = arg("url", "http://127.0.0.1:4173/");
   const tier = arg("quality", "low");
   const format = arg("format", "jpg");
@@ -105,6 +109,7 @@ async function capture() {
     }
     await page.waitForTimeout(5000); // the game places the player once more shortly after entering
     const hasWeather = await page.evaluate(() => typeof window.__veyr.setWeather === "function");
+    const hasCloseCam = await page.evaluate(() => typeof window.__veyr.camDistance === "function");
     const gameTime = async () => (await V("state")).time;
     const untilTime = (t) => page.waitForFunction((t) => window.__veyr.state().time >= t, t);
 
@@ -137,10 +142,11 @@ async function capture() {
       if (now !== tier) throw new Error(`the game lowered the tier from ${tier} to ${now} during the run: this machine cannot hold ${tier}`);
       const file = `${name}.${format}`;
       const vp = manifest.viewport;
-      const clip = s.clip ? { x: Math.round(s.clip[0] * vp.w), y: Math.round(s.clip[1] * vp.h), width: Math.round(s.clip[2] * vp.w), height: Math.round(s.clip[3] * vp.h) } : undefined;
+      const crop = s.dist !== undefined && hasCloseCam ? s.closeClip : s.clip;
+      const clip = crop ? { x: Math.round(crop[0] * vp.w), y: Math.round(crop[1] * vp.h), width: Math.round(crop[2] * vp.w), height: Math.round(crop[3] * vp.h) } : undefined;
       await page.screenshot({ path: join(out, file), timeout: 300000, clip, ...(format === "png" ? {} : { type: "jpeg", quality: 90 }) });
       const st = await V("state");
-      manifest.shots[name] = { scene: s.id, set: s.set, title: s.title, file, zone: s.zone, hour: s.hour, weather: s.weather, weatherApplied: s.weather === "zone" || hasWeather, seed: s.seed, at: { x: +st.x.toFixed(2), z: +st.z.toFixed(2) }, ...extra };
+      manifest.shots[name] = { scene: s.id, set: s.set, title: s.title, file, zone: s.zone, hour: s.hour, weather: s.weather, weatherApplied: s.weather === "zone" || hasWeather, seed: s.seed, at: { x: +st.x.toFixed(2), z: +st.z.toFixed(2) }, ...(s.dist !== undefined ? { closeCam: hasCloseCam, dist: s.dist } : {}), ...extra };
       log("shot", name, extra.settled === false ? "NOT SETTLED: " + extra.unsettled : "", JSON.stringify(extra.perf ?? {}), JSON.stringify(manifest.shots[name].at));
     };
 
@@ -150,6 +156,7 @@ async function capture() {
         await page.evaluate(([n, hr]) => { window.__vqSeed(n); window.__vqHour = hr; }, [s.seed, s.hour]);
         await V("seed", s.seed);
         if (hasWeather) await V("setWeather", s.weather);
+        if (hasCloseCam && s.dist !== undefined) await V("camDistance", s.dist);
         const pitch = s.pitch ?? 0.3;
         if (s.kind === "view") {
           await h.view(s.zone, s.x, s.z, s.yaw, s.hour);
@@ -214,6 +221,8 @@ async function capture() {
       } catch (e) {
         log("FAILED", s.id, String(e).slice(0, 300));
         for (const n of names) manifest.shots[n] ??= { scene: s.id, set: s.set, title: s.title, error: String(e).slice(0, 300) };
+      } finally {
+        if (hasCloseCam) await V("camDistance", null).catch(() => {});
       }
     }
   } catch (e) {
