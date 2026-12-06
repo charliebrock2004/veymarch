@@ -5,10 +5,10 @@
 import { newPlayer, OX, sleep, until } from "./driver.mjs";
 
 const BOSS = {
-  cookie: { zone: "castle", x: 0, z: 104, r: 15, reach: 34, hp: 280, scale: 0.6, out: [0, 40] },
-  boe: { zone: "kennel", x: 0, z: 116, r: 14, reach: 32, hp: 520, scale: 0.6, out: [0, 70] },
-  finlay: { zone: "keep", x: 0, z: 124, r: 16, reach: 36, hp: 1100, scale: 0.65, out: [0, 70] },
-  grave_king: { zone: "citadel", x: 0, z: 112, r: 16, reach: 36, hp: 1800, scale: 0.65, out: [0, 60] },
+  cookie: { zone: "castle", x: 0, z: 104, r: 15, reach: 34, hp: 380, scale: 0.6, out: [0, 40] },
+  boe: { zone: "kennel", x: 0, z: 116, r: 14, reach: 32, hp: 720, scale: 0.6, out: [0, 70] },
+  finlay: { zone: "keep", x: 0, z: 124, r: 16, reach: 36, hp: 1500, scale: 0.65, out: [0, 70] },
+  grave_king: { zone: "citadel", x: 0, z: 112, r: 16, reach: 36, hp: 2600, scale: 0.65, out: [0, 60] },
 };
 /** today's rule (bosses.ts bossHp, vm_boss_reset): each fighter past the first adds `scale` of the base */
 const bossHp = (b, n) => Math.round(b.hp * (1 + b.scale * (n - 1)));
