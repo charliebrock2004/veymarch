@@ -12,11 +12,10 @@ STATUS = {
         "HEADLESS only (SwiftShader, no GPU): `node scripts/vq/vq.mjs capture --baseline` wrote 41/41 images for the 34 scenes "
         "plus 2 dusk/night extras at Low 1280x720, 0 failed, 0 not settled; contact sheet written; `node --test "
         "scripts/vq/vq.test.mjs` passes. VQ-char-1 and VQ-char-2 use the close camera at 2.4 m with the full frame; "
-        "their clips remain the fallback for older builds. The clean baseline manifest is commit `3efe00c`, "
-        "`gameCommit=3efe00c`, `dirty=false`. Compared with the prior baseline, 38 same-size images have median "
-        "difference 3.4/255 (37 non-character images also have median 3.4/255); 28/38 are at or under 5. The three "
-        "close-camera images changed dimensions. Non-character outliers over 10/255: VQ-boss-cookie-intro "
-        "23.37, VQ-kennel-1 21.96, VQ-over-3 12.44; the pairs show live (unseeded) mobs moving and attacking, not the close camera. Settle-until-lighting-stable holds the hour every frame",
+        "their clips remain the fallback for older builds. The clean baseline manifest is commit `60dcf9b`, "
+        "`gameCommit=60dcf9b`, `dirty=false`. Compared with the original pre-GX-A01 baseline, 38 same-size images "
+        "have median difference 2.4/255; 34/38 are at or under 5. The three close-camera images changed dimensions. "
+        "The only outlier over 10/255 is VQ-boss-cookie-intro at 43.34; VQ-char-3 is 1.63. Settle-until-lighting-stable holds the hour every frame",
         "Desktop High on a real GPU and Low/Medium on a named phone are not captured (no hardware): `--gpu` and `--cdp` "
         "exist but have never been run. No setWeather: the game has no weather system yet (card GX-E05), so every scene "
         "uses the zone's built-in weather; vq.mjs calls setWeather when it exists. Night measures 51% of "
