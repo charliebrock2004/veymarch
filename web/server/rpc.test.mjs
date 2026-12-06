@@ -8,6 +8,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { ITEMS } from "../src/game/data/items.ts";
+import { GRAVES, NAME_ALL, NAME_CROWNS } from "../src/game/data/naming.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
@@ -1633,6 +1634,110 @@ const claim = (s, zone, cid, extra = {}) => call("vm_claim_runner", { ...s.args,
 const lapse = (charId) => db.exec(`update vm_members set run_until = now() - interval '1 second' where character_id = '${charId}'`);
 const beatAt = (s, zone, x, z) => call("vm_heartbeat", { ...s.args, p_x: ZONES[zone].ox + x, p_z: z, p_yaw: 0, p_hp: 100, p_play: 0, p_zone: zone });
 
+function beforeGraveNaming(schema) {
+  return schema
+    .replace(/^alter table .* add column if not exists (?:named_graves|carried_name) .*;\n/gm, "")
+    .replace(/^create or replace function vm_(?:graves|naming|take_name|name_dead)\([\s\S]*?^.*?\$\$;\n\n/gm, "")
+    .replaceAll("    'naming', vm_naming(p_world, p_char),\n", "")
+    .replace(",'vm_take_name','vm_name_dead'", "");
+}
+
+test("MP-10d the generated migration adds naming to a Chapter II realm and applies twice", async () => {
+  const { buildNaming, NAMING_FILE } = await import("./migrations/build.mjs");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const migration = readFileSync(NAMING_FILE, "utf8");
+  assert.equal(migration, buildNaming(schema));
+  const pg = new PGlite();
+  try {
+    await pg.exec(beforeGraveNaming(schema));
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    assert.equal((await pg.query("select to_regprocedure('vm_take_name(uuid,text,uuid,uuid,text)') as f")).rows[0].f, null);
+    await pg.exec("create role anon");
+    await pg.exec(migration);
+    await pg.exec(migration);
+    const sql = "select x, z from vm_graves() where id = $1";
+    for (const g of GRAVES) assert.deepEqual((await pg.query(sql, [g.id])).rows, [{ x: g.x, z: g.z }]);
+    const grants = await pg.query(`select proname, has_function_privilege('anon', oid, 'execute') as allowed
+      from pg_proc where proname in ('vm_graves','vm_naming','vm_take_name','vm_name_dead') order by proname`);
+    assert.deepEqual(grants.rows.map((r) => [r.proname, r.allowed]),
+      [["vm_graves", false], ["vm_name_dead", true], ["vm_naming", false], ["vm_take_name", true]]);
+  } finally {
+    await pg.close();
+  }
+});
+
+test("MP-10d carried names are personal; laid graves, foe generations and one-time rewards are authoritative", async () => {
+  const a = await setup("Naming");
+  const b = await joiner(a.w, "Witness");
+  const separate = await setup("Separate");
+  const [first, ...rest] = GRAVES;
+  const at = (s, g) => place(s.c.id, a.w.id, "waste", g.x, g.z);
+  const take = (s, g) => call("vm_take_name", { ...s.args, p_grave: g.id });
+  const name = (s, g, key, extra = {}) => {
+    const [, , x, z] = MOB_SPAWNS.find((m) => m[0] === key);
+    return call("vm_name_dead", { ...s.args, p_grave: g.id, p_mob: key, p_cid: "runner-a", p_x: ZONES.waste.ox + x, p_z: z, ...extra });
+  };
+  const enter = (s) => call("vm_enter", s.args);
+  assert.deepEqual(a.entered.naming.laid, []);
+  await assert.rejects(take(a, first), /Stand beside the grave/);
+  await at(a, first);
+  await at(b, first);
+  await assert.rejects(take(a, { id: "not-a-grave" }), /Unknown grave/);
+  assert.equal((await take(a, first)).carried, first.id);
+  assert.equal((await take(a, first)).carried, first.id);
+  assert.equal((await enter(b)).naming.carried, null);
+  assert.equal((await take(b, first)).carried, first.id);
+  await at(a, rest[0]);
+  await assert.rejects(take(a, rest[0]), /already carry/);
+  await assert.rejects(name(a, first, "ws1"), /Only the zone runner/);
+  assert.equal((await claim(a, "waste", "runner-a")).granted, true);
+  await assert.rejects(name(b, first, "ws1"), /Only the zone runner/);
+  await assert.rejects(name(a, first, "ws1", { p_cid: "other-tab" }), /Only the zone runner/);
+  await assert.rejects(name(a, first, "ws1"), /not within reach/);
+  await at(a, { x: -8, z: -120 });
+  await assert.rejects(name(a, first, "ws1", { p_x: "NaN" }), /not within reach/);
+  await assert.rejects(name(a, first, "wgc"), /cannot be named/);
+  await lapse(a.c.id);
+  await assert.rejects(name(a, first, "ws1"), /Only the zone runner/);
+  assert.equal((await claim(a, "waste", "runner-a")).granted, true);
+  const firstReward = await name(a, first, "ws1");
+  const mobCrowns = firstReward.drops.filter((d) => d.item === "coin_crown").reduce((sum, d) => sum + d.n, 0);
+  assert.equal(firstReward.named, true);
+  assert.equal(firstReward.state.carried, null);
+  assert.equal(count(firstReward.items, "coin_crown") - count(a.c.items, "coin_crown"), NAME_CROWNS + mobCrowns);
+  const seen = (await beatAt(b, "waste", first.x, first.z)).naming;
+  assert.deepEqual(seen.laid, [first.id]);
+  assert.deepEqual(seen.rested, firstReward.state.rested);
+  assert.ok(seen.rested.ws1);
+  assert.equal(seen.carried, null);
+  assert.deepEqual((await enter(separate)).naming.laid, []);
+  assert.equal((await name(b, first, "ws1")).named, false);
+  assert.deepEqual((await me(b)).items, b.c.items);
+  assert.deepEqual((await name(a, first, "ws1")).items, firstReward.items);
+  assert.equal((await take(b, first)).carried, null);
+  assert.equal((await call("vm_loot", { ...a.args, p_mob: "ws1" })).dup, true);
+  for (const [i, grave] of rest.entries()) {
+    await at(a, grave);
+    assert.equal((await take(a, grave)).carried, grave.id);
+    await at(a, { x: -8, z: -120 });
+    await assert.rejects(name(a, grave, "ws1"), /already dead/);
+    // Expire this generation as the timed wilderness respawn would.
+    await db.pg.query("update vm_worlds set dead_mobs = jsonb_set(dead_mobs, '{ws1}', to_jsonb(now() - interval '1 second')) where id = $1", [a.w.id]);
+    assert.equal((await enter(b)).naming.rested.ws1, undefined);
+    const before = await me(a);
+    assert.deepEqual((await name(a, first, "ws1")).state.laid.length, i + 1, "a delayed retry must not use the new carried name");
+    assert.equal((await enter(a)).naming.carried, grave.id);
+    const paid = await name(a, grave, "ws1");
+    assert.equal(paid.named, true);
+    const bonus = paid.drops.filter((d) => d.item === "coin_crown").reduce((sum, d) => sum + d.n, 0);
+    const isLast = i === rest.length - 1;
+    assert.equal(count(paid.items, "coin_crown") - count(before.items, "coin_crown"), bonus + (isLast ? NAME_ALL[0][1] : NAME_CROWNS));
+    assert.equal(count(paid.items, "cons_last_rites") - count(before.items, "cons_last_rites"), isLast ? NAME_ALL[1][1] : 0);
+    assert.deepEqual((await name(a, grave, "ws1")).items, paid.items);
+  }
+  assert.deepEqual((await enter(b)).naming.laid, GRAVES.map((g) => g.id).sort());
+});
+
 async function leaseParty(n) {
   const a = await setup("Lease" + n);
   const all = [a];
@@ -1745,7 +1850,7 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   const schema = fs.readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   assert.equal(file, build(schema), "run `node server/migrations/build.mjs`");
   // a realm as it stands before MP-03: today's schema with every MP-03 statement taken out
-  const lines = schema.split("\n");
+  const lines = beforeGraveNaming(schema).split("\n");
   const drop = (start, end) => {
     const i = lines.findIndex((l) => l.startsWith(start));
     assert.ok(i >= 0, start);

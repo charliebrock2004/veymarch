@@ -1,5 +1,6 @@
 import { RealmError, getBackend, type Backend } from "./backend";
 import { ensureIdent, readIdent, writeIdent, type Ident, type KeyStore } from "./ident";
+import type { NamingState } from "../game/data/naming";
 
 /**
  * Typed calls to the realm functions (web/server/schema.sql). The player is identified by a
@@ -81,6 +82,7 @@ export type WorldJson = {
 export type EnterJson = {
   /** MP-10: the chapters this realm's database holds; absent from a database older than the capability, which reads as 1 */
   content?: number;
+  naming?: NamingState | null;
   world: WorldJson;
   character: CharacterJson;
   member: { x: number | null; z: number | null; yaw: number; dungeon: boolean; zone?: string; flags: Record<string, boolean> };
@@ -88,7 +90,7 @@ export type EnterJson = {
 
 export type Profile = { characters: CharacterJson[]; worlds: WorldCard[] };
 
-export type HeartbeatJson = { ok: boolean; hour: number; day: number; flags: Record<string, boolean>; boss: Record<string, BossJson | undefined>; now: string; online: number; zone?: string; lease?: { zone: string; cid: string; ch: string; ms: number } | null; content?: number };
+export type HeartbeatJson = { ok: boolean; hour: number; day: number; flags: Record<string, boolean>; boss: Record<string, BossJson | undefined>; now: string; online: number; zone?: string; lease?: { zone: string; cid: string; ch: string; ms: number } | null; content?: number; naming?: NamingState | null };
 
 const KEY = "veyrmarch.player";
 

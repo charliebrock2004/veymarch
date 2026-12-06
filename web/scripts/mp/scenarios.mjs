@@ -926,7 +926,47 @@ export const SCENARIOS = [
     S.check("everything carried before Chapter II is still carried", kept.every(Boolean), before.map((b, i) => `${b.items.length} stacks before, ${after[i].items.length} after`).join("; "));
     const end = await until(async () => { if ((await A.state()).mode === "end") return true; await A.clearModals(); return false; }, { timeout: 30000, every: 500 });
     S.check("the Grave King ending plays for the one who finished the quest", end.ok, `mode ${(await A.state()).mode}`);
-    S.note("Naming the dead (the Wasteland graves) stays single-player only: it is not part of this walkthrough.");
+    S.note("Wasteland grave naming is covered separately in MPT-10d.");
     S.note("B took the quest and fought the king; only A's steps are followed one by one.");
+  }],
+  ["MPT-10d", "Two players see a grave named", async (S) => {
+    const two = S.P.slice(0, 2), id = "g_waste_maren";
+    const grave = async (p) => (await p.V("graves")).find((g) => g.id === id);
+    await all(two, (p) => p.place("waste", -28, -114));
+    await all(two, (p) => p.arrive("waste", -28, -114));
+    await all(two, (p) => p.V("god", true));
+    const ready = await until(async () => {
+      const online = await all(two, (p) => p.online());
+      const runners = online.flatMap((o, i) => o?.runner ? [two[i]] : []);
+      const stones = await all(two, grave);
+      return runners.length === 1 && stones.every((g) => g.at && !g.laid) ? runners[0] : null;
+    }, { timeout: 20000, every: 250 });
+    S.check("both players see an unlaid grave and one holds the zone", ready.ok);
+    if (!ready.ok) return;
+    const [runner, witness] = [ready.value, two.find((p) => p !== ready.value)];
+    const before = await runner.character();
+    await runner.V("face", 0);
+    await runner.V("interact");
+    const picked = await until(async () => (await grave(runner)).carried, { timeout: 10000, every: 250 });
+    S.check("a real grave interaction picks up the name for only the runner", picked.ok && !(await grave(witness)).carried);
+    if (!picked.ok) return;
+    const foe = (await runner.V("zoneMobs", "waste")).find((m) => m.key === "ws1" && m.alive);
+    S.check("the runner has a living skeleton to name", !!foe);
+    if (!foe) return;
+    await runner.teleport("waste", foe.x - OX.waste, foe.z - 1);
+    await runner.V("hitMob", "skeleton", 1);
+    const shared = await until(async () => {
+      await all(two, (p) => p.V("beat"));
+      return (await all(two, grave)).every((g) => g.laid && !g.carried);
+    }, { timeout: 12000, every: 350 });
+    const views = await all(two, async (p) => (await p.V("zoneMobs", "waste")).find((m) => m.key === foe.key));
+    S.check("both clients see the grave named and the same skeleton dead", shared.ok && views.every((m) => m?.alive === false));
+    const after = await runner.character();
+    S.check("the runner receives a single normal kill and at least the naming crowns",
+      after.kills === before.kills + 1 && after.crowns >= before.crowns + 40, `kills +${after.kills - before.kills}; crowns +${after.crowns - before.crowns}`);
+    const replay = await runner.rpc("vm_name_dead", {
+      p_grave: id, p_mob: foe.key, p_cid: (await runner.online()).cid, p_x: foe.x, p_z: foe.z,
+    });
+    S.check("repeating the naming RPC pays nothing", replay.named === false && same(replay.items, after.items));
   }],
 ];

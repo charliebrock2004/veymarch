@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const here = new URL(".", import.meta.url);
 export const FILE = new URL("./MP-03_runner_lease.sql", here);
+export const NAMING_FILE = new URL("./MP-10d_name_dead.sql", here);
 
 /** The statement that starts at the line beginning with `start`, up to the line that ends it. */
 function cut(src, start, end = /\$\$;\s*$/) {
@@ -25,7 +26,8 @@ export function build(src = readFileSync(new URL("../schema.sql", here), "utf8")
     "-- whole of schema.sql does the same and more.",
     "begin;",
     ...["run_zone text", "run_cid text", "run_until timestamptz"].map((c) => cut(src, `alter table vm_members add column if not exists ${c};`, /;\s*$/)),
-    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_content", "vm_heartbeat", "vm_leave"].map(fn),
+    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_content", "vm_heartbeat", "vm_leave"].map((name) =>
+      fn(name).replace("    'naming', vm_naming(p_world, p_char),\n", "")),
     "-- the client may call vm_claim_runner; everything internal stays closed",
     "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
     "commit;",
@@ -33,7 +35,23 @@ export function build(src = readFileSync(new URL("../schema.sql", here), "utf8")
   ].join("\n\n");
 }
 
+export function buildNaming(src = readFileSync(new URL("../schema.sql", here), "utf8")) {
+  return [
+    "-- MP-10d: naming the dead. Requires the MP-03 runner lease and Chapter II content.",
+    "-- Generated from schema.sql by web/server/migrations/build.mjs. Safe to apply twice.",
+    "begin;",
+    cut(src, "alter table vm_worlds add column if not exists named_graves ", /;\s*$/),
+    cut(src, "alter table vm_members add column if not exists carried_name ", /;\s*$/),
+    ...["vm_graves", "vm_naming", "vm_enter_internal", "vm_heartbeat", "vm_take_name", "vm_name_dead"].map((name) =>
+      cut(src, `create or replace function ${name}(`)),
+    "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
+    "commit;",
+  ].join("\n\n") + "\n";
+}
+
 if (import.meta.url === new URL(process.argv[1], "file://").href) {
   writeFileSync(FILE, build());
+  writeFileSync(NAMING_FILE, buildNaming());
   console.log("wrote " + FILE.pathname);
+  console.log("wrote " + NAMING_FILE.pathname);
 }

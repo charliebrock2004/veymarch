@@ -48,7 +48,7 @@ import { StageA } from "./systems/net";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { VEINS, broken, veinRefusal, type Vein } from "./data/mining";
-import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
+import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft, type NamingState } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
@@ -676,6 +676,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     names: Set<string>;
     /** MP-10: the chapters the realm says its database holds (enter and every heartbeat); 1 when it does not say */
     content: number;
+    naming: NamingState | null;
+    namingBusy: boolean;
+    restedUntil: Map<string, number>;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
   };
@@ -1471,6 +1474,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         reloadedTimers.add(key);
       }
       if (online && !online.room.isRunner) m.puppet = true;
+      syncNamedMob(m);
     }
   }
 
@@ -1521,7 +1525,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function buildFind(f: Find) {
     const zb = zones.get(f.zone);
     if (!zb || findMeshes.has(f.id)) return findMeshes.get(f.id);
-    const { x, z } = findSpot(f);
+    const { x, z } = f.kind === "grave" && sharedNow() ? toWorld(f.zone, f.x, f.z) : findSpot(f);
     const root = tag(new THREE.Group(), "prop");
     root.position.set(x, zb.groundAt(x, z), z);
     root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
@@ -1592,7 +1596,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     findMeshes.set(f.id, rec);
     if (!zoneUnloadEnabled || !soloSession() || !findColliders.has(f.id)) {
       if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => findMeshes.has(f.id) && !broken(codex.mg, f.id));
-      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => findMeshes.has(f.id));
+      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => findMeshes.has(f.id) && (f.kind !== "grave" || gravesVisible()));
       if (zoneUnloadEnabled && soloSession()) findColliders.add(f.id);
     }
     return rec;
@@ -1639,13 +1643,35 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   /** the grave whose name you are carrying, until you say it to one of the dead */
   let carried = "";
-  function takeName(id: string) {
-    const g = GRAVES.find((x) => x.id === id);
-    if (!g || laid(codex.nd, id)) return;
-    carried = id;
+  const graveNames = () => sharedNow() ? online?.naming?.laid : codex.nd;
+  const carriedName = () => sharedNow() ? online?.naming?.carried ?? "" : carried;
+  const gravesVisible = () => !sharedNow() || !!online?.naming;
+  function showTaken(g: typeof GRAVES[number]) {
     audio.quest();
     say(g.text);
-    say(`You carry the name ${g.name}. Strike one of the walking dead and it will hear it.`);
+    say(sharedNow() && !online?.room.isRunner
+      ? `You carry the name ${g.name}. You can give it back when you are the zone runner.`
+      : `You carry the name ${g.name}. Strike one of the walking dead and it will hear it.`);
+  }
+  function takeName(id: string) {
+    const g = GRAVES.find((x) => x.id === id);
+    if (!g || laid(graveNames(), id)) return;
+    if (sharedNow()) {
+      const o = online;
+      if (!o?.naming || o.namingBusy || o.naming.carried) return;
+      o.namingBusy = true;
+      heartbeat().then(() => {
+        if (online !== o) return;
+        return rpc<NamingState>("vm_take_name", { p_grave: id }).then((state) => {
+          if (online !== o) return;
+          syncNaming(o, state);
+          if (o.naming?.carried === id) showTaken(g);
+        });
+      }).catch(netError).finally(() => { o.namingBusy = false; });
+      return;
+    }
+    carried = id;
+    showTaken(g);
   }
   /** Says the carried name to a foe about to be struck. True if it was one of the dead and it has lain down. */
   function sayName(m: Mob) {
@@ -1654,13 +1680,69 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     carried = "";
     (codex.nd ??= []).push(g.id);
     saveCodex(codexId, codex);
+    const left = showNamed(g, m);
+    grant(left ? [["coin_crown", NAME_CROWNS]] : NAME_ALL);
+    return true;
+  }
+  function showNamed(g: typeof GRAVES[number], m: Mob) {
     sparks.burst(30, m.x, m.y + 1, m.z, 2.5, 0xd8ffb0, 1.2, 0.2, { up: 3, grav: -0.5 });
     audio.reward();
-    const left = namesLeft(codex.nd);
+    const left = namesLeft(graveNames());
     showBanner("NAMED", `${g.name} · ${GRAVES.length - left} of ${GRAVES.length}`);
     say(`"${g.name}." ${g.said}`);
-    grant(left ? [["coin_crown", NAME_CROWNS]] : NAME_ALL);
     if (!left) say("Every name on the stones has been given back. The Wasteland is six quieter.");
+    return left;
+  }
+  function syncNamedMob(m: Mob) {
+    const left = (online?.restedUntil.get(m.key) ?? 0) - performance.now();
+    if (left <= 0) return false;
+    if (m.alive) m.die();
+    if (!m.puppet) m.respawnT = left / 1000;
+    return true;
+  }
+  function syncNaming(o: Online, state: NamingState | null) {
+    if (o.realm.solo) return;
+    if (state && o.naming && Date.parse(state.now) < Date.parse(o.naming.now)) return;
+    const changed = !!state !== !!o.naming;
+    o.naming = state;
+    o.restedUntil.clear();
+    if (state) {
+      const now = performance.now();
+      for (const [key, until] of Object.entries(state.rested)) {
+        o.restedUntil.set(key, until === null ? Infinity : now + Date.parse(until) - Date.parse(state.now));
+        const m = mobByKey.get(key);
+        if (m) syncNamedMob(m);
+      }
+    }
+    if (changed && mode === "play") buildInteracts();
+  }
+  function saySharedName(m: Mob) {
+    const o = online;
+    if (!o || o.realm.solo || !o.room.isRunner || m.puppet || !m.alive || !canName(m.kind) || !mobByKey.has(m.key)) return false;
+    const g = GRAVES.find((x) => x.id === o.naming?.carried);
+    if (!g) return false;
+    if (o.namingBusy) return true;
+    const zone = P.zone;
+    const target = { p_grave: g.id, p_cid: o.room.cid, p_mob: m.key, p_x: r2(m.x), p_z: r2(m.z) };
+    o.namingBusy = true;
+    heartbeat().then(async () => {
+      if (online !== o || P.zone !== zone || !o.room.isRunner) return;
+      if (!o.sa) {
+        const lease = await rpc<{ granted: boolean }>("vm_claim_runner", { p_zone: zone, p_cid: o.room.cid });
+        if (online !== o || P.zone !== zone || !o.room.isRunner) return;
+        if (!lease.granted) { say("The zone runner's lease is changing. Try again in a moment."); return; }
+      }
+      const r = await rpc<(KillReward & { named: true } | { named: false; items: StackJson[] }) & { state: NamingState }>("vm_name_dead", target);
+      if (online !== o) return;
+      syncNaming(o, r.state);
+      if (r.named) {
+        kills++;
+        killHeal();
+        noteKill(m.kind);
+        applyKillReward(m.key, m, r);
+        showNamed(g, m);
+      } else setItems(r.items);
+    }).catch(netError).finally(() => { o.namingBusy = false; });
     return true;
   }
   let findT = 0;
@@ -1669,10 +1751,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const f of [...FINDS, ...GRAVES, ...VEINS]) {
       const m = findMeshes.get(f.id);
       if (!m || f.zone !== P.zone) continue;
-      const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(codex.nd, f.id) || carried === f.id : found(f.id);
+      if (f.kind === "grave" && !gravesVisible()) {
+        m.root.visible = false;
+        continue;
+      }
+      const got = f.kind === "vein" ? broken(codex.mg, f.id) : f.kind === "grave" ? laid(graveNames(), f.id) || carriedName() === f.id : found(f.id);
       const wall = f.kind === "vein" ? m.root.getObjectByName("wall") : null;
       if (wall) wall.visible = !got;
-      m.root.visible = !sharedNow();
+      m.root.visible = f.kind === "grave" || !sharedNow();
       m.glow.visible = !got;
       if (!got) {
         m.glow.position.y = (f.kind === "cache" ? 1.0 : f.kind === "vein" ? 2.1 : 1.35) + Math.sin(findT * 2 + m.x) * 0.06;
@@ -1936,11 +2022,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (!m) continue;
         interacts.push({ x: m.x, z: m.z, r: 3.2, zone: v.zone, label: () => (broken(codex.mg, v.id) ? null : "Break the ore wall"), act: () => breakVein(v) });
       }
-    if (!sharedNow())
+    if (gravesVisible())
       for (const g of GRAVES) {
         const m = buildFind(g);
         if (!m) continue;
-        interacts.push({ x: m.x, z: m.z, r: 2.4, zone: g.zone, label: () => graveLabel(g, codex.nd, carried), act: () => takeName(g.id) });
+        m.root.visible = true;
+        interacts.push({ x: m.x, z: m.z, r: 2.4, zone: g.zone,
+          label: () => gravesVisible() && !(sharedNow() && carriedName()) ? graveLabel(g, graveNames(), carriedName()) : null,
+          act: () => takeName(g.id) });
       }
     const a = world.anchors;
     const d = dun.anchors;
@@ -2811,6 +2900,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function onMobHit(m: Mob, dmg: number, heavy: boolean, fire = false) {
+    if (saySharedName(m)) return 0;
     if (online && m.puppet) {
       // another client runs this foe: show the blow now, let the runner apply it
       if (!m.alive) return 0;
@@ -4586,6 +4676,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   /** This client struck the killing blow: ask the server for the loot (once per foe per spawn). */
+  type KillReward = { items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number };
+  function applyKillReward(key: string, m: Mob | undefined, r: KillReward) {
+    setItems(r.items);
+    // the server has the keeper dead (this claim or an earlier one): what it kept shut can open
+    keeperFell(key);
+    if (r.dup) return;
+    if (r.shared) questHint();
+    lootDrops(r.drops);
+    healLeft(r.full);
+    const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
+    if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
+    if (r.xp_gained) {
+      if (m) floater(`+${r.xp_gained} XP`, m.x, m.y + m.cfg.height + 1.2, m.z, "info");
+      // the server's total wins over our running sum (another tab, a quest, a boss)
+      applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
+    }
+  }
   function claimKill(key: string, m?: Mob) {
     kills++;
     killHeal();
@@ -4597,23 +4704,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
-      .then((r) => {
-        setItems(r.items);
-        // the server has the keeper dead (this claim or an earlier one): what it kept shut can open
-        keeperFell(key);
-        if (r.dup) return;
-        if (r.shared) questHint();
-        lootDrops(r.drops);
-        healLeft(r.full);
-        const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
-        if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
-        if (r.xp_gained) {
-          if (m) floater(`+${r.xp_gained} XP`, m.x, m.y + m.cfg.height + 1.2, m.z, "info");
-          // the server's total wins over our running sum (another tab, a quest, a boss)
-          applyProgress({ xp: r.xp ?? xp + r.xp_gained, level: r.level });
-        }
-      })
+    rpc<KillReward>("vm_loot", { p_mob: key })
+      .then((r) => applyKillReward(key, m, r))
       .catch(netError);
   }
 
@@ -4736,7 +4828,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const w = b.w as WorldSnap;
       for (const sn of w.m) {
         const m = mobByKey.get(sn[0]);
-        if (m && m.puppet) m.applySnap(sn);
+        if (m && m.puppet && (o.restedUntil.get(m.key) ?? 0) <= performance.now()) m.applySnap(sn);
       }
       const zb = zoneBoss();
       if (w.b && zb && zb.puppet && (w.bi ?? "cookie") === zb.def.id && !(worldFlags[zb.def.flag] && zb.st === "dead")) zb.applySnap(w.b);
@@ -4908,6 +5000,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!b.puppet && b.fighting && st.hp < b.hp) b.hp = st.hp;
         }
         if (typeof h.content === "number") o.content = h.content;
+        syncNaming(o, h.naming ?? null);
         o.room.aloneHint = h.online <= 1;
         o.sa?.heard(h.lease, h.zone ?? P.zone, Date.now(), sent);
       })
@@ -4946,6 +5039,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const key = mobKey.get(m);
       const respawnT = zoneUnloadEnabled && soloSession() && key && reloadedTimers.has(key) && !m.alive && Number.isFinite(m.respawnT) ? m.respawnT : undefined;
       m.setPuppet(!runner);
+      syncNamedMob(m);
       if (respawnT !== undefined) m.respawnT = respawnT;
       if (m.alive && key) reloadedTimers.delete(key);
     }
@@ -5726,9 +5820,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0,
         content: typeof e.content === "number" ? e.content : 1,
+        naming: null, namingBusy: false, restedUntil: new Map(),
         sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
       };
+      syncNaming(online, e.naming ?? null);
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;
@@ -5805,7 +5901,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),
-    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(codex.nd, g.id), carried: carried === g.id, at: findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
+    graves: () => GRAVES.map((g) => ({ id: g.id, name: g.name, laid: laid(graveNames(), g.id), carried: carriedName() === g.id, at: gravesVisible() && findMeshes.get(g.id) ? { x: findMeshes.get(g.id)!.x, z: findMeshes.get(g.id)!.z } : null })),
     finds: () => FINDS.map((f) => ({ id: f.id, zone: f.zone, kind: f.kind, got: found(f.id), at: findMeshes.get(f.id) ? { x: findMeshes.get(f.id)!.x, z: findMeshes.get(f.id)!.z } : null })),
     setLevel: (n: number) => applyProgress({ xp: LEVEL_XP[n - 1] ?? 0, level: n }),
     lock: () => ({ at: lockPos(), camYaw, yaw: P.yaw }),

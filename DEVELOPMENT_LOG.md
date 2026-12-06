@@ -347,3 +347,7 @@
 - What changed: `vm_enter` and `vm_heartbeat` report `content` from `vm_content()` (2 only when the waste/citadel zones, keep→waste portal, Grave King and q_wasteland rows exist). The client drops `CHAPTER2_ONLINE` and shuts Chapter II roads online while `content < 2` (missing = 1). Online Confessor kill now opens the bone gate. MPT-23 walks two players through Chapter II on the local realm and is required in CI.
 - Owner SQL: `schema.sql` then `seed.sql`; until then `content` stays 1 and Chapter II stays shut online.
 - Not done: naming the dead stays solo-only.
+
+## 2026-12-06 — MP-10d: Naming the dead in a shared Wasteland
+
+- Capable realms keep carried names per member and laid graves per world. The zone runner can return a name to a nearby undead foe; the realm settles that spawn and pays the reward once. Older realms and solo play are unchanged. The additive migration is for an offline copy only; production was not touched.

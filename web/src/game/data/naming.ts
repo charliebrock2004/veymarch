@@ -1,11 +1,12 @@
 /**
  * Naming the dead. The Grave King forbade burial, so the dead of the Wasteland forgot who they were.
  * A few graves still carry a name. Take one up, say it to one of the walking dead, and it lies down for good.
- * Single-player worlds only; the names given back are kept with the codex on this device.
+ * Solo progress lives in the Codex; supported shared realms keep their own naming state.
  */
 import type { Find } from "./explore.ts";
 
 export type Grave = Find & { kind: "grave"; name: string; said: string };
+export type NamingState = { now: string; carried: string | null; laid: string[]; rested: Record<string, string | null> };
 
 export const GRAVES: Grave[] = [
   { id: "g_waste_maren", zone: "waste", kind: "grave", x: -28, z: -112, name: "Maren Holt", text: "\"Maren Holt, miller's daughter. She carried water to the wall until there was no wall.\"", said: "It stops with its arms half raised, as if it had been carrying something." },

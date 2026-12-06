@@ -7270,6 +7270,11 @@
   "Q-07": "Unity re-evaluation report (plan \u00a79)"
  },
  "status": {
+  "MP-10d": [
+   "done",
+   "feature/MP-10d-name-dead-online",
+   "Realm capability gates grave naming; personal carried names, world grave progress, the runner lease, spawn settlement and idempotent rewards are covered in RPC tests and the two-client MPT-10d scenario. The additive MP-10d migration is tested on PGlite only; production was not touched."
+  ],
   "P0-02": [
    "done",
    "PR #2",
