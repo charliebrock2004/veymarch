@@ -3050,7 +3050,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (P.hp <= 0) {
       if (cold) endCold();
-      else die(resolveKillerName(o.src, (o.source as { kind?: string } | undefined)?.kind));
+      else die(resolveKillerName(o.src, (o.source as { kind?: string } | undefined)?.kind ?? (o.src ? findMob(o.src)?.kind : undefined)));
     }
     push();
     return true;
