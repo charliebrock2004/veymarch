@@ -1721,9 +1721,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!o || o.realm.solo || !o.room.isRunner || m.puppet || !m.alive || !canName(m.kind) || !mobByKey.has(m.key)) return false;
     const g = GRAVES.find((x) => x.id === o.naming?.carried);
     if (!g) return false;
+    const x = r2(m.x), z = r2(m.z);
+    if (Math.hypot(x - r2(P.x), z - r2(P.z)) > 6) return false;
     if (o.namingBusy) return true;
     const zone = P.zone;
-    const target = { p_grave: g.id, p_cid: o.room.cid, p_mob: m.key, p_x: r2(m.x), p_z: r2(m.z) };
+    const target = { p_grave: g.id, p_cid: o.room.cid, p_mob: m.key, p_x: x, p_z: z };
     o.namingBusy = true;
     heartbeat().then(async () => {
       if (online !== o || P.zone !== zone || !o.room.isRunner) return;
@@ -5890,14 +5892,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** build a zone now (as walking toward it would) */
     loadZone: (z: ZoneId) => ensureZone(z),
     /** test hook: lands a blow on the nearest living foe of a kind in this zone */
-    hitMob: (kind: string, dmg = 1) => {
+    hitMob: (kind: string, dmg = 1, fire = false) => {
       const m = mobs.filter((x) => x.alive && x.zone === P.zone && x.kind === kind).sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))[0];
       // Stage A: a runner takes a blow only from a player it has seen swing, so the hook swings (without a second blow)
       if (m && m.puppet && online?.sa && P.action === "none") {
         startAction("light1", 0.4, 0.4);
         P.hitDone = true;
       }
-      return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
+      return m ? { dealt: onMobHit(m, dmg, false, fire), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
     veins: () => VEINS.map((v) => ({ id: v.id, zone: v.zone, tier: v.tier, broken: broken(codex.mg, v.id), at: findMeshes.get(v.id) ? { x: findMeshes.get(v.id)!.x, z: findMeshes.get(v.id)!.z } : null })),

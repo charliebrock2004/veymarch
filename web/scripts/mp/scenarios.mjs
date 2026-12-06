@@ -950,10 +950,19 @@ export const SCENARIOS = [
     const picked = await until(async () => (await grave(runner)).carried, { timeout: 10000, every: 250 });
     S.check("a real grave interaction picks up the name for only the runner", picked.ok && !(await grave(witness)).carried);
     if (!picked.ok) return;
-    const foe = (await runner.V("zoneMobs", "waste")).find((m) => m.key === "ws1" && m.alive);
+    const target = async () => (await runner.V("zoneMobs", "waste")).find((m) => m.key === "ws1" && m.alive);
+    const foe = await target();
     S.check("the runner has a living skeleton to name", !!foe);
     if (!foe) return;
-    await runner.teleport("waste", foe.x - OX.waste, foe.z - 1);
+    await runner.teleport("waste", foe.x - OX.waste, foe.z - 11);
+    const distant = await target();
+    const caster = await runner.state();
+    const ember = await runner.V("hitMob", "skeleton", 14, true);
+    const burned = await target();
+    S.check("Ember outside naming reach damages the foe without spending the name",
+      distant && dist(distant, caster) > 6 && ember?.dealt > 0 && burned?.hp < distant.hp && (await grave(runner)).carried);
+    const near = burned ?? foe;
+    await runner.teleport("waste", near.x - OX.waste, near.z - 1);
     await runner.V("hitMob", "skeleton", 1);
     const shared = await until(async () => {
       await all(two, (p) => p.V("beat"));
