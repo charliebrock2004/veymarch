@@ -254,7 +254,7 @@ function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
 
 // ------------------------------------------------------------------ the game
 
-type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean };
+type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; fallback?: () => boolean };
 
 type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId };
 
@@ -1997,6 +1997,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           x: n.x, z: n.z, r: n.seam ? SEAM_REACH : 2.2, zone: zid,
           label: () => n.seam ? seamLabel(n) : (nodeLeft(n) > 0 ? "Gather " + item(n.item).name : null),
           act: () => gather(n),
+          fallback: n.seam ? () => online?.mining !== true : undefined,
         });
       }
     for (const npc of npcs) {
@@ -2164,6 +2165,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     prompt = "";
     promptAct = null;
     let best = 1e9;
+    let fallback: { score: number; label: string; act: () => void } | undefined;
     for (const it of interacts) {
       if (it.zone !== P.zone) continue;
       let x = it.x;
@@ -2182,6 +2184,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const ang = Math.atan2(x - P.x, z - P.z);
       const front = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw)));
       const score = d + front * 0.6;
+      if (it.fallback?.()) {
+        if (fallback && score >= fallback.score) continue;
+        const label = it.label();
+        if (label) fallback = { score, label, act: it.act };
+        continue;
+      }
       if (score >= best) continue;
       const label = it.label();
       if (!label) continue;
@@ -2203,6 +2211,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           pendingRevive = r.cid;
         };
       }
+    if (!promptAct && fallback) {
+      prompt = fallback.label;
+      promptAct = fallback.act;
+    }
     stationNear = "hand";
     for (const st of STATIONS)
       if (st.zone === P.zone && Math.hypot(ZONES[st.zone].ox + st.x - P.x, st.z - P.z) < st.r) {
@@ -2262,6 +2274,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function seamLabel(n: SeamNode) {
     const label = item(n.item).name;
     if (online?.mining === false) return `${label} · Single Player mining`;
+    if (online?.mining !== true) return `${label} · Check mining support`;
     const left = nodeLeft(n);
     if (!left) return null;
     const w = mainWeapon();

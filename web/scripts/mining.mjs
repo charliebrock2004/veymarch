@@ -1,6 +1,6 @@
 // Local dev-server evidence: node scripts/mining.mjs --quality low --w 960 --h 540
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { arg, open } from "./lib/harness.mjs";
 
@@ -10,6 +10,7 @@ const out = arg("out", "scripts/mp/.build/GP-mining");
 mkdirSync(out, { recursive: true });
 const h = await open({ url, width: +arg("w", 960), height: +arg("h", 540), quality: arg("quality", "low") });
 const { V, page } = h;
+const legacyRealm = process.argv.includes("--legacy");
 const wait = (fn, arg = null) => page.waitForFunction(fn, arg, { timeout: 120000, polling: 100 });
 const shot = async (name) => {
   console.log(name);
@@ -48,13 +49,18 @@ const pick = async (id) => {
   await wait((id) => window.__veyr.state().items.some((s) => s.startsWith(id + ":")), id);
 };
 
-try {
-  await h.enter("Quarrier");
-  await V("renderMin", 3);
-  await wait(() => document.querySelector(".vm-banner")?.textContent.includes("THE MARCH MARKS YOU"));
-  await wait(() => window.__veyr.mining().available);
-  await V("god", true);
-  await V("setHour", 12);
+const legacy = async () => {
+  await move("kingdom", 3134, 59);
+  assert.match(await V("prompt"), /Single Player mining/);
+  await move("kingdom", 3112.25, 47, -Math.PI / 2);
+  assert.equal(await V("prompt"), "Gather Coal");
+  const coalBefore = await count("mat_coal");
+  await V("interact");
+  await wait((expected) => window.__veyr.state().items.some((s) => s === `mat_coal:${expected}`), coalBefore + 1);
+  console.log("ok   a realm without vm_mine preserves legacy coal gathering and offers the seam notice only as a fallback");
+};
+
+async function mine() {
   await move("kingdom", 3111, 58);
   assert.match(await V("prompt"), /Descend into Lanternvein/);
   await shot("01-quarry-entrance");
@@ -135,8 +141,30 @@ try {
   assert.equal((await seam(freshId)).left, 4);
   assert.equal(await count("mat_steel"), 1);
   console.log("ok   reopening the character restores mine position, chipped seam and steel");
-  assert.deepEqual(h.errors, [], "browser errors");
+
   console.log("GP-mining: 6/6 (HEADLESS SwiftShader); screenshots: " + out);
+}
+
+try {
+  if (legacyRealm) {
+    const legacySchema = readFileSync(new URL("../server/schema.sql", import.meta.url), "utf8")
+      + "\ndrop function vm_mine(uuid, text, uuid, uuid, text, uuid);\n";
+    await page.route((u) => u.pathname === "/server/schema.sql" && u.searchParams.has("raw"), (route) =>
+      route.fulfill({ contentType: "text/javascript", body: "export default " + JSON.stringify(legacySchema) + ";" }));
+  }
+  await h.enter("Quarrier");
+  await V("renderMin", 3);
+  await wait(() => document.querySelector(".vm-banner")?.textContent.includes("THE MARCH MARKS YOU"));
+  await V("god", true);
+  await V("setHour", 12);
+  if (legacyRealm) {
+    await pick("wpn_iron_pick");
+    await legacy();
+  } else {
+    await wait(() => window.__veyr.mining().available);
+    await mine();
+  }
+  assert.deepEqual(h.errors, [], "browser errors");
 } finally {
   await h.browser.close();
 }
