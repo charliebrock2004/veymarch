@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { WEB_ROOT, crownsReport, fullReport, loadData, referenceReport } from "./campaign.mjs";
+import { WEB_ROOT, chapterTwoReport, crownsReport, fullReport, loadData, referenceReport } from "./campaign.mjs";
 
 const data = await loadData();
 
@@ -20,6 +20,12 @@ test("--python reproduces the results first filed, Docs/design/sim/RESULTS_2026-
 
 test("the full output, with caches, walls and bounties in crowns, equals the snapshot", () => {
   assert.equal(fullReport(data), readFileSync(join(WEB_ROOT, "scripts/sim/campaign.snapshot.md"), "utf8"));
+});
+
+test("the Chapter II side-mission comparison preserves the original profile and prices the additions", () => {
+  const report = chapterTwoReport(data);
+  assert.match(report, /\| Without the new missions \| 28,163 \| L22 \| 6,749 \|/);
+  assert.match(report, /\| With all 3 new missions \| 29,713 \| L22 \| 7,039 \|/);
 });
 
 test("the corrections reach only the Act IV midpoint for profiles that kill every foe", () => {

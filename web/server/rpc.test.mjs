@@ -1421,11 +1421,49 @@ test("GP-quests: the owner's migration matches schema.sql and can be run twice",
   const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
   assert.equal(fns.length, 6);
   for (const f of fns) assert.ok(schema.includes(f), f.slice(0, 60));
-  await db.exec(`update vm_quests set def = def - 'shared'`);
+  await db.exec(`update vm_quests set def = def - 'shared' where not (def ? 'chapter')`);
   await db.exec(mig);
   await db.exec(mig);
   const rows = (await db.pg.query(`select id from vm_quests where (def->>'shared')::boolean order by id`)).rows.map((r) => r.id);
   assert.deepEqual(rows, QUESTS.filter((x) => x.shared).map((x) => x.id).sort());
+});
+
+test("Chapter II: two players take and complete The Last Drummer and are each paid once", async () => {
+  const mission = QUESTS.find((x) => x.id === "q_last_drummer");
+  const { a, b } = await duo("Drummer");
+  for (const s of [a, b]) {
+    await setXp(s.c.id, LEVEL_XP[mission.level - 1]);
+    await place(s.c.id, a.w.id, "waste", -26, -96);
+  }
+  await assert.rejects(q(a, mission.id, "start"), /another quest comes first/);
+  for (const s of [a, b]) {
+    await db.pg.query("update vm_characters set quests = quests || '{\"q_keep\":{\"s\":4,\"b\":0,\"done\":true}}'::jsonb where id = $1", [s.c.id]);
+  }
+  assert.equal((await q(a, mission.id, "start")).party, 1);
+  assert.equal((await questOf(b, mission.id)).s, 0);
+  await assert.rejects(q(a, mission.id, "step"), /not yet/i);
+  await place(a.c.id, a.w.id, "waste", -72, -6);
+  assert.equal((await q(a, mission.id, "step")).step, 1);
+  assert.equal((await questOf(b, mission.id)).s, 1);
+  await assert.rejects(q(a, mission.id, "step"), /not yet/i);
+  for (const [killer, mate, key] of [[a, b, "wg1"], [b, a, "wg2"]]) {
+    const [, , x, z, zone] = MOB_SPAWNS.find((m) => m[0] === key);
+    await place(mate.c.id, a.w.id, zone, x, z);
+    assert.equal((await loot(killer, key)).shared, 1);
+  }
+  assert.equal((await q(a, mission.id, "step")).step, 2);
+  assert.equal((await questOf(b, mission.id)).s, 2);
+  await place(a.c.id, a.w.id, "waste", -26, -96);
+  const before = await Promise.all([me(a), me(b)]);
+  assert.equal((await q(a, mission.id, "step")).done, true);
+  for (const [i, s] of [a, b].entries()) {
+    assert.equal((await questOf(s, mission.id)).done, true);
+    const after = await me(s);
+    assert.equal(after.xp - before[i].xp, mission.rewards.xp);
+    assert.equal(count(after.items, "coin_crown") - count(before[i].items, "coin_crown"), mission.rewards.crowns);
+    assert.equal(count(after.items, "cons_last_rites") - count(before[i].items, "cons_last_rites"), 1);
+  }
+  await assert.rejects(q(a, mission.id, "step"), /quest is done/);
 });
 test("GP-bosses: the owner's migration gives the realm the health in bosses.ts, and runs twice", async () => {
   const sql = readFileSync(new URL("./migrations/GP-boss_hp.sql", import.meta.url), "utf8");

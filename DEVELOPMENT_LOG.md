@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-missions-ch2: Caldus's Wasteland side missions
+
+- Added The Last Drummer (15), A Way Back (16), and The Unrelieved Watch (17): three party missions from Caldus, using the existing graves, dead river, bone gate and Citadel approach. The offers and progression use the Chapter II road gate; no main steps, existing IDs, save fields, or multiplayer messages changed.
+- Regenerated the idempotent realm seed and added quest-data, checkpoint/reseed, and two-player completion tests. EC-00's original profiles are unchanged; taking all three adds 1,550 XP and 290 crowns in the completionist run, which stays level 22. No assets added or realm updated.

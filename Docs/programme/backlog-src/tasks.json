@@ -7320,6 +7320,11 @@
    "PR #2",
    "Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names"
   ],
+  "CP-05": [
+   "partial",
+   "GP-missions-ch2",
+   "Caldus offers three Chapter II party missions at levels 15\u201317, including The Last Drummer. These use existing places, foes, items and quest steps and are gated with the Chapter II roads. The other regional stories and full RT-10 review are outside this slice."
+  ],
   "CP-02": [
    "done",
    "PR #2",

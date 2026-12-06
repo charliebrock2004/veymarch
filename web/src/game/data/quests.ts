@@ -49,6 +49,8 @@ export type QuestDef = {
   thanks: string[];
   requires: string[];
   level: number;
+  /** Requires the same realm content as the Chapter II roads. */
+  chapter?: 2;
   /**
    * A party mission: taking it gives it to the party, a step one member passes is passed for all
    * on that step, and each is paid once (server/schema.sql, vm_quest). Only for side work whose
@@ -263,6 +265,40 @@ export const QUESTS: QuestDef[] = [
       { k: "give", npc: "caldus", item: "mat_grave_dust", n: 4, text: "Bring Caldus grave dust", sub: "Skeletons and ghosts leave it behind", lines: ["Dust to the censer. They will sleep now."] },
     ],
     rewards: { xp: 1200, crowns: 300, items: [["cons_last_rites", 2], ["mat_grave_iron", 2]] },
+  },
+  {
+    id: "q_last_drummer", name: "The Last Drummer", main: false, shared: true, chapter: 2, giver: "caldus", requires: ["q_keep"], level: 15,
+    offer: ["At the edge of the village there's a stone for Tam Greel. His company was told to march as long as they could hear his drum.", "Go to his stone. If the dead are still listening, give them a little quiet."],
+    thanks: ["Eleven years old. They could have told him when to stop. I'll go and tell him now."],
+    steps: [
+      { k: "reach", zone: "waste", x: -72, z: -6, r: 8, text: "Find Tam Greel's grave", sub: "North of the ruined village, west of the ash road" },
+      { k: "kill", kind: "ghost", n: 2, text: "Quiet two restless ghosts", sub: "Look for the pale shapes along the dead river" },
+      { k: "talk", npc: "caldus", text: "Tell Caldus about the drummer", sub: "Last rites camp", lines: ["The stone says he kept time to the end. Nobody thought to tell him that was enough."] },
+    ],
+    rewards: { xp: 480, crowns: 90, items: [["cons_last_rites", 1]] },
+  },
+  {
+    id: "q_rib_causeway", name: "A Way Back", main: false, shared: true, chapter: 2, giver: "caldus", requires: ["q_keep"], level: 16,
+    offer: ["I used to carry the wounded home across that river. Now the river's gone and the bridge is bones.", "Walk it for me. If there's still a way back from the bone gate, I want to know before I send anyone up that road."],
+    thanks: ["A bridge, then. Not a threshold. Remember that when you come back this way."],
+    steps: [
+      { k: "reach", zone: "waste", x: 3, z: 21, r: 8, text: "Find the rib causeway", sub: "Follow the ash road north to the dead river" },
+      { k: "reach", zone: "waste", x: 0, z: 110, r: 8, text: "Scout the road below the bone gate", sub: "Stay on the ash road, short of the Confessor" },
+      { k: "talk", npc: "caldus", text: "Report the way back", sub: "Last rites camp", lines: ["Good. A retreat is a road too. Too many of us forgot that."] },
+    ],
+    rewards: { xp: 420, crowns: 80, items: [["cons_greater_draught", 1]] },
+  },
+  {
+    id: "q_bone_gate_watch", name: "The Unrelieved Watch", main: false, shared: true, chapter: 2, giver: "caldus", requires: ["q_keep"], level: 17,
+    offer: ["Two knights still watch the bone gate. They face the Citadel, as if they mean to keep something in.", "Nobody came to relieve them. Put them down, then look from their side of the gate. Tell me which way the other dead are facing."],
+    thanks: ["Facing out. So the two at the gate were the only ones looking the right way. I'll remember that."],
+    steps: [
+      { k: "reach", zone: "waste", x: 0, z: 113, r: 9, text: "Approach the knights' watch", sub: "North on the ash road, beneath the bone gate" },
+      { k: "kill", kind: "undead_knight", n: 2, text: "Relieve two undead knights", sub: "The sentries below the bone gate" },
+      { k: "reach", zone: "citadel", x: 0, z: 10, r: 7, text: "Look into the Citadel's entry hall", sub: "Pass the bone gate after the Grave Confessor falls" },
+      { k: "talk", npc: "caldus", text: "Tell Caldus what the knights were guarding", sub: "Last rites camp", lines: ["The ranks inside were ready to march out? Then those two were still holding a line."] },
+    ],
+    rewards: { xp: 650, crowns: 120, items: [["mat_grave_iron", 1]] },
   },
 ];
 

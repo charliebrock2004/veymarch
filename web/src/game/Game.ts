@@ -10,7 +10,7 @@ import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -1173,7 +1173,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
     if (!world || !dun) return { text: "", sub: "", at: null };
-    const q = online ? tracked(quests) : null;
+    const q = online ? tracked(quests, questContent()) : null;
     if (q) {
       const st = quests[q.id];
       const step = q.steps[st.s];
@@ -4974,9 +4974,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ progression, quests and shops
+  const questContent = () => online && "content" in online && typeof online.content === "number" ? online.content : online?.realm.solo ? 2 : 1;
+
   function questCtx(): QuestCtx {
     return {
-      level, zone: P.zone, x: P.x, z: P.z,
+      level, content: questContent(), zone: P.zone, x: P.x, z: P.z,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
       worldFlag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
@@ -5254,7 +5256,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         let paid = false;
         for (const [id, st] of Object.entries(quests)) {
           const def = QUEST_BY_ID[id];
-          if (!def?.shared) continue;
+          if (!def?.shared || !questOpen(def, questContent())) continue;
           const old = was[id];
           if (!old) {
             audio.quest();
@@ -5280,8 +5282,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questTick() {
     if (!online || mode === "title" || mode === "create" || mode === "loading") return;
     if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
-    for (const id of autoStarts(quests, level)) questCall(id, "start");
     const ctx = questCtx();
+    for (const id of autoStarts(quests, level, ctx.content)) questCall(id, "start");
     for (const id of readyToStep(quests, ctx)) {
       const step = QUEST_BY_ID[id].steps[quests[id].s];
       // a "reach" is checked against the saved position: save it first
@@ -5291,7 +5293,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function questCall(id: string, op: "start" | "step", beatFirst = false, then?: (r: QuestJson) => void) {
     const o = online;
-    if (!o) return;
+    if (!o || !questOpen(QUEST_BY_ID[id], questContent())) return;
     const now = performance.now();
     if ((questWait.get(id) ?? 0) > now) return;
     questWait.set(id, now + 60000);
