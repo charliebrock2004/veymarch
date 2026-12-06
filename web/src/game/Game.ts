@@ -17,7 +17,7 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
+import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -1816,6 +1816,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lastZonePresent.delete(z);
     disposeUnused(resources);
     buildInteracts();
+    evictUnusedModels(deferDispose);
   }
 
   function unloadBlocker(z: ZoneId, now = simNow()) {

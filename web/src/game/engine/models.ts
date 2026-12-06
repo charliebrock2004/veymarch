@@ -6,12 +6,14 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { ktx2Plugin } from "./ktx2";
 import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
+import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
 
 const cache = new Map<string, ModelTemplate>();
 const pending = new Map<string, Promise<ModelTemplate>>();
+const users = new Map<ModelTemplate, number>();
 let loader: GLTFLoader | null = null;
 
 export function loadModel(url: string): Promise<ModelTemplate> {
@@ -46,6 +48,49 @@ export const modelReady = (url: string) => cache.get(url);
 /** models asked for and not yet arrived (or failed) */
 export const modelsLoading = () => pending.size - cache.size;
 
+function collectTextures(value: unknown, out: Set<THREE.Texture>, seen: Set<object>) {
+  if (!value || typeof value !== "object") return;
+  const candidate = value as { isTexture?: boolean };
+  if (candidate.isTexture) {
+    out.add(value as THREE.Texture);
+    return;
+  }
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (value instanceof Map || value instanceof Set) {
+    for (const item of value.values()) collectTextures(item, out, seen);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectTextures(item, out, seen);
+  } else {
+    for (const item of Object.values(value)) collectTextures(item, out, seen);
+  }
+}
+
+export function evictUnusedModels(defer: DisposeLater) {
+  for (const [url, tpl] of cache) {
+    if (!zeroAfterUse(users, tpl)) continue;
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    const seen = new Set<object>();
+    tpl.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        materials.add(material);
+        collectTextures(material, textures, seen);
+      }
+    });
+    for (const resource of geometries) defer(resource);
+    for (const resource of materials) defer(resource);
+    for (const resource of textures) defer(resource);
+    cache.delete(url);
+    pending.delete(url);
+    users.delete(tpl);
+  }
+}
+
 /**
  * One on-screen instance of a model. `pose` names the clip that should be showing; the actor
  * cross-fades to it. Looping clips run on their own clock, scrubbed clips are placed at `at` (0..1).
@@ -62,6 +107,7 @@ export class ModelActor {
   private ownedGeometries = new Set<THREE.BufferGeometry>();
   private ownedMaterials = new Set<THREE.Material>();
   private disposed = false;
+  private templateRefs: ModelTemplate[];
   /** Materials of grafted armour, which keep their own cloth colours. */
   private worn = new Set<THREE.MeshStandardMaterial>();
 
@@ -71,6 +117,8 @@ export class ModelActor {
 
   /** `headScale` shrinks a stock model's oversized head toward the game's own proportions; `tint` mutes its colours. */
   constructor(private tpl: ModelTemplate, scale: number, private headScale = 1, tint = 0xffffff, anim?: ModelTemplate) {
+    this.templateRefs = [tpl, ...(anim ? [anim] : [])];
+    for (const template of this.templateRefs) acquireRef(users, template);
     if (anim) this.tpl = { scene: tpl.scene, clips: anim.clips };
     this.root = tag(cloneSkinned(tpl.scene), "actor");
     this.root.scale.setScalar(scale);
@@ -207,6 +255,8 @@ export class ModelActor {
    */
   graft(donor: ModelTemplate, part: RegExp, tint = 0xffffff) {
     if (this.disposed) return this;
+    this.templateRefs.push(donor);
+    acquireRef(users, donor);
     const bones = new Map<string, THREE.Bone>();
     let host: THREE.Object3D | undefined;
     this.root.traverse((o) => {
@@ -451,6 +501,8 @@ export class ModelActor {
     for (const material of new Set([...this.allMats, ...this.ownedMaterials])) dispose(material);
     for (const texture of this.ownedTextures) dispose(texture);
     for (const geometry of this.ownedGeometries) dispose(geometry);
+    for (const template of this.templateRefs) releaseRef(users, template);
+    this.templateRefs = [];
     this.actions.clear();
     this.skeletons.clear();
     this.ownedMaterials.clear();
