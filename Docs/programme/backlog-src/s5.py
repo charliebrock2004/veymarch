@@ -1,5 +1,9 @@
 from model import T
 W = 'web/src/game/'
+T('GP-building', pri='P2', stage=5, lane='GP',
+  outcome='Build and return to a personal Hearthfen homestead in Single Player',
+  behaviour='Fenced snap grid with functional props, material costs and partial salvage across keyboard, touch and pad',
+  accept='Verify placement, salvage, chest storage and an additive per-character save; capture desktop and phone layouts and measure Low instancing')
 def ui(id, pri, title, prob, beh, files, deps, accept, dec=(), stage=5, lane='UI', new=()):
     T(id, pri=pri, stage=stage, lane=lane, decisions=list(dec), outcome=title, problem=prob, behaviour=beh,
       approach='React components in `web/src/ui/` and `App.tsx` using U-01 tokens; game state through the existing `Game` API.', files=files, new=list(new), deps=deps, accept=accept,

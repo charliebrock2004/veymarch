@@ -349,3 +349,7 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-building: Hearthfen homestead
+
+- Added a fenced Single Player plot south-east of Hearthfen: snap-grid building, partial salvage, chest storage, bedroll respawn, campfire and crafting bench. Plot and inventory changes are saved together per character. The existing village, shared realm and quest rules retain their own systems.

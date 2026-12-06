@@ -4,6 +4,7 @@ import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { chartPoint, type Chart } from "./game/data/chart";
 import { Controls } from "./ui/Controls";
+import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
 import { Realm } from "./net/realm";
@@ -80,7 +81,7 @@ export default function App() {
       {api && hud && <Screens api={api} hud={hud} />}
       {(!hud || hud.mode === "loading") && !error && <Loading progress={hud?.loading ?? 0} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      <div className="vm-rotate">Turn your phone sideways for the best view.</div>
+      {!hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }
@@ -504,6 +505,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
+      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-name">
@@ -584,7 +586,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {toast && hud.mode === "play" && (
-        <div className="vm-toast" key={hud.toastId}>
+        <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId}>
           {toast}
         </div>
       )}

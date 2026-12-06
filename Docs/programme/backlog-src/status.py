@@ -3,6 +3,7 @@
 #   partial  code exists; the note says what is still missing against the card
 # Each entry: (state, where it lives, what was verified / what is missing)
 STATUS = {
+ 'GP-building': ('partial', '`feature/GP-building`', 'Fenced Single Player plot, snap-grid construction, functional props and additive per-character save. 232 tests and scripted building/chest transfers at 1280×720 and 390×844 passed. Headless SwiftShader Low: the plot goes from 1 to 3 calls with 200 pieces; the whole view goes from 130 calls / 399,008 triangles to 132 / 419,408 and remains above GX-A06. Physical pad and device frame times not checked.'),
  'P0-02': ('done', 'PR #2', '`DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI'),
  'P0-07': ('done', 'PR #2', 'CI ran on the `feature/` push'),
  'P0-04': ('done', 'PR #2', 'Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12)'),

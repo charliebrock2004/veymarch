@@ -53,8 +53,9 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { emptyHomestead, piecesNear, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, placementIssue, pointInPlot, price, removalIssue, snapPiece, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import type { SoloBackend } from "../net/solo";
+import { createHomesteadView } from "./world/homestead-view";
 
 // ------------------------------------------------------------------ public types
 
@@ -168,6 +169,8 @@ export type Hud = {
   tip: { text: string; at: number } | null;
   /** a gamepad is driving */
   pad: boolean;
+  home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
+    cost: { name: string; n: number; have: number }[]; chest: { stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null } | null;
 };
 
 export type Press =
@@ -199,6 +202,9 @@ export type GameApi = {
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
   piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
+  build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
+  aimBuild: (x: number, y: number) => void;
+  chest: (type: "deposit" | "withdraw", id: string) => void;
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -682,6 +688,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   };
   let online: Online | null = null;
   let homestead = emptyHomestead();
+  let homeView: ReturnType<typeof createHomesteadView> | null = null;
+  let homeReady = false;
+  let homeBusy = false;
+  let building = false;
+  let removing = false;
+  let buildKind: PieceKind = "floor";
+  let buildTurn = 0;
+  let buildPiece: Piece | null = null;
+  let buildIssue = "";
+  let chestKey: string | null = null;
+  let warmedAt = -Infinity;
+  let buildAim: THREE.Vector2 | null = null;
+  const homeNdc = new THREE.Vector2();
   const soloSession = () => !online || online.realm.solo;
   /** changes with every new action, so other screens restart a repeated swing */
   let actionCount = 0;
@@ -1304,6 +1323,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       radar: mode === "play" ? radar() : null,
       codex: mode === "journal" ? codexView() : null,
       tip, pad: padOn,
+      home: P.zone === "over" && mode === "play" && pointInPlot(P.x, P.z, 8) ? {
+        enabled: homeReady, building, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
+        busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
+        cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
+        chest: chestKey ? {
+          stock: (homestead.chests[chestKey] ?? []).map(({ id, n }) => ({ id, name: item(id).name, n })),
+          bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name })),
+        } : null,
+      } : null,
     };
   }
   const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
@@ -1331,6 +1359,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    homeView = createHomesteadView(world.col);
+    homeView.refresh(homestead, homeReady);
+    world.root.add(homeView.root);
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
@@ -2164,6 +2195,117 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         stationNear = st.kind;
         break;
       }
+    if (P.zone === "over" && homeReady && pointInPlot(P.x, P.z, 2)) {
+      const near = piecesNear(homestead, null, P, 2.8);
+      if (near.some((p) => p.kind === "bench")) stationNear = "bench";
+      if (building || chestKey) {
+        prompt = "";
+        promptAct = null;
+        return;
+      }
+      for (const piece of near) {
+        const act = BUILD[piece.kind].interaction;
+        if (!act) continue;
+        const at = piecePoint(piece);
+        const d = Math.hypot(P.x - at.x, P.z - at.z);
+        if (d >= best) continue;
+        best = d;
+        prompt = act.label;
+        promptAct = () => act.run({
+          piece, say, openCraft: openBag,
+          openChest: () => { chestKey = pieceKey(piece); push(); },
+          rest: () => void changePlot({ type: "rest", key: pieceKey(piece) }, "Home respawn set."),
+          warmUp: () => {
+            if (combatT > 0 || performance.now() - warmedAt < 12000) return say("Give the campfire a moment.");
+            if (P.hp >= P.maxHp) return say("The fire keeps the chill away.");
+            warmedAt = performance.now();
+            P.hp = Math.min(P.maxHp, P.hp + 24);
+            say("The fire restores some health.");
+          },
+        });
+      }
+    }
+  }
+
+  async function changePlot(action: BuildAction, message?: string) {
+    const o = online;
+    if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== "play") return;
+    homeBusy = true;
+    push();
+    try {
+      const { plot, items: bag } = await (o.realm.backend as SoloBackend).changeHomestead(o.charId, { x: P.x, z: P.z }, action);
+      if (online !== o) return;
+      homestead = plot;
+      homeView?.refresh(plot, true);
+      setItems(bag);
+      audio.craft();
+      if (message) say(message);
+    } catch (error) {
+      if (online === o) netError(error);
+    } finally {
+      if (online === o) { homeBusy = false; push(); }
+    }
+  }
+
+  function updateBuild() {
+    if (building && (mode !== "play" || P.zone !== "over" || !pointInPlot(P.x, P.z, 2))) building = false;
+    if (!building || !homeView) {
+      homeView?.preview(null, false);
+      return;
+    }
+    const aim = homeView.aim(camera, buildAim ?? homeNdc, removing);
+    const fallback = { x: P.x + Math.sin(camYaw) * 3.1, z: P.z + Math.cos(camYaw) * 3.1 };
+    const at = aim && (buildAim || Math.hypot(aim.point.x - P.x, aim.point.z - P.z) <= PLOT.reach) ? aim.point : fallback;
+    const snapped = snapPiece(buildKind, at.x, at.z, buildTurn);
+    const candidate = removing ? aim?.piece ?? (pointInPlot(at.x, at.z, 1) ? [...piecesNear(homestead, null, at, 1.35)].reverse()[0] : undefined) : snapped;
+    buildPiece = candidate ?? null;
+    buildIssue = !candidate ? "Aim at a piece to salvage." : "";
+    if (candidate) {
+      const loc = piecePoint(candidate);
+      if (Math.hypot(P.x - loc.x, P.z - loc.z) > PLOT.reach) buildIssue = "Move closer to that snap point.";
+      else if (removing) buildIssue = removalIssue(homestead, candidate) ?? "";
+      else {
+        buildIssue = placementIssue(homestead, candidate, (id) => countOf(items, id)) ?? "";
+        if (!buildIssue && BUILD[candidate.kind].collision?.length) {
+          const yaw = candidate.turn * Math.PI / 2;
+          const dx = P.x - loc.x, dz = P.z - loc.z;
+          const lx = dx * Math.cos(yaw) - dz * Math.sin(yaw), lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+          if (BUILD[candidate.kind].collision!.some(([x, z, w, d]) => Math.abs(lx - x) < w / 2 + 0.43 && Math.abs(lz - z) < d / 2 + 0.43))
+            buildIssue = "Step away from that piece.";
+        }
+      }
+    }
+    homeView.preview(candidate && pointInPlot(piecePoint(candidate).x, piecePoint(candidate).z, 3) ? candidate : null, !buildIssue, removing);
+  }
+
+  function build(command: Parameters<GameApi["build"]>[0], kind?: PieceKind) {
+    if (command === "closeChest") { chestKey = null; push(); return; }
+    if (mode !== "play" || P.dead) return;
+    if (command === "toggle") {
+      if (!homeReady) { say("Homesteads are personal to Single Player and do not sync to online realms."); return; }
+      if (!building && (P.zone !== "over" || !pointInPlot(P.x, P.z, 2))) { say("Build inside the fenced homestead south-east of Hearthfen."); return; }
+      building = !building;
+      buildAim = null;
+      removing = false;
+      chestKey = null;
+      P.holding = P.blocking = false;
+    }
+    if (building) {
+      if (kind && BUILD[kind]) { buildKind = kind; removing = false; }
+      if (command === "rotate") buildTurn = (buildTurn + 1) % 4;
+      if (command === "removal") removing = !removing;
+      if ((command === "next" || command === "previous") && !kind) {
+        const kinds = pieceKinds();
+        buildKind = kinds[(kinds.indexOf(buildKind) + kinds.length + (command === "next" ? 1 : -1)) % kinds.length];
+        removing = false;
+      }
+      updateBuild();
+      if (command === "place" && buildPiece && !buildIssue) {
+        if (removing) void changePlot({ type: "remove", key: pieceKey(buildPiece) }, "Piece salvaged. Half of each cost returned, rounded down.");
+        else void changePlot({ type: "place", piece: buildPiece }, BUILD[buildPiece.kind].name + " placed.");
+      }
+    } else homeView?.preview(null, false);
+    push();
   }
 
   function loot(list: [string, number][]) {
@@ -3103,12 +3245,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.mana = P.maxMana;
         P.action = "none";
         P.kx = P.kz = 0;
-        if (online) rpc("vm_died").catch(() => {});
         const died = P.zone;
         // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
         const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
         const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
-        if (door) {
+        const home = homeReady ? homesteadBed(homestead) : undefined;
+        saveWake(home);
+        if (home) {
+          landAtHome(home);
+        } else if (door) {
           setZone(door.from);
           const w = toWorld(door.from, door.x, door.z);
           P.x = w.x;
@@ -3131,16 +3276,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         camYaw = P.yaw;
         snapCam();
         mode = "play";
-        say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
+        say(home ? "You wake at your homestead." : atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
       });
       return;
     }
     const died = P.zone;
     const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
     const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
-    const sh = !door && !atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" ? SHRINES.find((x) => x.id === lastShrine) : undefined;
+    const home = homeReady ? homesteadBed(homestead) : undefined;
+    const sh = !home && !door && !atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" ? SHRINES.find((x) => x.id === lastShrine) : undefined;
     const useShrine = !!sh && (zoneUnloadEnabled || zones.has(sh.zone));
-    const destination = door?.from ?? (useShrine ? sh!.zone : "over");
+    const destination = home ? "over" : door?.from ?? (useShrine ? sh!.zone : "over");
     const finish = (landAtShrine = useShrine, landAtDoor = !!door) => fadeThen(() => {
       P.dead = false;
       P.hp = P.maxHp;
@@ -3148,8 +3294,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.mana = P.maxMana;
       P.action = "none";
       P.kx = P.kz = 0;
-      if (online) rpc("vm_died").catch(() => {});
-      if (landAtDoor && door) {
+      saveWake(home);
+      if (home) {
+        landAtHome(home);
+      } else if (landAtDoor && door) {
         setZone(door.from);
         const w = toWorld(door.from, door.x, door.z);
         P.x = w.x;
@@ -3171,11 +3319,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camYaw = P.yaw;
       snapCam();
       mode = "play";
-      say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
+      say(home ? "You wake at your homestead." : atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
     });
     if (zoneUnloadEnabled && !zones.has(destination)) {
       void ensureZone(destination).then((ok) => finish(ok && useShrine, ok && !!door));
     } else finish();
+  }
+
+  function saveWake(home?: Piece) {
+    const o = online;
+    if (!o) return;
+    void rpc("vm_died").then(() => home && o.realm.solo
+      ? (o.realm.backend as SoloBackend).wakeAtHomestead(o.charId, o.worldId) : undefined).catch(() => {});
+  }
+
+  function landAtHome(home: Piece) {
+    setZone("over");
+    Object.assign(P, piecePoint(home), { yaw: Math.PI, vx: 0, vz: 0 });
+    P.y = groundAt(P.x, P.z);
   }
 
   // ------------------------------------------------------------ inventory
@@ -3609,7 +3770,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
     if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
     const mag = Math.min(1, Math.hypot(ix, iy));
-    const playing = mode === "play" && !P.dead;
+    const playing = mode === "play" && !P.dead && !chestKey;
     const fy = Math.sin(camYaw);
     const fyz = Math.cos(camYaw);
     let wx = fy * iy - fyz * ix;
@@ -3743,7 +3904,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         else P.z = wp.z + Math.sign(P.z - wp.z) * 1.35;
       }
     }
-    P.y = groundAt(P.x, P.z);
+    const y = groundAt(P.x, P.z);
+    P.y = P.zone === "over" ? homeView?.walkHeight(P.x, P.z, P.y, y) ?? y : y;
     const sp = Math.hypot(P.vx, P.vz);
     P.speed = sp;
     const lk = lockPos();
@@ -4231,6 +4393,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateTrail(rdt);
       flashes.update(dt);
       updateCamera(dt, rdt);
+      updateBuild();
       nanCheck("camera");
       updateLighting(rdt);
       cullT -= rdt;
@@ -4301,7 +4464,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
-    if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+    if (e.code === "KeyB") { build("toggle"); return; }
+    if (chestKey && e.code === "Escape") { build("closeChest"); return; }
+    if (building) {
+      if (e.code === "KeyR") { build("rotate"); return; }
+      if (e.code === "KeyX") { build("removal"); return; }
+      if (e.code === "KeyE") { build("place"); return; }
+      if (e.code === "BracketRight") { build("next"); return; }
+      if (e.code === "BracketLeft") { build("previous"); return; }
+      if (e.code === "Escape") { build("toggle"); return; }
+    }
     keys.add(e.code);
     if (e.code === "KeyJ") press("attackDown");
     if (e.code === "KeyK" || e.code === "Space") press("dodge");
@@ -4351,6 +4524,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function press(p: Press) {
     audio.unlock();
+    if (building && (p === "attackDown" || p === "attackUp" || p === "blockDown" || p === "ember" || p === "lock")) return;
+    if (chestKey && p === "close") { build("closeChest"); return; }
+    if (chestKey && p !== "title") return;
     switch (p) {
       case "attackDown":
         if (mode !== "play" || P.dead) return;
@@ -5182,6 +5358,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const rx = dead(gp.axes[2] ?? 0);
     const ry = dead(gp.axes[3] ?? 0);
     if (rx || ry) {
+      if (building) buildAim = null;
       camYaw -= rx * 2.6 * rdt;
       camPitch = THREE.MathUtils.clamp(camPitch + ry * 1.5 * rdt, -0.15, 1.05);
       lookT = 0;
@@ -5197,7 +5374,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (PAD_UP[i]) press(PAD_UP[i]);
         continue;
       }
-      if (i === 9) press(mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
+      if (chestKey && (i === 1 || i === 9)) { build("closeChest"); continue; }
+      if (i === 13 && mode === "play" && !chestKey) { build("toggle"); continue; }
+      if (building && mode === "play") {
+        if (i === 0 || i === 7) { build("place"); continue; }
+        if (i === 1) { build("toggle"); continue; }
+        if (i === 2) { build("removal"); continue; }
+        if (i === 3) { build("rotate"); continue; }
+        if (i === 14 || i === 15) { build(i === 14 ? "previous" : "next"); continue; }
+      }
+      if (i === 9) press(chestKey ? "close" : mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
       else if (i === 1) press(mode === "play" ? "dodge" : "close");
       else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : "interact");
       else if (PAD_DOWN[i]) press(PAD_DOWN[i]);
@@ -5419,6 +5605,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function leaveOnline() {
     homestead = emptyHomestead();
+    homeReady = building = removing = homeBusy = false;
+    chestKey = null;
+    homeView?.refresh(homestead, false);
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -5461,11 +5650,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   const api: GameApi = {
     piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
+    build,
+    aimBuild(x, y) {
+      if (!building) return;
+      const rect = canvas.getBoundingClientRect();
+      buildAim ??= new THREE.Vector2();
+      buildAim.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
+      updateBuild();
+    },
+    chest(type, id) {
+      if (chestKey) void changePlot({ type, key: chestKey, id });
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
       perfHud.dispose();
       leaveOnline();
+      homeView?.dispose();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -5720,7 +5921,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       };
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
       if (realm.solo) (realm.backend as SoloBackend).loadHomestead(c.id).then((plot) => {
-        if (online?.room === room) homestead = plot;
+        if (online?.room !== room) return;
+        homestead = plot;
+        homeReady = true;
+        homeView?.refresh(plot, true);
+        push();
       }).catch(netError);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;
@@ -6085,6 +6290,26 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           programKeys: (renderer.info.programs ?? []).map((p) => hash(p.cacheKey)).sort(),
           textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, jsHeapUsed: heap ?? null,
         };
+      },
+      homesteadScreen: (x: number, z: number) => {
+        const v = new THREE.Vector3(x, 0, z).project(camera);
+        const box = canvas.getBoundingClientRect();
+        return { x: box.left + (v.x + 1) * box.width / 2, y: box.top + (1 - v.y) * box.height / 2 };
+      },
+      homesteadReload: async (pieces?: Piece[]) => {
+        const o = online;
+        if (!o?.realm.solo) return;
+        const backend = o.realm.backend as SoloBackend;
+        if (import.meta.env.DEV && pieces) {
+          for (const id of ["mat_wood", "mat_stone", "mat_iron", "mat_fibre", "mat_copper"])
+            await backend.exec("select vm_add_item($1, $2, 40)", [o.charId, id]);
+          await backend.exec("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v",
+            ["homestead." + o.charId, JSON.stringify({ pieces, chests: {}, bed: null })]);
+        }
+        homestead = await backend.loadHomestead(o.charId);
+        homeView?.refresh(homestead, true);
+        const c = await o.realm.call<CharacterJson>("vm_character", { p_char: o.charId });
+        setItems(c.items);
       },
       /** the last frame's draws summed by category, by owner and by pass, the share tagged, and the heaviest `n` */
       attribution: (n = 20) => {

@@ -66,9 +66,7 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
   return { plot, items: (await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char])).rows[0].items };
 }
 
-export function homesteadBed(plot: Homestead) {
-  return plot.pieces.find((p) => p.kind === "bed" && pieceKey(p) === plot.bed);
-}
+export { homesteadBed } from "../game/systems/homestead.ts";
 
 export async function atHomesteadBench(db: Query, char: string, world: string) {
   const { rows } = await db.query<{ x: number | null; z: number | null; zone: string }>(
