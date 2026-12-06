@@ -350,6 +350,20 @@
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
 
+## 2026-12-06 — P0-13: The game loads faster
+
+- Task: P0-13
+- What changed: Moved the Castle dungeon (`world/dungeon.ts`), Cookie boss (`play/boss.ts`), synthesised music engine (`engine/music.ts`), and `KTX2Loader` behind dynamic `import()`, and split `three` into a dedicated Vite manual chunk (`three-*.js`). Added adjacent-zone/boss preloading in `Game.ts` (`preloadAdjacent()` on zone entry) so zones load before the player reaches them without stalling play. Updated `vite.config.ts` to inject all built JS/CSS/font chunks into `dist/sw.js` `PRECACHE` for background offline caching after title interactive, and added `{ ignoreVary: true }` in `sw.js` so precached assets serve cleanly offline after a single visit. Added `npm run check:bundle` (`web/scripts/check-bundle.mjs`) to enforce `Game-*.js < 900 kB` minified and verify the SW precache manifest in CI.
+- Files: `web/vite.config.ts`, `web/public/sw.js`, `web/src/game/Game.ts`, `web/src/game/engine/audio.ts`, `web/src/game/engine/ktx2.ts`, `web/scripts/check-bundle.mjs`, `web/package.json`, `.github/workflows/ci.yml`
+- Build sizes (`npm run build`):
+  - Before (`main`): entry `index-*.js` 355.44 kB (108.11 kB gzip); `Game-*.js` 1,306.02 kB (392.68 kB gzip).
+  - After: entry `index-*.js` 355.52 kB (108.11 kB gzip); `Game-*.js` 435.48 kB (159.58 kB gzip, −66.7% minified); `three-*.js` 769.59 kB (197.02 kB gzip); lazy chunks `music-*.js` 14.75 kB (4.71 kB gzip), `boss-*.js` 24.11 kB (7.29 kB gzip), `dungeon-*.js` 8.00 kB (3.37 kB gzip), `three-ktx2-*.js` 54.21 kB (22.52 kB gzip).
+- First-load JS before title interactive (HEADLESS Chromium, SwiftShader — not device performance):
+  - Before (`main`): 508,113 B transferred (`index` 108,545 B + `Game` 393,341 B + `codex` 6,227 B).
+  - After: 472,402 B transferred (`index` 108,557 B + `Game` 160,069 B + `three` 197,549 B + `codex` 6,227 B; −35,711 B / −7.0%).
+- Tests run: `npx tsc --noEmit`, `npm test` (228/228), `npm run build`, `npm run check:assets` (49/49, 0 failures), `npm run check:bundle`, `smoke.mjs` (12/12), `endings.mjs` (4/4), `music.mjs` (31/31), `music-fight.mjs` (12/12), plus a 1-visit offline reload + offline `loadZone("castle")` / `loadZone("kingdom")` check (HEADLESS).
+- Not done: real-device first-load timing (all timings above are HEADLESS SwiftShader).
+
 ## 2026-12-06 — P0-11: saved zone restoration
 
 - World entry now loads the saved zone before using its coordinates. File import, Single Player Continue and online entry share this path; only an unknown or locked zone falls back to Hearthfen. No save format changed.
