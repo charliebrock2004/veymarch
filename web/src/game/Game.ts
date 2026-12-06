@@ -11,7 +11,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, addItem, canMine, consume, countOf, craftList, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HEAL_FULL, addItem, canMine, consume, countOf, craftList, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -138,7 +138,7 @@ export type Hud = {
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; stationNeed?: string; stationLock?: string }[];
+  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
   stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
   station: Station;
   hour: number;
@@ -1297,12 +1297,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       crafts: [...RECIPES.map((r) => {
         const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
         const can = r.station === "hand" || r.station === stationNear;
-        return { id: r.id, name: r.name, out: r.out, ok: have && can, have: recipeHint(r, items), station: r.station, can };
+        const required = recipeLevel(r);
+        const locked = required > level;
+        return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
       }), ...homesteadCraftList().map((r) => {
         const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
         const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
         return {
           id: r.id, name: r.name, out: r.out, station: r.station, can: !lock, stationNeed: baseStationNeed(r), stationLock: lock ?? undefined,
+          level: recipeLevel(r), locked: !!online?.realm.solo && recipeLevel(r) > level,
           ok: !lock && counts.every(({ have, n }) => have >= n),
           have: counts.map(({ id, n, have }) => `${item(id).name} ${have}/${n}`).join(" · "),
         };
@@ -3233,6 +3236,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
+    if (recipeLevel(r) > level) {
+      say(`Unlocks at level ${recipeLevel(r)}`);
+      audio.block();
+      return;
+    }
     if (online) {
       if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
@@ -3263,7 +3271,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         .catch(netError);
       return;
     }
-    const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid);
+    const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.block();

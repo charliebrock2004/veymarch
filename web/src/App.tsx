@@ -816,17 +816,17 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
               </div>
             ))}
             {hud.crafts.map((c) => (
-              <div key={c.id} className={`vm-craft ${c.ok ? "ok" : ""}`}>
+              <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
                 <ItemIcon id={c.out} size={40} />
                 <div className="vm-craft-text">
                   <b>{c.name}</b>
                   <span>{c.have}</span>
                   <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
-                  {c.stationLock && <em className="need">{c.stationLock}</em>}
+                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-                <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
                   Craft
-                </button>
+                </button>}
               </div>
             ))}
           </div>

@@ -75,9 +75,11 @@ export function tryCraft(
   recipeId: string,
   station: "hand" | "bench" | "forge",
   uid: () => string,
+  level = Infinity,
 ): { items: Stack[]; ok: boolean; reason: string; made?: string } {
   const recipe = RECIPES.find((r) => r.id === recipeId);
   if (!recipe) return { items, ok: false, reason: "recipe" };
+  if (level < recipeLevel(recipe)) return { items, ok: false, reason: "level" };
   if (recipe.station !== "hand" && station !== recipe.station) return { items, ok: false, reason: "station" };
   let next = items.map((s) => ({ ...s }));
   for (const input of recipe.inputs) {
