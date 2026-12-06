@@ -70,7 +70,7 @@ The script decides HEADLESS or REAL DEVICE from the WebGL renderer string, not f
 
 ## Repeatability (HEADLESS, measured)
 
-The current baseline was compared with the original pre-GX-A01 HEADLESS baseline (commit `c78603c`) using `vq.mjs compare` (mean absolute difference per colour channel, 0–255). The three full-frame character images changed dimensions from the old crops, so 38 of the 41 images have a comparable pixel difference:
+The current baseline was compared with the previous HEADLESS baseline merged in PR #32 (commit `c78603c`, crop close-ups) using `vq.mjs compare` (mean absolute difference per colour channel, 0–255). The three full-frame character images changed dimensions from the old crops, so 38 of the 41 images have a comparable pixel difference:
 
 | Images compared | Median difference | At or under 5 | Worst |
 | --- | --- | --- | --- |
