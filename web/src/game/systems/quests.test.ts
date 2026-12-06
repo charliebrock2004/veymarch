@@ -91,9 +91,9 @@ test("levels and boss health scale sensibly", () => {
   assert.equal(levelOf(0), 1);
   assert.equal(levelOf(LEVEL_XP[1]), 2);
   assert.equal(levelOf(1e9), LEVEL_CAP);
-  assert.equal(bossHp(BOSSES.cookie, 1), 280);
-  assert.equal(bossHp(BOSSES.cookie, 4), Math.round(280 * 2.8));
-  assert.ok(bossHp(BOSSES.cookie, 4) < 280 * 4, "not four times");
+  assert.equal(bossHp(BOSSES.cookie, 1), 380);
+  assert.equal(bossHp(BOSSES.cookie, 4), Math.round(380 * 2.8));
+  assert.ok(bossHp(BOSSES.cookie, 4) < 380 * 4, "not four times");
 });
 
 // Between quests the HUD used to fall back to the old slice's "Walk the wheat · Harrenvale road,
@@ -147,4 +147,11 @@ test("between quests: Hearthfen's side work is offered when nothing else can be 
 
 test("between quests: nothing left, nothing shown", () => {
   assert.equal(nextWork(done(...QUESTS.map((q) => q.id)), ctx({ level: 20 }), home), null);
+});
+
+test("the journal says which quests are party missions", () => {
+  const book = { q_wolves: { s: 0, b: 0, done: false }, q_mara: { s: 0, b: 0, done: false } };
+  const j = journal(book, ctx());
+  assert.equal(j.find((e) => e.id === "q_wolves")?.shared, true);
+  assert.equal(j.find((e) => e.id === "q_mara")?.shared, false);
 });

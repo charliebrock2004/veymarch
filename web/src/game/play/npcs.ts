@@ -4,6 +4,7 @@ import { Poser, buildHuman, poseHuman, type HumanAction, type HumanLook, type Ri
 import { weaponModel } from "./weapons";
 import { ADV, ADV_HEAD, ADV_HEIGHT, ModelActor, loadAdventurer, poseAdventurer } from "../engine/models";
 import type { ZoneId } from "../data/zones";
+import { selectDisposable, type DisposeLater } from "../engine/dispose";
 
 /**
  * Hearthfen's people. Each walks a loop of stops and does something at each one
@@ -146,6 +147,7 @@ export class Npc {
   indoors = false;
   act: HumanAction = "none";
   private actor: ModelActor | null = null;
+  private disposed = false;
   private stuck = 0;
   private lastD = 0;
 
@@ -164,6 +166,7 @@ export class Npc {
     for (const c of def.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const url = L.armour?.chest ? ADV.knight : L.hairStyle === "hood" ? ADV.hooded : L.coatLong ? ADV.mage : [ADV.rogue, ADV.barbarian, ADV.hooded, ADV.rogue][h % 4];
     loadAdventurer(url).then(([body, anim]) => {
+      if (this.disposed) return;
       for (const c of this.rig.group.children) c.visible = false;
       const tall = (L.height ?? 1.75) / ADV_HEIGHT;
       const tint = ((0x80 + ((L.coat >> 16) & 255) / 2) << 16) | ((0x80 + ((L.coat >> 8) & 255) / 2) << 8) | (0x80 + (L.coat & 255) / 2);
@@ -171,6 +174,7 @@ export class Npc {
       if (held && a.handR) {
         held.scale.multiplyScalar(1 / tall);
         a.handR.add(held);
+        a.ownGeometry(held);
       }
       this.rig.group.add(a.root);
       this.actor = a;
@@ -181,6 +185,26 @@ export class Npc {
     this.yaw = s.face ?? 0;
     this.wait = rng() * s.wait;
     parent.add(this.rig.group);
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.rig.group.parent?.remove(this.rig.group);
+    const actor = this.actor;
+    actor?.dispose(defer);
+    this.actor = null;
+    const actorObjects = new Set<THREE.Object3D>();
+    actor?.root.traverse((o) => actorObjects.add(o));
+    const geometries = new Set<THREE.BufferGeometry>();
+    this.rig.group.traverse((o) => {
+      if (actorObjects.has(o)) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) geometries.add(mesh.geometry);
+    });
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    for (const resource of selectDisposable(geometries, new Set())) dispose(resource);
+    dispose(this.rig.mesh.skeleton);
   }
 
   update(dt: number, t: number, night: boolean, groundAt: (x: number, z: number) => number, resolve: (x: number, z: number) => { x: number; z: number }, player: { x: number; z: number }, visible: boolean) {

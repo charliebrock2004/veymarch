@@ -99,7 +99,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   composer.addPass(ao);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), DEFAULT_GRADE.bloom, 0.62, 0.8);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  const output = new OutputPass();
+  composer.addPass(output);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
   const u = grade.uniforms as typeof GradeShader.uniforms;
@@ -110,6 +111,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let bloomScale = 0.5;
   return {
     enabled: false,
+    /** the composer's passes in order, named for the per-pass counter (engine/perfhud.ts) */
+    passes: (): [string, object][] => [["input", input], ["gtao", ao], ["bloom", bloom], ["output", output], ["grade", grade]],
     /** Medium runs a lighter chain: quarter-res bloom, no light shafts, no ambient occlusion. */
     setLite(lite: boolean) {
       ao.enabled = !lite;

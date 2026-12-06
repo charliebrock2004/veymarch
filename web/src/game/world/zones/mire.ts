@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../../engine/tag";
 import { watery, Batch, ChunkBatch, Scatter, boxUV, grassGeo, logGeo, merge, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, noise2, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
@@ -402,7 +403,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
       opacity: 0.88,
       depthWrite: false,
     }), { flow: [0.03, 0.05], scale: 0.8, murk: 0.25 });
-    const water = new THREE.Mesh(g, mat);
+    const water = tag(new THREE.Mesh(g, mat), "water");
     water.position.set(X + (B.minX + B.maxX) / 2, WATER, (B.minZ + B.maxZ) / 2);
     water.renderOrder = 1;
     water.name = "water";
@@ -1087,6 +1088,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const scatters: Cullable[] = [];
   const forest = new ChunkBatch(64, 110);
   const clutter = new ChunkBatch(64, 80);
+  clutter.cat = "prop";
   scatters.push(forest, clutter);
   const deadTrees = [1, 2, 3].map((v) => {
     const t = treeGeo("oak", v + 300);
@@ -1250,7 +1252,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
     g.setIndex(idx);
     g.computeBoundingSphere();
     const mat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0x8a9a84, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
-    const mist = new THREE.Mesh(g, mat);
+    const mist = tag(new THREE.Mesh(g, mat), "fx");
     mist.renderOrder = 2;
     mist.name = "mist";
     root.add(mist);
@@ -1270,7 +1272,7 @@ export function buildMire(env: ZoneEnv): ZoneBuild {
   const wispGeo = new THREE.BufferGeometry();
   wispGeo.setAttribute("position", new THREE.BufferAttribute(wispPos, 3));
   const wispMat = new THREE.PointsMaterial({ map: glowTex(), color: 0x9af0a8, size: 1.5, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  const wisps = new THREE.Points(wispGeo, wispMat);
+  const wisps = tag(new THREE.Points(wispGeo, wispMat), "fx");
   wisps.frustumCulled = false;
   wisps.name = "wisps";
   root.add(wisps);

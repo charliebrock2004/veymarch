@@ -2,13 +2,14 @@ import { rng } from "../engine/rng";
 import * as THREE from "three";
 import type { Decal } from "../engine/fx";
 import { Poser, buildCookie, characterMaterial, poseCookie, type CookieAction, type Rig } from "../engine/rig";
-import { COOKIE_HP } from "../content";
 import { BOSSES } from "../data/bosses.ts";
-import type { Boss } from "./bossapi";
+import { Pressure } from "../data/bosstune.ts";
+import type { Boss, BossEnv } from "./bossapi";
 import { DUN } from "../world/layout";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { MOB_KINDS, Mob, type MobSnap } from "./mobs";
+import type { DisposeLater } from "../engine/dispose";
 
 /**
  * Evil Toy Penguin Caller Cookie (design bible §22.1).
@@ -34,6 +35,8 @@ const TELLS: St[] = ["pecktell", "slidetell", "bow", "beamtell", "slamtell"];
 export type BossSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number; co: number; ar: number;
   sv: number; ob: number; tx: number; tz: number; mv: number; bx: number; dr: [string, number, number, number, number][]; ty: MobSnap[];
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 export class Cookie implements Boss {
@@ -47,11 +50,13 @@ export class Cookie implements Boss {
   z = DUN.arena.z - 4.6;
   y = 0;
   yaw = Math.PI;
-  hp = COOKIE_HP;
-  max = COOKIE_HP;
+  hp = BOSSES.cookie.hp;
+  max = BOSSES.cookie.hp;
   st: St = "dormant";
   t = 0;
   dur = 1;
+  /** how hard it fights for this many fighters, and its pressure attack (data/bosstune.ts) */
+  private press = new Pressure<PlayerState>("cookie");
   phaseN = 1;
   coat = 0;
   armature = 0;
@@ -87,6 +92,7 @@ export class Cookie implements Boss {
   private hitTick = 0;
   private blockGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
   private blockMats: THREE.Material[];
+  private disposed = false;
 
   /** The local player is in the castle, near enough to hear Cookie. */
   get heard() {
@@ -97,7 +103,7 @@ export class Cookie implements Boss {
     return this.heard ? this.env.audio : SILENT;
   }
 
-  constructor(private env: Env, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
+  constructor(private env: BossEnv, parent: THREE.Object3D, blockMats: THREE.Material[], private musicLid: THREE.Object3D) {
     this.rig = buildCookie();
     this.mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
     this.rig.mesh.material = this.mat;
@@ -146,6 +152,7 @@ export class Cookie implements Boss {
 
   reset() {
     this.clearFight();
+    this.press.reset();
     this.hp = this.max;
     this.st = "dormant";
     this.phaseN = 1;
@@ -172,6 +179,20 @@ export class Cookie implements Boss {
     this.z = DUN.arena.z + 4;
     this.place();
     poseCookie(this.poser, { t: 0, move: 0, phase: 0, action: "dead", at: 1, coat: 1, armature: 0.4, spin: 0 }, 1);
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    const toys = [...this.toys];
+    this.clearFight();
+    for (const mob of toys) mob.dispose(defer);
+    this.rig.group.parent?.remove(this.rig.group);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    dispose(this.rig.mesh.geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+    dispose(this.blockGeo);
   }
 
   startIntro() {
@@ -223,7 +244,7 @@ export class Cookie implements Boss {
       if (!again && this.hitSet.has(q)) continue;
       if (!test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, dmg, sx, sz, { ...o, src: "cookie" });
+      this.env.hurt(q, Math.round(dmg * (this.press.tune()?.dmg ?? 1)), sx, sz, { ...o, src: "cookie" });
       any = true;
     }
     return any;
@@ -262,7 +283,7 @@ export class Cookie implements Boss {
   snap(): BossSnap {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
-      s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp, ph: this.phaseN,
+      s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp, ph: this.phaseN, pp: this.press.party,
       co: r(this.coat), ar: r(this.armature), sv: r(this.spinV), ob: this.onBox ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), bx: r(this.boxRate),
       dr: this.drops.map((d) => [d.id, r(d.x), r(d.z), r(d.t), d.fell ? 1 : 0]),
       ty: this.toys.map((m) => m.snap()),
@@ -272,6 +293,7 @@ export class Cookie implements Boss {
   /** Applies a snapshot from the client that runs the world. */
   applySnap(raw: unknown) {
     const sn = raw as BossSnap;
+    if (sn.pp) this.press.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;
@@ -574,6 +596,11 @@ export class Cookie implements Boss {
   /** Per-frame; `inArena` is whether the player stands in the courtyard. */
   update(dt: number, inArena: boolean) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.fighting && this.st !== "intro") {
+      for (const h of this.press.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - DUN.arena.x, q.z - DUN.arena.z) <= BOSSES.cookie.reach), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
     // took over a fight whose last blow landed while this client was a puppet
     if (this.fighting && this.hp <= 0) this.beginDeath();
     const env = this.env;
@@ -1063,7 +1090,7 @@ export class Cookie implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = t + (this.phaseN === 1 ? 0.6 : this.phaseN === 2 ? 0.4 : 0.3) + rng() * 0.4;
+    this.cd = (t + (this.phaseN === 1 ? 0.6 : this.phaseN === 2 ? 0.4 : 0.3) + rng() * 0.4) * (this.press.tune()?.pace ?? 1);
     this.go(this.onBox ? "perch" : "waddle", this.onBox ? 0.3 : 0);
   }
 }

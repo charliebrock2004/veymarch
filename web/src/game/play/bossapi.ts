@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import type { BossDef } from "../data/bosses.ts";
 import type { Env, PlayerState } from "./env";
 import type { Mob } from "./mobs";
+import type { DisposeLater } from "../engine/dispose";
 
 /**
  * The shape every boss has, so the game, the network and the server treat Cookie, Boe and
@@ -68,6 +69,7 @@ export interface Boss {
   setPuppet(on: boolean): void;
   /** the co-op health the server chose for this fight */
   setMax(max: number): void;
+  dispose(defer?: DisposeLater): void;
 }
 
 /** What a boss module exports: build the boss into its zone's scene. */

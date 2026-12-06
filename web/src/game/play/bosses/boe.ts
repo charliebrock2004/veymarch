@@ -2,10 +2,13 @@ import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BOSSES } from "../../data/bosses.ts";
+import { Pressure } from "../../data/bosstune.ts";
 import { ZONES } from "../../data/zones.ts";
 import { LINES } from "../../content";
 import { Poser, rimmed, type Rig } from "../../engine/rig";
 import type { Decal } from "../../engine/fx";
+import { tag as tagCat } from "../../engine/tag";
+import type { DisposeLater } from "../../engine/dispose";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
 import type { Mob } from "../mobs";
@@ -61,6 +64,8 @@ type Stick = { id: string; x: number; z: number; t: number; snapped: boolean; me
 export type BoeSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
   tx: number; tz: number; ln: number; mv: number; pr: number; sk: [string, number, number, number, number][];
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 // ------------------------------------------------------------ the model
@@ -116,7 +121,7 @@ class DogBuilder {
     mesh.bind(new THREE.Skeleton(this.list));
     mesh.castShadow = true;
     mesh.frustumCulled = false;
-    const group = new THREE.Group();
+    const group = tagCat(new THREE.Group(), "actor");
     group.add(mesh);
     const rest: Record<string, THREE.Vector3> = {};
     for (const b of this.list) rest[b.name] = b.position.clone();
@@ -280,7 +285,7 @@ function buildCollar() {
   geo.rotateX(0.5);
   geo.translate(0, 0.035, 0.025);
   const mat = rimmed(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff2410, emissiveIntensity: 0 }));
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = tagCat(new THREE.Mesh(geo, mat), "actor");
   mesh.castShadow = true;
   return { mesh, mat };
 }
@@ -548,6 +553,8 @@ class Boe implements Boss {
   st: St = "dormant";
   t = 0;
   dur = 1;
+  /** how hard it fights for this many fighters, and its pressure attack (data/bosstune.ts) */
+  private press = new Pressure<PlayerState>("boe");
   phaseN = 1;
   puppet = false;
   /** move speed this frame (m/s), forward along yaw */
@@ -592,6 +599,7 @@ class Boe implements Boss {
   private stickGeo = buildStickGeo();
   private stickMat = new THREE.MeshLambertMaterial({ color: 0x7a5634 });
   private mouthStick: THREE.Mesh;
+  private disposed = false;
 
   constructor(private env: BossEnv, private parent: THREE.Object3D) {
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide });
@@ -647,6 +655,7 @@ class Boe implements Boss {
 
   reset() {
     this.clearFight();
+    this.press.reset();
     this.restoreCollar();
     this.hp = this.max;
     this.st = "dormant";
@@ -753,7 +762,7 @@ class Boe implements Boss {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp,
-      ph: this.phaseN, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
+      ph: this.phaseN, pp: this.press.party, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
       sk: this.sticks.map((k) => [k.id, r(k.x), r(k.z), r(k.t), k.snapped ? 1 : 0]),
     };
   }
@@ -761,6 +770,7 @@ class Boe implements Boss {
   applySnap(raw: unknown) {
     const sn = raw as BoeSnap;
     if (!sn || typeof sn.s !== "number") return;
+    if (sn.pp) this.press.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;
@@ -809,6 +819,11 @@ class Boe implements Boss {
 
   update(dt: number, inArena: boolean) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.fighting && this.st !== "intro") {
+      for (const h of this.press.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - AX, q.z - AZ) <= DEF.reach), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
     if (this.fighting && this.hp <= 0) this.beginDeath();
     if (this.st === "dormant" || this.st === "dead") {
       this.present(dt);
@@ -1459,7 +1474,7 @@ class Boe implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = (this.phaseN === 1 ? 0.7 : this.phaseN === 2 ? 0.35 : 0.5) + rng() * 0.4;
+    this.cd = ((this.phaseN === 1 ? 0.7 : this.phaseN === 2 ? 0.35 : 0.5) + rng() * 0.4) * (this.press.tune()?.pace ?? 1);
     this.go("recover", t);
   }
 
@@ -1490,6 +1505,26 @@ class Boe implements Boss {
     this.ring.visible = false;
     this.mouthStick.visible = false;
     this.kx = this.kz = 0;
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearFight();
+    for (const mob of this.adds) mob.dispose(defer);
+    this.adds.length = 0;
+    this.rig.group.parent?.remove(this.rig.group);
+    this.ring.parent?.remove(this.ring);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    dispose(this.rig.mesh.geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+    dispose(this.collar.geometry);
+    dispose(this.collarMat);
+    dispose(this.ring.geometry);
+    dispose(this.ringMat);
+    dispose(this.stickGeo);
+    dispose(this.stickMat);
   }
 
   private foes() {
@@ -1527,7 +1562,7 @@ class Boe implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, dmg, sx, sz, { ...o, src: "boe" });
+      this.env.hurt(q, Math.round(dmg * (this.press.tune()?.dmg ?? 1)), sx, sz, { ...o, src: "boe" });
     }
   }
 

@@ -49,6 +49,12 @@ export type QuestDef = {
   thanks: string[];
   requires: string[];
   level: number;
+  /**
+   * A party mission: taking it gives it to the party, a step one member passes is passed for all
+   * on that step, and each is paid once (server/schema.sql, vm_quest). Only for side work whose
+   * steps ask nothing personal (no give, have or cflag step); the main road is each player's own.
+   */
+  shared?: boolean;
   /** a world flag the giver sets when the quest starts (the Castellan's writ opens the causeway) */
   startFlag?: string;
   steps: QuestStep[];
@@ -142,7 +148,7 @@ export const QUESTS: QuestDef[] = [
 
   // ------------------------------------------------------------ side roads
   {
-    id: "q_oath", name: "The Castellan's Oath", main: false, giver: "voss", requires: ["q_gate"], level: 4,
+    id: "q_oath", shared: true, name: "The Castellan's Oath", main: false, giver: "voss", requires: ["q_gate"], level: 4,
     offer: ["Harrenvale keeps its own oath. The road keeps none. Bandits camp in the old quarry road south-east.", "Five of them, and the road is ours again."],
     thanks: ["The road is quiet. The oath notices.", "Elspeth has been asking for anyone with an edge. Her house is by the west wall."],
     steps: [
@@ -152,7 +158,7 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 300, crowns: 120, items: [] },
   },
   {
-    id: "q_wolves", name: "Wolves at Dusk", main: false, giver: "sera", requires: ["q_bell"], level: 1,
+    id: "q_wolves", shared: true, name: "Wolves at Dusk", main: false, giver: "sera", requires: ["q_bell"], level: 1,
     offer: ["Wolves circle before they jump. Five of them and the children can play past the stakes again."],
     thanks: ["Five. I counted. Here, hides for your trouble."],
     steps: [
@@ -183,7 +189,7 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 150, crowns: 50, items: [["mat_steel", 1]] },
   },
   {
-    id: "q_patrol", name: "The Missing Patrol", main: false, giver: "maree", requires: ["q_gate"], level: 6,
+    id: "q_patrol", shared: true, name: "The Missing Patrol", main: false, giver: "maree", requires: ["q_gate"], level: 6,
     offer: ["Six of the watch walked north-east a week ago and three came back. They say deserters took the old beacon.", "Go and see. Bring them back if you can. If you can't, bring back that you tried."],
     thanks: ["Then it's done. I'll write their names. Take these; you look like you need them."],
     steps: [
@@ -194,7 +200,7 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 350, crowns: 90, items: [["cons_draught", 2]] },
   },
   {
-    id: "q_hounds", name: "Feral Hounds of Millcross", main: false, giver: "aldo", requires: ["q_gate"], level: 5,
+    id: "q_hounds", shared: true, name: "Feral Hounds of Millcross", main: false, giver: "aldo", requires: ["q_gate"], level: 5,
     offer: ["Hounds from the royal kennels, gone wild. They take a sheep a night. Four of them, maybe more."],
     thanks: ["Quiet nights. Here, take bread. Take two."],
     steps: [
@@ -218,7 +224,7 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 260, crowns: 90, items: [["arm_hound_hands", 1]] },
   },
   {
-    id: "q_witches", name: "The Bell Witches", main: false, giver: "liss", requires: ["q_causeway"], level: 11,
+    id: "q_witches", shared: true, name: "The Bell Witches", main: false, giver: "liss", requires: ["q_causeway"], level: 11,
     offer: ["Two witches have taken to ringing the drowned bells at dusk. Every time they do, someone in Drear doesn't wake.", "Make them stop. I'll make it worth the walk."],
     thanks: ["No bells last night. Drear slept. Here."],
     steps: [

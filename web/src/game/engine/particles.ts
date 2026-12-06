@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "./tag";
 
 /**
  * One pooled particle system per blend mode, each a single draw call.
@@ -48,7 +49,7 @@ export class Particles {
           #include <colorspace_fragment>
         }`,
     });
-    this.points = new THREE.Points(this.geo, mat);
+    this.points = tag(new THREE.Points(this.geo, mat), "fx");
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
     for (let i = 0; i < cap; i++)
@@ -174,7 +175,7 @@ export function buildGlows(spots: { x: number; y: number; z: number; size: numbe
         #include <colorspace_fragment>
       }`,
   });
-  const pts = new THREE.Points(geo, mat);
+  const pts = tag(new THREE.Points(geo, mat), "fx");
   pts.frustumCulled = false;
   pts.renderOrder = 6;
   return { points: pts, time: mat.uniforms.uTime };

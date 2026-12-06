@@ -1,4 +1,6 @@
-import { createPerfHud } from "./engine/perfhud";
+import { createPassCounter, createPerfHud } from "./engine/perfhud";
+import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
+import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
@@ -15,7 +17,7 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { ModelActor, dressAdventurer, poseAdventurer } from "./engine/models";
+import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
@@ -279,6 +281,32 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ renderer and scene
   const isTouch = matchMedia("(pointer: coarse)").matches;
   let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || (isTouch ? "medium" : "high");
+  // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
+  // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
+  const QS = new URLSearchParams(location.search);
+  const BENCH = QS.get("bench") === "1";
+  const FREEZE = QS.get("freeze") === "1";
+  if (BENCH && /^(low|medium|high)$/.test(QS.get("tier") ?? "")) quality = QS.get("tier") as Quality;
+  // ?fixed=1 (tests only: needs ?seed= or ?bench=1): every rendered frame advances the simulation by exactly 1/60 s
+  // whatever the wall clock did, and gameplay timers read the simulated clock. With &hold=1 as well the simulation
+  // stands still in play until a script asks for frames with __veyr.step(n), so that scripted input lands on the same
+  // frame in every run.
+  const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
+  const HOLD = FIXED && QS.get("hold") === "1";
+  const zoneUnloadEnabled = (() => {
+    try {
+      return localStorage.getItem("veyrmarch.ff.zoneUnload") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  let simMs = 0;
+  /** frames a frozen benchmark view still holds back from drawing; endless until the script has placed the camera */
+  let benchGate = BENCH && FREEZE ? Infinity : 0;
+  let stepLeft = 0;
+  let stepDone: (() => void) | null = null;
+  const simNow = () => (FIXED ? simMs : performance.now());
+  const wallT = () => (FREEZE ? 0 : simNow() / 1000);
   installHeightFog();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== "low", powerPreference: "high-performance", stencil: false });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -310,10 +338,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   sc.far = 220;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.05;
+  own(scene, "shared"); // whatever no zone root owns: the player, the sky, effects
   scene.add(hemi, sun, sun.target);
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
-  const perfHud = createPerfHud(renderer, () => quality);
+  const passCounter = createPassCounter(renderer, scene, post.passes);
+  const perfHud = createPerfHud(renderer, () => quality, passCounter.passes);
+  passCounter.set(BENCH || perfHud.on);
+  passCounter.arm(BENCH);
+  /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
+  const draw = (rdt: number) => {
+    passCounter.begin();
+    if (post.enabled) post.render(rdt);
+    else renderer.render(scene, camera);
+    passCounter.end();
+  };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
@@ -363,14 +402,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let doneBoss = "";
   let bossLine: Hud["bossLine"] = null;
   /** hazards under the local player (Finlay's rite): judged by this client */
-  const hazards: { h: Hazard; left: number; decal: ReturnType<DecalPool["get"]> }[] = [];
+  const hazards: { h: Hazard; left: number; decal: ReturnType<DecalPool["get"]>; zone: ZoneId }[] = [];
 
   /** The boss of the zone you stand in. */
   /** A hazard under the local player: a circle that bites after a countdown unless you leave it. */
   function localHazard(h: Hazard) {
     if (P.dead) return;
     if (h.text) speak(h.text, false);
-    hazards.push({ h, left: h.t, decal: decals.get() });
+    hazards.push({ h, left: h.t, decal: decals.get(), zone: P.zone });
     audio.charge();
   }
   function netHazard(q: PlayerState, h: Hazard) {
@@ -457,6 +496,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   const mobs: Mob[] = [];
   const npcs: Npc[] = [];
+  const fakePeers: RemotePlayer[] = [];
 
   // ------------------------------------------------------------ zones
   const zones = new Map<ZoneId, ZoneBuild>();
@@ -638,10 +678,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sa: StageA | null;
   };
   let online: Online | null = null;
+  const soloSession = () => !online || online.realm.solo;
   /** changes with every new action, so other screens restart a repeated swing */
   let actionCount = 0;
-  /** dead foes from the server: key -> seconds until they stand again (Infinity: for good) */
+  /** keyed dead foes: seconds until they stand again (Infinity: for good) */
   const deadLeft = new Map<string, number>();
+  const unloadedMobKeys = new Set<string>();
+  const reloadedTimers = new Set<string>();
   let pendingRevive: string | null = null;
   let lastBossSt = "";
   /** A reward that arrived while the player was down or in a menu waits for them. */
@@ -950,7 +993,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (rack && key === rackKey) return;
     rackKey = key;
     rack?.parent?.remove(rack);
-    rack = new THREE.Group();
+    rack = tag(new THREE.Group(), "prop");
     const wood = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.9 });
     const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z = 0) => {
       const o = new THREE.Mesh(g, m);
@@ -1268,7 +1311,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ world build (async so the loader can paint)
   const tick = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
-  const blockMats = ["A", "B", "C"].map((L, i) => new THREE.MeshLambertMaterial({ map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6"][i]) }));
+  const blockMats = ["A", "B", "C"].map((L, i) => own(new THREE.MeshLambertMaterial({ map: blockTex(L, ["#8e2f2f", "#b5893a", "#cdbba6"][i]) }), "shared"));
 
   async function init() {
     loading = 0.05;
@@ -1276,18 +1319,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     await tick();
     const M = makeMaterials();
     mats = M;
+    for (const material of Object.values(M)) own(material, "shared");
     loading = 0.15;
     push();
     await tick();
     world = buildOverworld(M, { gate: () => flags.gate || (gateOpening && gateT > 0.8) });
     env.col = world.col;
-    scene.add(world.root);
+    tagRest(world.root, "prop");
+    scene.add(own(world.root, "over"));
     zones.set("over", { root: world.root, groundAt: world.groundAt, blocked: world.inRiver, fires: world.fires, lamps: world.lamps, glows: [], nodes: world.nodes, anchors: world.anchors });
     loading = 0.6;
     push();
     await tick();
     dun = buildDungeon(M, world.col, { slab: () => flags.slab, nursery: () => flags.nursery, exit: () => flags.cookie });
-    scene.add(dun.root);
+    tagRest(dun.root, "prop");
+    scene.add(own(dun.root, "castle"));
     zones.set("castle", { root: dun.root, groundAt: () => 0, fires: dun.fires, lamps: [], glows: [], nodes: [], anchors: dun.anchors });
     const glows = buildGlows([...world.glows, ...dun.glows], pxScale, glowI);
     scene.add(glows.points);
@@ -1304,6 +1350,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.9;
     push();
     await tick();
+    watchMaterialUniforms(scene);
     // warm the GPU: compile everything once from the title view
     renderer.compile(scene, camera);
     loading = 1;
@@ -1312,12 +1359,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
   let glowTime: { value: number } = { value: 0 };
-  const zoneGlowTimes: { value: number }[] = [];
+  const zoneGlowTimes = new Map<ZoneId, { value: number }>();
+  const lastZonePresent = new Map<ZoneId, number>();
+  const disposeQueue: DisposeResource[] = [];
+  const disposeQueued = new Set<DisposeResource>();
+  const compiledUniforms = new WeakMap<THREE.Material, Record<string, unknown>>();
+  const watchedMaterials = new WeakSet<THREE.Material>();
 
   /** What a zone builder may touch. */
-  function zoneEnv(): ZoneEnv {
+  function zoneEnv(z?: ZoneId): ZoneEnv {
     return {
-      M: mats!, col: world!.col, audio,
+      M: mats!, col: z === undefined ? world!.col : world!.col.scoped(z), audio,
       flag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
       setFlag: (f) => {
         if (worldFlags[f]) return;
@@ -1340,15 +1392,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!p) {
       p = (async () => {
         const builder = await load();
-        const b = await builder(zoneEnv());
+        const b = await builder(zoneEnv(z));
         b.root.visible = P.zone === z;
-        scene.add(b.root);
+        tagRest(b.root, "prop");
+        scene.add(own(b.root, z));
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
           b.root.add(gl.points);
-          zoneGlowTimes.push(gl.time);
+          zoneGlowTimes.set(z, gl.time);
         }
         zones.set(z, b);
+        lastZonePresent.set(z, simNow());
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
         for (const d of Object.values(BOSSES)) {
           const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
@@ -1362,6 +1416,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           bosses.set(d.id, boss);
         }
         spawnZoneMobs(z);
+        watchMaterialUniforms(b.root);
         buildInteracts();
         return true;
       })().catch((e) => {
@@ -1370,6 +1425,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return false;
       });
       zoneLoads.set(z, p);
+      void p.then(() => {
+        if (zoneLoads.get(z) === p) zoneLoads.delete(z);
+      });
     }
     return p;
   }
@@ -1378,7 +1436,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const mobByKey = new Map<string, Mob>();
 
   function spawnMobs() {
-    for (const m of mobs) m.remove();
+    for (const m of mobs) m.dispose(deferDispose);
     mobs.length = 0;
     mobKey.clear();
     mobByKey.clear();
@@ -1397,6 +1455,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mobs.push(m);
       mobKey.set(m, key);
       mobByKey.set(key, m);
+      unloadedMobKeys.delete(key);
       const left = deadLeft.get(key);
       if (deadMobs.has(key) || left !== undefined || (online && flags.cookie && kind === "soldier" && zone === "over")) {
         m.alive = false;
@@ -1404,6 +1463,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         m.deadT = 10;
         m.respawnT = left ?? Infinity;
         m.rig.group.visible = false;
+      }
+      if (zoneUnloadEnabled && soloSession() && left !== undefined && left !== Infinity) {
+        deadLeft.delete(key);
+        reloadedTimers.add(key);
       }
       if (online && !online.room.isRunner) m.puppet = true;
     }
@@ -1432,10 +1495,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     })().catch(netError);
   }
   const findMeshes = new Map<string, { root: THREE.Group; glow: THREE.Mesh; lid?: THREE.Object3D; x: number; z: number }>();
+  const findColliders = new Set<string>();
   const findMat = {
-    wood: new THREE.MeshStandardMaterial({ color: 0x5a3d24, roughness: 0.85 }),
-    brass: new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.35, metalness: 0.85 }),
-    stone: new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 0.95, flatShading: true }),
+    wood: own(new THREE.MeshStandardMaterial({ color: 0x5a3d24, roughness: 0.85 }), "shared"),
+    brass: own(new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.35, metalness: 0.85 }), "shared"),
+    stone: own(new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 0.95, flatShading: true }), "shared"),
   };
   const found = (id: string) => !!codex.fd?.includes(id);
   /** Where a find really stands: its listed spot, nudged off walls, trees and water. */
@@ -1456,7 +1520,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const zb = zones.get(f.zone);
     if (!zb || findMeshes.has(f.id)) return findMeshes.get(f.id);
     const { x, z } = findSpot(f);
-    const root = new THREE.Group();
+    const root = tag(new THREE.Group(), "prop");
     root.position.set(x, zb.groundAt(x, z), z);
     root.rotation.y = (x * 7.3 + z * 3.1) % 6.28;
     let lid: THREE.Object3D | undefined;
@@ -1524,8 +1588,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     zb.root.add(root);
     const rec = { root, glow, lid, x, z };
     findMeshes.set(f.id, rec);
-    if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => !broken(codex.mg, f.id));
-    else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5);
+    if (!zoneUnloadEnabled || !soloSession() || !findColliders.has(f.id)) {
+      if (f.kind === "vein") env.col.circle?.(x, z, 1.3, () => findMeshes.has(f.id) && !broken(codex.mg, f.id));
+      else if (f.kind !== "cache") env.col.circle?.(x, z, 0.5, () => findMeshes.has(f.id));
+      if (zoneUnloadEnabled && soloSession()) findColliders.add(f.id);
+    }
     return rec;
   }
   function takeFind(f: Find) {
@@ -1615,6 +1682,203 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (m.lid) m.lid.rotation.x += ((got ? -1.9 : 0) - m.lid.rotation.x) * Math.min(1, dt * 6);
     }
+  }
+
+  function collectResourceValue(value: unknown, out: Set<Disposable>, seen = new Set<object>()) {
+    if (!value || typeof value !== "object") return;
+    const object = value as Record<string, unknown>;
+    if (object.isTexture) {
+      out.add(value as THREE.Texture);
+      return;
+    }
+    if (object.isBufferGeometry) {
+      out.add(value as THREE.BufferGeometry);
+      return;
+    }
+    if (object.isMaterial) out.add(value as THREE.Material);
+    if (seen.has(object)) return;
+    seen.add(object);
+    if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
+    if (Array.isArray(value)) {
+      for (const item of value) collectResourceValue(item, out, seen);
+    } else if (value instanceof Map) {
+      for (const item of value.values()) collectResourceValue(item, out, seen);
+    } else {
+      for (const [key, item] of Object.entries(object)) {
+        if (key === "parent" || key === "children" || key === "image" || key === "source") continue;
+        collectResourceValue(item, out, seen);
+      }
+    }
+  }
+
+  function watchMaterialUniforms(root: THREE.Object3D) {
+    if (!zoneUnloadEnabled || !soloSession()) return;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const materials = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+      for (const material of materials) {
+        if (watchedMaterials.has(material)) continue;
+        const key = material.customProgramCacheKey();
+        const compile = material.onBeforeCompile;
+        material.onBeforeCompile = (shader, renderer) => {
+          compile.call(material, shader, renderer);
+          compiledUniforms.set(material, shader.uniforms);
+        };
+        material.customProgramCacheKey = () => key;
+        watchedMaterials.add(material);
+      }
+    });
+  }
+
+  function collectResources(root: THREE.Object3D, out: Set<Disposable>, seen = new Set<object>()) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.geometry?.isBufferGeometry) out.add(mesh.geometry);
+      const materials = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+      for (const material of materials) {
+        collectResourceValue(material, out, seen);
+        const uniforms = compiledUniforms.get(material);
+        if (uniforms) collectResourceValue(uniforms, out, seen);
+      }
+    });
+  }
+
+  function disposeUnused(resources: Set<Disposable>) {
+    for (const resource of selectDisposable(resources, sceneResources())) deferDispose(resource);
+  }
+
+  const deferDispose: DisposeLater = (resource) => {
+    if (disposeQueued.has(resource)) return;
+    disposeQueued.add(resource);
+    disposeQueue.push(resource);
+  }
+
+  function sceneResources() {
+    const inUse = new Set<Disposable>();
+    collectResources(scene, inUse);
+    const seen = new Set<object>();
+    collectResourceValue(scene.background, inUse, seen);
+    collectResourceValue(scene.environment, inUse, seen);
+    return inUse;
+  }
+
+  function drainDisposeQueue() {
+    if (!disposeQueue.length) return;
+    const inUse = sceneResources();
+    let disposed = 0;
+    while (disposed < 100 && disposeQueue.length) {
+      const resource = disposeQueue.pop()!;
+      disposeQueued.delete(resource);
+      const candidate = resource as DisposeResource & { isTexture?: boolean; isBufferGeometry?: boolean; isMaterial?: boolean };
+      if ((candidate.isTexture || candidate.isBufferGeometry || candidate.isMaterial) &&
+        (inUse.has(resource as Disposable) || tagOf(resource as Disposable).owner === "shared")) continue;
+      resource.dispose();
+      disposed++;
+    }
+  }
+
+  function deferInstancedMeshes(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const mesh = o as THREE.InstancedMesh;
+      if (mesh.isInstancedMesh && tagOf(mesh).owner !== "shared") deferDispose(mesh);
+    });
+  }
+
+  function unloadZone(z: ZoneId) {
+    const build = zones.get(z);
+    if (!build) return;
+    const resources = new Set<Disposable>();
+    for (const m of mobs) {
+      if (m.zone !== z) continue;
+      const key = mobKey.get(m);
+      if (key && !m.alive && !deadMobs.has(key)) {
+        deadLeft.set(key, m.respawnT);
+        if (Number.isFinite(m.respawnT)) unloadedMobKeys.add(key);
+      }
+      if (key) {
+        mobKey.delete(m);
+        mobByKey.delete(key);
+        reloadedTimers.delete(key);
+      }
+      m.dispose(deferDispose);
+    }
+    for (let i = mobs.length - 1; i >= 0; i--) if (mobs[i].zone === z) mobs.splice(i, 1);
+    for (let i = npcs.length - 1; i >= 0; i--) {
+      if (npcs[i].zone !== z) continue;
+      npcs[i].dispose(deferDispose);
+      npcs.splice(i, 1);
+    }
+    for (const [id, boss] of bosses) {
+      if (boss.def.zone !== z) continue;
+      boss.dispose(deferDispose);
+      bosses.delete(id);
+    }
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      if (hazards[i].zone !== z) continue;
+      decals.release(hazards[i].decal);
+      hazards.splice(i, 1);
+    }
+    for (const f of [...FINDS, ...GRAVES, ...VEINS]) {
+      if (f.zone !== z) continue;
+      const find = findMeshes.get(f.id);
+      if (find) {
+        deferInstancedMeshes(find.root);
+        collectResources(find.root, resources);
+      }
+      find?.root.parent?.remove(find.root);
+      findMeshes.delete(f.id);
+    }
+    deferInstancedMeshes(build.root);
+    collectResources(build.root, resources);
+    world!.col.drop(z);
+    scene.remove(build.root);
+    zones.delete(z);
+    zoneLoads.delete(z);
+    zoneGlowTimes.delete(z);
+    lastZonePresent.delete(z);
+    disposeUnused(resources);
+    buildInteracts();
+    evictUnusedModels(deferDispose);
+  }
+
+  function unloadBlocker(z: ZoneId, now = simNow()) {
+    if (!zoneUnloadEnabled) return "flag off";
+    if (!soloSession()) return "not solo";
+    if (mode !== "play") return "not playing";
+    if (z === "over" || z === "castle") return "protected zone";
+    if (z === P.zone) return "current zone";
+    if (travelling || fadeCb) return "travel pending";
+    if (zoneLoads.has(z)) return "zone load pending";
+    if (now - (lastZonePresent.get(z) ?? now) < 120_000) return "visited within 120s";
+    if ([...(online?.remotes.values() ?? [])].some((r) => r.state.zone === z && r.live(performance.now()))) return "remote peer";
+    if (fakePeers.some((r) => r.state.zone === z)) return "fake peer";
+    for (const m of mobs) {
+      if (m.zone !== z) continue;
+      const key = mobKey.get(m);
+      if (!key) return "unkeyed mob";
+      if (m.alive && m.hp < m.max) return "damaged mob";
+      if (!m.alive && !deadMobs.has(key) && Number.isNaN(m.respawnT)) return "respawn timer unavailable";
+    }
+    if (allAdds().some((m) => m.zone === z)) return "add";
+    if ([...bosses.values()].some((b) => b.def.zone === z && b.st !== "dead" &&
+      (b.st === "dying" || b.hp < b.max || b.phaseN > 1))) return "damaged boss";
+    // An undamaged boss left mid-intro or mid-fight resets on reload, as an abandoned arena does online.
+    if (rematch && BOSSES[rematch].zone === z) return "rematch";
+    return "eligible";
+  }
+
+  function unloadIdleZones() {
+    if (zoneUnloadEnabled && soloSession() && mode === "play") {
+      const now = simNow();
+      lastZonePresent.set(P.zone, now);
+      for (const z of zones.keys()) {
+        // Aggro and action state stop updating outside the current zone, so they are stale after the 120s leave gate.
+        if (unloadBlocker(z, now) !== "eligible") continue;
+        unloadZone(z);
+        break;
+      }
+    }
+    drainDisposeQueue();
   }
 
   // ------------------------------------------------------------------------------ bounties
@@ -2188,6 +2452,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
   function setZone(z: ZoneId) {
     P.zone = z;
+    lastZonePresent.set(z, simNow());
     lockOn = null;
     for (const [id, b] of zones) b.root.visible = id === z;
     if (playerRig) zoneRoot(z).add(playerRig.group);
@@ -2226,15 +2491,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         return;
       }
       if (!ZONE_BUILDERS[p.to]) {
-        if (performance.now() - shutSaidAt > 4000) say("That road is not open yet.");
-        shutSaidAt = performance.now();
+        if (simNow() - shutSaidAt > 4000) say("That road is not open yet.");
+        shutSaidAt = simNow();
         return;
       }
     }
     if (!portalOpen(p)) {
       if (p.edge) {
-        if (performance.now() - shutSaidAt > 4000) say(shutText(p));
-        shutSaidAt = performance.now();
+        if (simNow() - shutSaidAt > 4000) say(shutText(p));
+        shutSaidAt = simNow();
       } else openTalkLines(p.label, "", [shutText(p)]);
       return;
     }
@@ -2621,7 +2886,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function updateBolts(dt: number) {
     while (boltMeshes.length < bolts.length) {
-      const m = new THREE.Mesh(boltGeo, boltMat);
+      const m = tag(new THREE.Mesh(boltGeo, boltMat), "fx");
       scene.add(m);
       boltMeshes.push(m);
     }
@@ -2690,8 +2955,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.action === "dodge") {
         floater("Dodged", P.x, P.y + 2.0, P.z, "info");
         // one roll counts once, however many blades it passes through
-        if (performance.now() - dodgedAt > 600) {
-          dodgedAt = performance.now();
+        if (simNow() - dodgedAt > 600) {
+          dodgedAt = simNow();
           codex.dodges++;
           slowT = 0.45;
           checkDeeds();
@@ -2826,7 +3091,53 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function wake() {
     if (!world || !dun) return;
-    fadeThen(() => {
+    if (!zoneUnloadEnabled || !soloSession()) {
+      fadeThen(() => {
+        P.dead = false;
+        P.hp = P.maxHp;
+        P.stam = P.maxStam;
+        P.mana = P.maxMana;
+        P.action = "none";
+        P.kx = P.kz = 0;
+        if (online) rpc("vm_died").catch(() => {});
+        const died = P.zone;
+        // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
+        const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
+        const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
+        if (door) {
+          setZone(door.from);
+          const w = toWorld(door.from, door.x, door.z);
+          P.x = w.x;
+          P.z = w.z - 2.5;
+          P.yaw = 0;
+        } else if (!atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" && zones.has(SHRINES.find((x) => x.id === lastShrine)!.zone)) {
+          const sh = SHRINES.find((x) => x.id === lastShrine)!;
+          setZone(sh.zone);
+          const w = toWorld(sh.zone, sh.x, sh.z);
+          P.x = w.x;
+          P.z = w.z + 1.4;
+          P.yaw = Math.PI;
+        } else {
+          setZone("over");
+          const at = atDoor ? world!.anchors.castleDoor : respawnShrine && flags.shrine ? world!.anchors.shrine : world!.anchors.bed;
+          P.x = at.x;
+          P.z = at.z + (atDoor ? -3 : respawnShrine ? 1.2 : 0.6);
+          P.yaw = atDoor ? 0 : respawnShrine ? Math.PI : 0.4;
+        }
+        camYaw = P.yaw;
+        snapCam();
+        mode = "play";
+        say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
+      });
+      return;
+    }
+    const died = P.zone;
+    const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
+    const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
+    const sh = !door && !atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" ? SHRINES.find((x) => x.id === lastShrine) : undefined;
+    const useShrine = !!sh && (zoneUnloadEnabled || zones.has(sh.zone));
+    const destination = door?.from ?? (useShrine ? sh!.zone : "over");
+    const finish = (landAtShrine = useShrine, landAtDoor = !!door) => fadeThen(() => {
       P.dead = false;
       P.hp = P.maxHp;
       P.stam = P.maxStam;
@@ -2834,18 +3145,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.action = "none";
       P.kx = P.kz = 0;
       if (online) rpc("vm_died").catch(() => {});
-      const died = P.zone;
-      // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
-      const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
-      const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
-      if (door) {
+      if (landAtDoor && door) {
         setZone(door.from);
         const w = toWorld(door.from, door.x, door.z);
         P.x = w.x;
         P.z = w.z - 2.5;
         P.yaw = 0;
-      } else if (!atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" && zones.has(SHRINES.find((x) => x.id === lastShrine)!.zone)) {
-        const sh = SHRINES.find((x) => x.id === lastShrine)!;
+      } else if (landAtShrine && sh) {
         setZone(sh.zone);
         const w = toWorld(sh.zone, sh.x, sh.z);
         P.x = w.x;
@@ -2863,6 +3169,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       mode = "play";
       say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
     });
+    if (zoneUnloadEnabled && !zones.has(destination)) {
+      void ensureZone(destination).then((ok) => finish(ok && useShrine, ok && !!door));
+    } else finish();
   }
 
   // ------------------------------------------------------------ inventory
@@ -3040,8 +3349,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const camGoal = portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8;
     if (camHold !== null) camDist = camHold;
     else if (camSnap) { camDist = camGoal; camSnap = false; }
-    else camDist += (camGoal - camDist) * Math.min(1, rdt * 2); // GX-A01 close camera (dev hook)
+    else camDist += (camGoal - camDist) * (FREEZE ? 1 : Math.min(1, rdt * 2)); // GX-A01 close camera (dev hook)
     lookT += rdt;
+    // a frozen view keeps the boom where it was put: no reveal pan, no drift back, no pull-in behind a wall
+    if (FREEZE) revealT = lookT = 0;
     const moving = Math.hypot(P.vx, P.vz) > 0.5;
     if (lookT > 1.6 && moving && P.action === "none") {
       const tgtYaw = Math.atan2(P.vx, P.vz);
@@ -3069,7 +3380,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const dirZ = -Math.cos(camYaw) * cp;
     const dirY = Math.sin(camPitch);
     let lift = 0;
-    for (let s = 0.6; s <= camDist; s += 0.3) {
+    for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
       if (env.col.hit(x, z, 0.25)) {
@@ -3209,8 +3520,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
-    sky.set({ zenith: zen, horizon: fog.color, sunDir, sunColor: sun.color, night: 1 - dayK, time: performance.now() / 1000, cloud: 0.5 });
-    WATER.uWTime.value = performance.now() / 1000;
+    sky.set({ zenith: zen, horizon: fog.color, sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: 0.5 });
+    WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
     WATER.uWZenith.value.copy(zen);
@@ -3253,7 +3564,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of zb?.fires ?? []) cands.push({ p, fire: true });
     if (!ZONES[P.zone].indoor && night > 0.3) for (const p of zb?.lamps ?? []) cands.push({ p, fire: false });
     cands.sort((u, v) => u.p.distanceToSquared(camTgt) - v.p.distanceToSquared(camTgt));
-    const tnow = performance.now() / 1000;
+    const tnow = wallT();
     lightPool.forEach((l, k) => {
       const c = cands[k];
       if (!c || c.p.distanceTo(camTgt) > 40 || quality === "low" && k > 1) {
@@ -3278,8 +3589,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let autoTime = 0;
   let autoDrops = 0;
   let fpsT = 0;
-  let smokeT = 0;
-  let ambT = 0;
+  let smokeT = FREEZE ? Infinity : 0;
+  let ambT = FREEZE ? Infinity : 0;
   let cullT = 0;
   let disposed = false;
 
@@ -3470,7 +3781,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const t = env.time;
     shared.time.value = t;
     glowTime.value = t;
-    for (const g of zoneGlowTimes) g.value = t;
+    for (const g of zoneGlowTimes.values()) g.value = t;
     if (P.zone !== "over" && P.zone !== "castle") zones.get(P.zone)?.update?.(dt, t);
     // nodes regrow
     for (const n of zones.get(P.zone)?.nodes ?? []) {
@@ -3598,7 +3909,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (zb.st === "intro" && lastBossSt !== "intro") {
         introSeen = true;
-        introCam = INTRO_CAM;
+        introCam = FREEZE ? 0 : INTRO_CAM; // a frozen view keeps its own camera
         introBoss = zb;
         audio.bell(0.2, 523);
         placeAt = performance.now();
@@ -3691,6 +4002,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 70;
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
+    unloadIdleZones();
     void rdt;
   }
 
@@ -3728,7 +4040,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     raf = requestAnimationFrame(frame);
     pollPad(Math.min(0.05, Math.max(0.001, (now - last) / 1000)));
     const real = Math.max(0.001, (now - last) / 1000);
-    const rdt = Math.min(0.05, real);
+    const held = HOLD && mode === "play" && stepLeft <= 0;
+    // a frozen benchmark view stands entirely still in play (no render-step animation either), except for the frames
+    // after `__veyr.arrive()` in which the camera eases to its place: how many frames ran before the reading must not show
+    const still = BENCH && FREEZE && mode === "play" && (benchGate === Infinity || benchGate <= 0);
+    const rdt = still ? 0 : FREEZE || FIXED ? 1 / 60 : Math.min(0.05, real);
+    if (FIXED && !held) simMs += 1000 / 60;
     last = now;
     frames++;
     frameN++;
@@ -3740,7 +4057,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       fpsT = 0;
     }
     // keep phones smooth: step graphics down once or twice if play stays under ~24 fps
-    if (mode === "play" && !document.hidden && fade === 0) {
+    if (mode === "play" && !document.hidden && fade === 0 && !BENCH) {
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -3761,7 +4078,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     } else autoT = 0;
     resize();
     let dt = rdt;
-    if (hitStop > 0) {
+    if (held) dt = 0;
+    else if (hitStop > 0) {
       hitStop -= rdt;
       dt = rdt * 0.08;
     } else if (slowT > 0) {
@@ -3771,6 +4089,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     {
       const zb = zoneBoss();
       if (zb && zb.st === "dying") dt *= 0.55;
+    }
+    if (FREEZE && mode === "play") dt = 0;
+    if (stepLeft > 0 && mode === "play" && --stepLeft === 0) {
+      // resolved after this frame has been simulated and drawn
+      const done = stepDone;
+      stepDone = null;
+      if (done) requestAnimationFrame(() => done());
     }
     env.time += dt;
     if (fade !== fadeTarget) {
@@ -3821,6 +4146,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.dead) P.deadT += rdt;
       if (sim) {
         const everyone = env.players();
+        if (zoneUnloadEnabled && soloSession()) {
+          for (const key of unloadedMobKeys) {
+            const left = deadLeft.get(key);
+            if (left === undefined || !Number.isFinite(left)) {
+              unloadedMobKeys.delete(key);
+              continue;
+            }
+            const next = left - dt;
+            if (next <= 0) {
+              deadLeft.delete(key);
+              unloadedMobKeys.delete(key);
+            } else deadLeft.set(key, next);
+          }
+        }
         const nearAny = (m: Mob) => everyone.some((q) => q.zone === m.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - q.x, m.z - q.z) <= 110));
         for (const m of mobs) {
           const localNear = m.zone === P.zone && (ZONES[m.zone].indoor || Math.hypot(m.x - P.x, m.z - P.z) <= 110);
@@ -3834,6 +4173,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.state !== "dead" || m.deadT < 5) m.rig.group.visible = true;
           m.update(dt);
+          const key = mobKey.get(m);
+          if (m.alive && key) reloadedTimers.delete(key);
         }
         // keep mobs apart
         for (let i = 0; i < mobs.length; i++)
@@ -3918,8 +4259,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       codexTick(rdt);
       updateFinds(rdt);
     }
-    if (post.enabled) post.render(rdt);
-    else renderer.render(scene, camera);
+    // a benchmark view draws nothing before the script has placed the camera (`__veyr.arrive()`), for the frames it
+    // takes the camera and the distance cull (four times a second otherwise) to catch up, or while a model is still on
+    // its way: whatever those frames happened to draw would stay on the GPU in one run and not in the next
+    if (benchGate > 0 || (BENCH && FREEZE && modelsLoading() > 0)) {
+      if (benchGate !== Infinity) {
+        benchGate--;
+        cull();
+      }
+    } else draw(rdt);
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
@@ -4244,10 +4592,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number }>("vm_loot", { p_mob: key })
+    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
         if (r.dup) return;
+        if (r.shared) questHint();
         lootDrops(r.drops);
         healLeft(r.full);
         const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
@@ -4449,6 +4798,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (b) b.setMax(num(ev.m, b.max));
         return;
       }
+      case "qs":
+        // a party mission moved for someone: only a hint, the realm says what this character has
+        questSync();
+        return;
       case "hz":
         if (ev.to === me) localHazard({ kind: "rite", x: num(ev.x, P.x), z: num(ev.z, P.z), r: Math.min(4, num(ev.r, 2)), t: Math.min(8, num(ev.t, 5)), dmg: Math.min(80, num(ev.d, 30)), text: typeof ev.tx === "string" ? ev.tx : undefined });
         return;
@@ -4576,7 +4929,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const runner = o.room.isRunner;
     if (runner === o.runner && !force) return;
     o.runner = runner;
-    for (const m of mobs) m.setPuppet(!runner);
+    for (const m of mobs) {
+      const key = mobKey.get(m);
+      const respawnT = zoneUnloadEnabled && soloSession() && key && reloadedTimers.has(key) && !m.alive && Number.isFinite(m.respawnT) ? m.respawnT : undefined;
+      m.setPuppet(!runner);
+      if (respawnT !== undefined) m.respawnT = respawnT;
+      if (m.alive && key) reloadedTimers.delete(key);
+    }
     for (const b of bosses.values()) b.setPuppet(!runner);
   }
 
@@ -4876,8 +5235,51 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     applyProgress({ xp: c.xp, level: c.level, xp_lo: c.xp_lo, xp_hi: c.xp_hi, max_hp: c.max_hp, quests: c.quests, kill_counts: c.kill_counts }, announce);
   }
 
+  let questSyncAt = 0;
+  let questSyncing = false;
+  /**
+   * Party missions (data/quests.ts `shared`): asks the realm what this character now holds. Run on
+   * a hint from a party member and every 20 s in company, so a late joiner or a missed hint catches up.
+   */
+  function questSync() {
+    const o = online;
+    if (!o || questSyncing) return;
+    questSyncing = true;
+    questSyncAt = performance.now() + 20000;
+    rpc<{ got: string[]; character: CharacterJson; items?: StackJson[] }>("vm_quest_sync", {})
+      .then((r) => {
+        if (online !== o || !r?.character) return;
+        const was = quests;
+        applyChar(r.character);
+        let paid = false;
+        for (const [id, st] of Object.entries(quests)) {
+          const def = QUEST_BY_ID[id];
+          if (!def?.shared) continue;
+          const old = was[id];
+          if (!old) {
+            audio.quest();
+            say("Party mission: " + (def.steps[st.s]?.text ?? def.name));
+          } else if (st.done && !old.done) {
+            paid = true;
+            audio.reward();
+            showBanner(def.name, "Party mission complete");
+          } else if (st.s > old.s) {
+            say(def.steps[st.s]?.text ?? def.name);
+          }
+        }
+        // only a payment changes what is carried
+        if (paid && r.items) setItems(r.items);
+        push();
+      })
+      // a realm without the function (older SQL) has no party missions: nothing to do
+      .catch(() => { questSyncAt = performance.now() + 120000; })
+      .finally(() => { questSyncing = false; });
+  }
+  const questHint = () => online?.room.event({ k: "qs" }, true);
+
   function questTick() {
     if (!online || mode === "title" || mode === "create" || mode === "loading") return;
+    if (online.remotes.size > 0 && performance.now() > questSyncAt) questSync();
     for (const id of autoStarts(quests, level)) questCall(id, "start");
     const ctx = questCtx();
     for (const id of readyToStep(quests, ctx)) {
@@ -4899,6 +5301,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (online !== o) return;
         questWait.set(id, 0);
         questResult(id, op, r);
+        if ((r as QuestJson & { party?: number }).party) questHint();
         then?.(r);
       })
       .catch((e: Error) => {
@@ -5159,6 +5562,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     setPerfHud(on) {
       perfHud.set(on);
+      passCounter.set(BENCH || on);
       push();
     },
     perfLog: (seconds) => void perfHud.log(seconds),
@@ -5222,6 +5626,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       deadMobs.clear();
       deadLeft.clear();
+      reloadedTimers.clear();
       for (const [k, v] of Object.entries(w.dead_mobs ?? {})) {
         if (v === null) deadLeft.set(k, Infinity);
         else {
@@ -5287,7 +5692,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       } else {
         // first time in this world: wake by the bell, a step apart from whoever is already here
-        coldDue = realm.solo && c.level <= 1 && !flags.talked && codex.falls === 0 && Object.keys(codex.k).length === 0;
+        coldDue = !BENCH && realm.solo && c.level <= 1 && !flags.talked && codex.falls === 0 && Object.keys(codex.k).length === 0;
         const others = w.members.filter((m) => m.online && m.character_id !== c.id).length;
         const a = others * 2.1 + 0.6;
         P.x = SPAWN.x + (others ? Math.cos(a) * 2.2 : 0);
@@ -5328,6 +5733,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     combatLog: () => combatLog.slice(),
+    fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
+    /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
+    step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
@@ -5388,7 +5796,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lockList: () => lockCandidates().length,
     /** the heaviest visible meshes, for finding what a view spends its triangles on */
     heavy: (n = 12) => {
-      const out: { name: string; tris: number; inst: number; shadow: boolean }[] = [];
+      const out: { name: string; tris: number; inst: number; shadow: boolean; cat: string | null; owner: string | null }[] = [];
       scene.traverseVisible((o) => {
         const m = o as THREE.InstancedMesh;
         if (!m.isMesh || !m.geometry) return;
@@ -5397,7 +5805,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         const inst = m.isInstancedMesh ? m.count : 1;
         let name = o.name;
         for (let q = o.parent; !name && q; q = q.parent) name = q.name && q.name + ">";
-        out.push({ name: name || g.type, tris: Math.round(per * inst), inst, shadow: m.castShadow });
+        out.push({ name: name || g.type, tris: Math.round(per * inst), inst, shadow: m.castShadow, ...tagOf(o) });
       });
       return out.sort((x, y) => y.tris - x.tris).slice(0, n);
     },
@@ -5581,6 +5989,194 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       : {}),
   };
+  // ---- benchmark hooks: only with ?bench=1; none of them touches the realm (Docs/perf/README.md §3 and §4)
+  if (BENCH) {
+    // device path (Docs/perf/README.md §6): /?bench=1&view=<id>&tier=<t>&seconds=60 stands at the view once play starts,
+    // warms up for 10 s, captures `seconds` with perfLog and downloads the JSON. The view list loads only here.
+    const viewId = Number(QS.get("view"));
+    if (viewId) {
+      void import("../../scripts/bench/views.json?raw").then((raw) => {
+        const spec = JSON.parse(raw.default) as { pitch: number; views: { id: number; zone: ZoneId; x: number; z: number; yaw: number; hour: number; spawnTest?: [MobKind, number]; fakePeers?: number }[] };
+        const v = spec.views.find((w) => w.id === viewId);
+        if (!v) return;
+        const wait = setInterval(() => {
+          if (disposed) return clearInterval(wait);
+          if (mode !== "play") return;
+          clearInterval(wait);
+          const g = window.__veyr as unknown as Record<string, (...a: unknown[]) => unknown>;
+          void ensureZone(v.zone).then(() => {
+            g.setHour(v.hour);
+            g.teleport(ZONES[v.zone].ox + v.x, v.z, v.zone);
+            g.face(v.yaw, spec.pitch);
+            if (v.spawnTest) g.spawnTest(...v.spawnTest);
+            if (v.fakePeers) g.fakePeers(v.fakePeers);
+            setTimeout(() => void perfHud.log(Number(QS.get("seconds")) || 60, true), 10000);
+          });
+        }, 500);
+      });
+    }
+    const hash = (k: string) => {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 0x01000193);
+      return (h >>> 0).toString(16).padStart(8, "0");
+    };
+    const testMobs: Mob[] = [];
+    Object.assign(window.__veyr!, {
+      geometriesDrawn: () => passCounter.geometriesDrawn(),
+      arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
+      bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
+      unloadWhy: () => {
+        const now = simNow();
+        return Object.fromEntries([...zones.keys()].map((z) => [z, unloadBlocker(z, now)]));
+      },
+      /** geometries and textures in the scene by the owner of the mesh that uses them (README §5: shared, a zone, or untagged) */
+      resources: () => {
+        const geos = new Map<unknown, string>();
+        const texs = new Map<unknown, string>();
+        const skeletons = new Set<THREE.Skeleton>();
+        const actorSkeletons = new Map<THREE.Object3D, Set<THREE.Skeleton>>();
+        scene.traverse((o) => {
+          const sm = o as THREE.SkinnedMesh;
+          if (sm.isSkinnedMesh) {
+            skeletons.add(sm.skeleton);
+            let actor = sm.parent;
+            while (actor && actor.userData.cat !== "actor") actor = actor.parent;
+            if (actor) {
+              const used = actorSkeletons.get(actor) ?? new Set<THREE.Skeleton>();
+              used.add(sm.skeleton);
+              actorSkeletons.set(actor, used);
+            }
+          }
+          const m = o as THREE.Mesh;
+          if (!m.geometry) return;
+          const w = tagOf(o).owner ?? "untagged";
+          // a resource used by two owners is shared between them
+          const put = (map: Map<unknown, string>, k: unknown) => map.set(k, map.has(k) && map.get(k) !== w ? "shared" : w);
+          put(geos, m.geometry);
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+            for (const v of Object.values(mat ?? {})) if ((v as THREE.Texture)?.isTexture) put(texs, v);
+          }
+        });
+        const count = (map: Map<unknown, string>) => {
+          const by: Record<string, number> = {};
+          for (const w of map.values()) by[w] = (by[w] ?? 0) + 1;
+          return by;
+        };
+        const maxPerActor = [...actorSkeletons.values()].reduce((max, used) => Math.max(max, used.size), 0);
+        return {
+          zone: P.zone, loaded: [...zones.keys()], geometries: count(geos), textures: count(texs),
+          skeletons: { total: skeletons.size, maxPerActor },
+        };
+      },
+      /** the last finished frame, as the benchmark files it */
+      benchFrame: () => {
+        const heap = (performance as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+        return {
+          frame: frameN, tier: quality, passes: passCounter.passes(), programs: renderer.info.programs?.length ?? 0,
+          programKeys: (renderer.info.programs ?? []).map((p) => hash(p.cacheKey)).sort(),
+          textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, jsHeapUsed: heap ?? null,
+        };
+      },
+      /** the last frame's draws summed by category, by owner and by pass, the share tagged, and the heaviest `n` */
+      attribution: (n = 20) => {
+        const rows = passCounter.draws();
+        const top = new Map<string, { name: string; cat: string | null; owner: string | null; pass: string; calls: number; tris: number; inst: number }>();
+        for (const r of rows) {
+          const k = `${r.pass}|${r.cat}|${r.owner}|${r.name}`;
+          const e = top.get(k);
+          if (e) (e.calls += r.calls), (e.tris += r.tris), (e.inst += r.inst);
+          else top.set(k, { name: r.name, cat: r.cat, owner: r.owner, pass: r.pass, calls: r.calls, tris: r.tris, inst: r.inst });
+        }
+        const world = rows.filter((r) => r.pass === "main" || r.pass === "shadow");
+        const a = attribute(world, (r) => r.cat ?? "untagged");
+        const sorted = [...top.values()].sort((x, y) => y.tris - x.tris || y.calls - x.calls || (x.name < y.name ? -1 : 1));
+        return {
+          calls: a.calls, tris: a.tris, attributedCalls: a.attributedCalls, attributedTris: a.attributedTris,
+          byCat: a.by, byOwner: attribute(world, (r) => r.owner ?? "untagged").by, byPass: attribute(rows, (r) => r.pass).by,
+          byCatOwner: attribute(world, (r) => `${r.cat ?? "untagged"}/${r.owner ?? "untagged"}`).by,
+          heaviest: sorted.slice(0, n), untagged: sorted.filter((r) => !r.cat || !r.owner).slice(0, n),
+        };
+      },
+      /** every compiled program: its hashed cache key, shader type, and the materials (constructor and name) drawn with it */
+      programs: () => {
+        const users = new Map<unknown, Map<string, number>>();
+        const props = renderer.properties as { get(m: THREE.Material): { currentProgram?: unknown; programs?: Map<string, unknown> } };
+        scene.traverse((o) => {
+          const m = (o as THREE.Mesh).material;
+          for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) {
+            const pr = props.get(mat);
+            for (const prog of pr.programs ? pr.programs.values() : pr.currentProgram ? [pr.currentProgram] : []) {
+              const u = users.get(prog) ?? new Map<string, number>();
+              // the patch function that built the material shows in its own cache key (`windy…`, `paint…`): that is the constructor
+              const made = mat.customProgramCacheKey();
+              const k = mat.type + (mat.name ? ":" + mat.name : "") + (made ? " <" + made + ">" : "");
+              u.set(k, (u.get(k) ?? 0) + 1);
+              users.set(prog, u);
+            }
+          }
+        });
+        return (renderer.info.programs ?? [])
+          .map((p) => ({ key: hash(p.cacheKey), type: (p as unknown as { type: string }).type, name: p.name, usedTimes: p.usedTimes, materials: Object.fromEntries([...(users.get(p) ?? [])].sort()) }))
+          .sort((x, y) => (x.key < y.key ? -1 : 1));
+      },
+      /** `n` foes of `kind` in a ring about the player; local only, never reported to the realm */
+      spawnTest: (kind: MobKind, n: number) => {
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const m = new Mob(kind, P.x + Math.sin(a) * 7, P.z + Math.cos(a) * 7, P.zone, env, !ZONES[P.zone].indoor);
+          m.key = `bench-${testMobs.length}`;
+          m.respawns = false;
+          m.state = "chase";
+          own(tag(m.rig.group, "actor"), P.zone);
+          testMobs.push(m);
+          mobs.push(m);
+        }
+        return testMobs.length;
+      },
+      /** `n` synthetic remote players standing about the player; no room, no network */
+      fakePeers: (n: number) => {
+        const lk = look;
+        for (let i = 0; i < n; i++) {
+          const k = fakePeers.length;
+          const r = new RemotePlayer(`bench-${k}`, `bench-${k}`, `Peer ${k + 1}`, lookToHuman(lk), lk.body, (z) => zones.get(z)?.root ?? null, overlay);
+          const a = P.yaw + Math.PI + (k - 1) * 0.7;
+          const x = P.x + Math.sin(a) * 2.5;
+          const z = P.z + Math.cos(a) * 2.5;
+          const now = performance.now();
+          r.apply({ x, z, y: groundAt(x, z), yw: a + Math.PI, a: "none", at: 0.5, du: 1e6, ac: 1, mv: 0, sp: 0, b: 0, d: 0, zn: P.zone, hp: 100, mh: 100, w: "", sh: 0, ar: "" }, now);
+          r.update(0, now + 500, env.time, P.zone);
+          fakePeers.push(r);
+        }
+        return fakePeers.length;
+      },
+      /**
+       * The method-validation scene (README §3): everything in the scene hidden but the sun, ten shadow-casting
+       * meshes in view, one frame drawn through the same `draw` as the game, the counts by pass returned.
+       */
+      validation: () => {
+        const hidden = scene.children.filter((c) => c.visible && c !== sun && c !== sun.target);
+        for (const c of hidden) c.visible = false;
+        const g = new THREE.Group();
+        const geo = new THREE.BoxGeometry(1, 1, 1);
+        const mat = new THREE.MeshStandardMaterial({ color: 0x8899aa });
+        camera.updateMatrixWorld();
+        for (let i = 0; i < 10; i++) {
+          const m = new THREE.Mesh(geo, mat);
+          m.castShadow = m.receiveShadow = true;
+          m.position.set(((i % 5) - 2) * 1.6, i < 5 ? -0.8 : 0.8, -9).applyMatrix4(camera.matrixWorld);
+          g.add(m);
+        }
+        scene.add(tag(g, "prop", "shared"));
+        draw(1 / 60);
+        const out = { tier: quality, passes: passCounter.passes(), draws: passCounter.draws().length, trisPerMesh: 12 };
+        scene.remove(g);
+        geo.dispose();
+        mat.dispose();
+        for (const c of hidden) c.visible = true;
+        return out;
+      },
+    });
+  }
   const origHurt = hurtPlayer;
   env.hurtPlayer = (d, sx, sz, o) => ((P as { god?: boolean }).god ? false : origHurt(d, sx, sz, o));
 

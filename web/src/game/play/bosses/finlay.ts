@@ -1,10 +1,12 @@
 import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models";
+import { selectDisposable, type DisposeLater } from "../../engine/dispose";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
 import { BOSSES, type BossDef } from "../../data/bosses.ts";
+import { Pressure } from "../../data/bosstune.ts";
 import { ZONES } from "../../data/zones.ts";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
@@ -49,6 +51,8 @@ const RITE_AGAIN = 45;
 export type FinlaySnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
   hm: number; tx: number; tz: number; mv: number; cb: number; sd: number;
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 const LOOK: HumanLook = {
@@ -244,6 +248,8 @@ export class Finlay implements Boss {
   decal: Decal | null = null;
   /** seconds in phase 3 since the last rite ended */
   riteClock = 0;
+  /** how hard he fights for this many fighters, and his pressure attack (data/bosstune.ts): the Grave King has his own */
+  private tide: Pressure<PlayerState>;
   private riteQ: { q: PlayerState; at: number }[] = [];
   private riteEl = 0;
   private net: { x: number; z: number; y: number; yaw: number } | null = null;
@@ -255,11 +261,13 @@ export class Finlay implements Boss {
   /** time each remote player has spent pressing into his guard */
   private press = new Map<PlayerState, number>();
   private recentHits: number[] = [];
+  private disposed = false;
 
   /** Finlay's body and fight, reused by later bosses with their own def, blade and phase names. */
   private greeting: string;
   constructor(private env: BossEnv, private parent: THREE.Object3D, def: BossDef = BOSSES.finlay, o: { weapon?: string; phases?: string[]; greeting?: string } = {}) {
     this.def = def;
+    this.tide = new Pressure<PlayerState>(def.id);
     this.greeting = o.greeting ?? "You're late.";
     this.phaseNames = o.phases ?? ["", "The captain", "Helm off", "The rite"];
     this.cx = ZONES[this.def.zone].ox + this.def.x;
@@ -319,8 +327,43 @@ export class Finlay implements Boss {
     this.ripTarget = null;
   }
 
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearFight();
+    for (const mob of this.adds) mob.dispose(defer);
+    this.adds.length = 0;
+    const actor = this.actor;
+    actor?.dispose(defer);
+    this.actor = null;
+    const actorObjects = new Set<THREE.Object3D>();
+    actor?.root.traverse((o) => actorObjects.add(o));
+    const geometries = new Set<THREE.BufferGeometry>();
+    const helmetMaterials = new Set<THREE.Material>();
+    this.helm.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) helmetMaterials.add(material);
+    });
+    this.rig.group.traverse((o) => {
+      if (actorObjects.has(o)) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) geometries.add(mesh.geometry);
+    });
+    this.helm.parent?.remove(this.helm);
+    this.rig.group.parent?.remove(this.rig.group);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    for (const geometry of selectDisposable(geometries, new Set())) dispose(geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+    dispose(this.plateMat);
+    for (const material of selectDisposable(helmetMaterials, new Set())) dispose(material);
+  }
+
   reset() {
     this.clearFight();
+    this.tide.reset();
     this.hp = this.max;
     this.st = "dormant";
     this.phaseN = 1;
@@ -427,13 +470,14 @@ export class Finlay implements Boss {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw),
-      hp: this.hp, ph: this.phaseN, hm: this.helmOn ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
+      hp: this.hp, ph: this.phaseN, pp: this.tide.party, hm: this.helmOn ? 1 : 0, tx: r(this.tx), tz: r(this.tz), mv: r(this.mv), cb: this.comboI, sd: this.side,
     };
   }
 
   applySnap(raw: unknown) {
     const sn = raw as FinlaySnap;
     if (!sn || typeof sn.s !== "number") return;
+    if (sn.pp) this.tide.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;
@@ -469,6 +513,12 @@ export class Finlay implements Boss {
     this.plateMat.emissive.setHex(this.flash > 0 ? 0xff9966 : 0x000000);
     this.plateMat.emissiveIntensity = 0.7;
     if (this.puppet) return this.puppetUpdate(dt);
+    // not during his own rite: one set of circles at a time
+    if (this.fighting && this.st !== "intro" && this.st !== "rite") {
+      for (const h of this.tide.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - this.cx, q.z - this.cz) <= this.def.reach), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
     // took over a fight whose last blow landed while this client was a puppet
     if (this.fighting && this.hp <= 0) this.beginDeath();
     if (this.st === "dormant") {
@@ -495,6 +545,7 @@ export class Finlay implements Boss {
   /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
   wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void) {
     Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
+      if (this.disposed) return;
       const g = this.rig.group;
       for (const c of g.children) c.visible = false;
       const a = new ModelActor(tpl, height / 1.72, 0.62, tint, clips).emptyHands();
@@ -502,6 +553,7 @@ export class Finlay implements Boss {
       if (a.handR) {
         this.holder.scale.multiplyScalar(1.72 / height);
         a.handR.add(this.holder);
+        a.ownGeometry(this.holder);
       }
       g.add(a.root);
       this.actor = a;
@@ -665,7 +717,7 @@ export class Finlay implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, dmg, this.x, this.z, { ...o, src: "finlay" });
+      this.env.hurt(q, Math.round(dmg * (this.tide.tune()?.dmg ?? 1)), this.x, this.z, { ...o, src: "finlay" });
       any = true;
     }
     return any;
@@ -688,7 +740,7 @@ export class Finlay implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35;
+    this.cd = (t + (this.phaseN === 1 ? 0.55 : this.phaseN === 2 ? 0.35 : 0.15) + rng() * 0.35) * (this.tide.tune()?.pace ?? 1);
     this.go("stalk", 0);
   }
 

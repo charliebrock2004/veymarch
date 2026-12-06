@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../../engine/tag";
 import { CACHE_DEFS } from "../../data/world.ts";
 import { ZONES } from "../../data/zones.ts";
 import { Batch, boxUV } from "../../engine/kit";
@@ -184,9 +185,9 @@ export function buildCitadel(env: ZoneEnv): ZoneBuild {
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2;
     const g = new THREE.Group();
-    const b = new THREE.Mesh(body, ghostMat);
+    const b = tag(new THREE.Mesh(body, ghostMat), "actor");
     b.position.y = 0.65;
-    const h = new THREE.Mesh(head, ghostMat);
+    const h = tag(new THREE.Mesh(head, ghostMat), "actor");
     h.position.set(0, 1.45, 0.12);
     g.add(b, h);
     g.position.set(Math.sin(a) * (ARENA.r - 4), 0, Math.cos(a) * (ARENA.r - 4));

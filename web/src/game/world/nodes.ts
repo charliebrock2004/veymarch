@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../engine/tag";
 import { flatten, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, tint } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
@@ -54,7 +55,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
         if (d.kind === "wheat") c.setXYZ(i, 0.78, 0.64, 0.3);
         else c.setXYZ(i, c.getX(i) * 1.25, c.getY(i) * 1.12, c.getZ(i) * 0.75);
       }
-      const m = new THREE.Mesh(tall, M.grass);
+      const m = tag(new THREE.Mesh(tall, M.grass), "foliage");
       m.scale.setScalar(1.4);
       g.add(m);
       radius = 0.2;

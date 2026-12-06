@@ -340,3 +340,13 @@
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `npm test` on `8b1e114`: 187 of 187, including the save fixtures. `/basis/basis_transcoder.wasm` returns 200.
 - **Database applied (15:10 GMT).** On the owner's approval, `web/server/migrations/MP-03_runner_lease.sql` and `GP-heal_cap.sql` were applied to the live realm `eyfrkwkxkyetmnknmsyn` (migration versions 20261206151032 and 20261206151035). Before applying, a read-only check compared each of the 9 replaced functions with its live version: the arguments were the same, and the bodies differed only by the intended changes. Checked afterwards: the `vm_members.run_*` columns and the 9 new functions exist, anon and authenticated can execute only `vm_claim_runner`, and the public API no longer answers 'Could not find the function' for `vm_claim_runner`.
 - **Not tested.** No realm character, no real device. No save from the previous build was loaded in this build. Public matchmaking was not tested live.
+
+## 2026-12-06 — GP-quests: party missions shared by the realm
+
+- Task: GP-quests (PR #38)
+- What changed: Five side quests (the Castellan's Oath, Wolves at Dusk, the Missing Patrol, Feral Hounds, the Bell Witches) are shared by the realm. Taking one gives it to every eligible party member; kills in the same land advance the same step for all; each character is paid once, under a lock; late joiners and reconnects get the party's quests at the party's step (`vm_quest_sync`). The main road and hand-over quests stay personal. `web/scripts/zone-notice.mjs` now warms the kingdom before timing the location notice (first entry stalls desktop frames ~10 s on SwiftShader).
+- Files: `web/server/schema.sql`, `web/server/migrations/GP-shared_quests.sql`, `web/server/migrations/GP-heal_cap.sql`, `web/server/migrations/MP-03_runner_lease.sql`, `web/server/rpc.test.mjs`, `web/server/seed.sql`, `web/src/game/Game.ts`, `web/src/net/api.ts`, `web/src/game/data/quests.ts`, `web/src/game/systems/quests.ts`, `web/src/game/systems/quests.test.ts`, `web/src/App.tsx`, `web/scripts/zone-notice.mjs`
+- Tests run: `npx tsc --noEmit`, `npm test`, `node --experimental-strip-types --test server/rpc.test.mjs`, full CI (at f25de09 before this main sync).
+- Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
+- Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
+- Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).

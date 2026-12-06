@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "./tag";
 
 /**
  * A gradient sky dome with a sun, drifting cloud banks, and stars at night.
@@ -116,6 +117,7 @@ export function buildSky(): Sky {
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
   mesh.name = "sky";
+  tag(mesh, "sky", "shared");
   return {
     mesh,
     set(o) {
