@@ -1,8 +1,9 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type ResolvedConfig } from "vite";
 
 // GX-B02: KTX2Loader fetches the Basis transcoder by fixed file name from one directory. The two files are served from
 // three's own copy at /basis/ (dev) and written to dist/basis/ (build), so nothing is fetched from another host.
@@ -25,12 +26,46 @@ function basisTranscoder(): Plugin {
   };
 }
 
+// P0-13: embed the built JS/CSS/font asset list into dist/sw.js so one visit can cache every
+// dynamically imported chunk in the background for offline play without fetching them before title interactive.
+function swPrecacheManifest(): Plugin {
+  let outDir = "dist";
+  let precache: string[] = [];
+  return {
+    name: "veyr-sw-precache",
+    configResolved(cfg: ResolvedConfig) {
+      outDir = resolve(cfg.root, cfg.build.outDir);
+    },
+    generateBundle(_opts, bundle) {
+      precache = Object.keys(bundle)
+        .filter((f) => f.startsWith("assets/") && /\.(js|css|woff2)$/.test(f))
+        .map((f) => `/${f}`)
+        .sort();
+    },
+    closeBundle() {
+      const swPath = resolve(outDir, "sw.js");
+      if (!existsSync(swPath)) return;
+      const src = readFileSync(swPath, "utf8");
+      const next = src.replace("const PRECACHE = [];", `const PRECACHE = ${JSON.stringify(precache)};`);
+      if (next !== src) writeFileSync(swPath, next);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), basisTranscoder()],
+  plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest()],
   // single player runs the realm's SQL in the browser (PGlite ships its own wasm and data files)
   optimizeDeps: { exclude: ["@electric-sql/pglite"] },
   build: {
-    // three.js and the procedural world are one lazily loaded chunk (~230 kB gzipped)
-    chunkSizeWarningLimit: 1200,
+    // P0-13: Game-*.js must stay < 900 kB minified; three.js is split into its own cached vendor chunk.
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/three/examples/jsm/loaders/KTX2Loader") || id.includes("node_modules/three/examples/jsm/libs/zstddec")) return "three-ktx2";
+          if (id.includes("node_modules/three/")) return "three";
+        },
+      },
+    },
   },
 });

@@ -1,4 +1,4 @@
-import { Music, type ThemeId } from "./music";
+import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
 
@@ -32,6 +32,7 @@ export class Audio {
   private birdNext = 0;
   private forgeNext = 0;
   private music: Music | null = null;
+  private musicLoading: Promise<void> | null = null;
   private rainGain!: GainNode;
   private leafGain!: GainNode;
   private moanGain!: GainNode;
@@ -126,14 +127,28 @@ export class Audio {
       this.boxGain = c.createGain();
       this.boxGain.gain.value = 0;
       this.boxGain.connect(this.mus);
-      this.music = new Music(c, this.mus, this.noise);
+      this.loadMusic();
       this.rec = c.createGain();
       this.rec.gain.value = this.musicMuted ? 0 : this.vol.music;
       this.rec.connect(this.master);
       this.soundtrack = new Soundtrack(c, this.rec);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
+    this.loadMusic();
     this.soundtrack?.unlock(this.scene ?? undefined, this.musicOn);
+  }
+
+  private loadMusic() {
+    if (this.music || this.musicLoading || !this.ctx) return;
+    const c = this.ctx;
+    this.musicLoading = import("./music")
+      .then(({ Music }) => {
+        if (this.ctx === c && !this.music) this.music = new Music(c, this.mus, this.noise);
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.musicLoading = null;
+      });
   }
 
   setMuted(m: boolean) {
