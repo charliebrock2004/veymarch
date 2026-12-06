@@ -27,8 +27,13 @@ async function serverBoss(p, id) {
   await p.V("beat");
   return (await p.encounter(id)).server;
 }
-/** Everyone into a boss arena (spread around its centre), saved on the server. */
-const intoArena = (ps, id) => all(ps, (p, i) => p.teleport(BOSS[id].zone, BOSS[id].x + SPOTS[i % 4][0], BOSS[id].z + SPOTS[i % 4][1]));
+/** Saves every fighter's arena position on the server before any client arrives. */
+const intoArena = async (ps, id) => {
+  const { zone, x, z } = BOSS[id];
+  const spot = (i) => [x + SPOTS[i % 4][0], z + SPOTS[i % 4][1]];
+  await all(ps, (p, i) => p.place(zone, ...spot(i)));
+  return all(ps, (p, i) => p.arrive(zone, ...spot(i)));
+};
 /** Same zone, beyond the server's reach of the arena. */
 const outOfArena = (ps, id) => all(ps, (p, i) => p.teleport(BOSS[id].zone, BOSS[id].out[0] + i * 1.5, BOSS[id].out[1]));
 /** Waits until the client that runs the zone has the boss awake and past its intro. */

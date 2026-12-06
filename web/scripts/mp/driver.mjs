@@ -284,16 +284,28 @@ export class Player {
   }
 
   /**
+   * Saves a zone-local position on the server without moving the client.
+   */
+  async place(zone, x, z) {
+    await this.clearModals();
+    await this.V("loadZone", zone);
+    await this.session.stack.dev("place", { char: this.char, x: OX[zone] + x, z, zone });
+  }
+
+  /** Moves the client to a server-saved zone-local spot and confirms the server agrees. */
+  async arrive(zone, x, z) {
+    await this.V("teleport", OX[zone] + x, z, zone);
+    await this.V("beat");
+    return until(async () => { const s = await this.state(); return s.zone === zone && Math.hypot(s.x - OX[zone] - x, s.z - z) < 3; }, { timeout: 15000 });
+  }
+
+  /**
    * Puts the character at a zone-local spot without the walk: the realm's position helper saves it
    * (as if a heartbeat had), the client moves there, and a heartbeat confirms the server agrees.
    */
   async teleport(zone, x, z) {
-    await this.clearModals();
-    await this.V("loadZone", zone);
-    await this.session.stack.dev("place", { char: this.char, x: OX[zone] + x, z, zone });
-    await this.V("teleport", OX[zone] + x, z, zone);
-    await this.V("beat");
-    return until(async () => { const s = await this.state(); return s.zone === zone && Math.hypot(s.x - OX[zone] - x, s.z - z) < 3; }, { timeout: 15000 });
+    await this.place(zone, x, z);
+    return this.arrive(zone, x, z);
   }
 
   /** Walks (holding the forward key, re-aimed at every poll) to a world spot. Resolves to { ok, ms, x, z }. */
