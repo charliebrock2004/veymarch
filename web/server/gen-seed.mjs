@@ -116,7 +116,7 @@ const wx = (z, x) => ZONES[z].ox + x;
 
 upsert("vm_item_defs", ["id", "name", "kind", "stack", "damage", "tier", "slot", "moveset", "heal", "soulbound", "defence", "rarity", "value", "family"], ["id"],
   Object.values(ITEMS).map((d) => [d.id, d.name, d.kind, d.stack, d.damage, d.tier, d.slot, d.moveset, d.heal, d.soulbound, d.defence, d.rarity, d.value, d.family]));
-upsert("vm_recipes", ["id", "out_item", "station", "n"], ["id"], RECIPES.map((r) => [r.id, r.out, r.station, r.n ?? 1]));
+upsert("vm_recipes", ["id", "out_item", "station", "n", "level"], ["id"], RECIPES.map((r) => [r.id, r.out, r.station, r.n ?? 1, r.level ?? 1]));
 upsert("vm_recipe_inputs", ["recipe", "item", "n"], ["recipe", "item"], RECIPES.flatMap((r) => r.inputs.map((i) => [r.id, i.id, i.n])));
 upsert("vm_trades", ["id", "get_item", "get_n"], ["id"], TRADES.map((t) => [t.id, t.get.id, t.get.n]));
 upsert("vm_trade_inputs", ["trade", "item", "n"], ["trade", "item"], TRADES.flatMap((t) => t.give.map((g) => [t.id, g.id, g.n])));

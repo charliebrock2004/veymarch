@@ -817,19 +817,29 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         ) : (
           <div className="vm-crafts vm-scroll">
-            {hud.crafts.map((c) => (
-              <div key={c.id} className={`vm-craft ${c.ok ? "ok" : ""}`}>
-                <ItemIcon id={c.out} size={40} />
-                <div className="vm-craft-text">
-                  <b>{c.name}</b>
-                  <span>{c.have}</span>
-                  <em className={c.can ? "" : "need"}>{STATION_NAME[c.station]}</em>
+            {hud.crafts.map((c) =>
+              c.locked ? (
+                <div key={c.id} className="vm-craft locked" aria-disabled="true">
+                  <ItemIcon id={c.out} size={40} />
+                  <div className="vm-craft-text">
+                    <b>{c.name}</b>
+                    <em className="need">Unlocks at level {c.level}</em>
+                  </div>
                 </div>
-                <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
-                  Craft
-                </button>
-              </div>
-            ))}
+              ) : (
+                <div key={c.id} className={`vm-craft ${c.ok ? "ok" : ""}`}>
+                  <ItemIcon id={c.out} size={40} />
+                  <div className="vm-craft-text">
+                    <b>{c.name}</b>
+                    <span>{c.have}</span>
+                    <em className={c.can ? "" : "need"}>{STATION_NAME[c.station]}</em>
+                  </div>
+                  <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
+                    Craft
+                  </button>
+                </div>
+              ),
+            )}
           </div>
         )}
       </div>

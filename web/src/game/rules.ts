@@ -94,9 +94,11 @@ export function tryCraft(
   recipeId: string,
   station: "hand" | "bench" | "forge",
   uid: () => string,
+  level = Infinity,
 ): { items: Stack[]; ok: boolean; reason: string; made?: string } {
   const recipe = RECIPES.find((r) => r.id === recipeId);
   if (!recipe) return { items, ok: false, reason: "recipe" };
+  if (level < recipeLevel(recipe)) return { items, ok: false, reason: "level" };
   if (recipe.station !== "hand" && station !== recipe.station) return { items, ok: false, reason: "station" };
   let next = items.map((s) => ({ ...s }));
   for (const input of recipe.inputs) {
@@ -172,6 +174,22 @@ export function canMine(nodeTier: number, needSeal: string | null, toolTier: num
   if (needSeal && !seals.includes(needSeal)) return "sealed";
   if (toolTier < nodeTier) return "tier";
   return "";
+}
+
+export function recipeLevel(recipe: RecipeDef): number {
+  return recipe.level ?? 1;
+}
+
+/** What the craft list shows at this level: every recipe unlocked by it, in book order, and the next `peek` still locked (lowest level first). */
+export function craftList(recipes: readonly RecipeDef[], level: number, peek = 2): { open: RecipeDef[]; next: RecipeDef[] } {
+  const open = recipes.filter((r) => recipeLevel(r) <= level);
+  const next = recipes
+    .filter((r) => recipeLevel(r) > level)
+    .map((r, i) => [r, i] as const)
+    .sort((a, b) => recipeLevel(a[0]) - recipeLevel(b[0]) || a[1] - b[1])
+    .slice(0, peek)
+    .map(([r]) => r);
+  return { open, next };
 }
 
 export function recipeHint(recipe: RecipeDef, items: readonly Stack[]): string {

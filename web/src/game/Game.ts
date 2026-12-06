@@ -12,7 +12,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -143,7 +143,8 @@ export type Hud = {
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean }[];
+  /** recipes unlocked at the character's level, then the next few still locked (`locked`, unlocking at `level`) */
+  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean }[];
   station: Station;
   hour: number;
   night: boolean;
@@ -1306,11 +1307,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
-      crafts: RECIPES.map((r) => {
-        const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
-        const can = r.station === "hand" || r.station === stationNear;
-        return { id: r.id, name: r.name, out: r.out, ok: have && can, have: recipeHint(r, items), station: r.station, can };
-      }),
+      crafts: (() => {
+        const list = craftList(RECIPES, level);
+        return [...list.open, ...list.next].map((r) => {
+          const locked = recipeLevel(r) > level;
+          const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
+          const can = r.station === "hand" || r.station === stationNear;
+          return { id: r.id, name: r.name, out: r.out, ok: have && can && !locked, have: recipeHint(r, items), station: r.station, can, level: recipeLevel(r), locked };
+        });
+      })(),
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
       reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
@@ -3369,6 +3374,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function doCraft(id: string) {
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
+    if (level < recipeLevel(r)) {
+      say("You need to be level " + recipeLevel(r) + " to craft that.");
+      audio.block();
+      return;
+    }
     if (online) {
       if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
@@ -3399,7 +3409,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         .catch(netError);
       return;
     }
-    const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid);
+    const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.block();

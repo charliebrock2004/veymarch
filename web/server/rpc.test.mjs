@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
-import { ITEMS } from "../src/game/data/items.ts";
+import { ITEMS, RECIPES } from "../src/game/data/items.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
@@ -558,6 +558,7 @@ test("B2 crafting needs a station of the recipe's kind nearby, in the same zone"
   await place(s.c.id, s.w.id, "kingdom", holtForge.x, holtForge.z);
   await assert.rejects(craft("recipe_stone_pick", "bench"), /station/);
   // Holt's smithy for steel; any forge for forge work
+  await setXp(s.c.id, LEVEL_XP[6 - 1]); // steel unlocks at level 6
   await give(s.c.id, "mat_iron", 5);
   await give(s.c.id, "mat_coal", 1);
   const maraForge = STATIONS.find((x) => x.id === "hf_forge");
@@ -580,7 +581,8 @@ test("B2 crafting needs a station of the recipe's kind nearby, in the same zone"
 
 test("GP-new-items: the realm crafts and equips a Steel Pike at Holt's Smithy", async () => {
   const s = await setup("Pikemaker");
-  await setXp(s.c.id, LEVEL_XP[5]);
+  // the pike unlocks at level 7 (GP-craft-level)
+  await setXp(s.c.id, LEVEL_XP[6]);
   const smith = STATIONS.find((x) => x.id === "hv_smith");
   await place(s.c.id, s.w.id, smith.zone, smith.x, smith.z);
   await give(s.c.id, "mat_steel", 3);
@@ -1293,6 +1295,7 @@ test("review fixes: far nodes, forged imports and a second soulbound craft are r
   // a soulbound item you already own is not crafted again (and nothing is taken)
   const smith = STATIONS.find((x) => x.kind === "blacksmith");
   await place(s.c.id, s.w.id, smith.zone, smith.x, smith.z);
+  await setXp(s.c.id, LEVEL_XP[7 - 1]); // the Fangbreaker unlocks at level 7
   await give(s.c.id, "wpn_fangbreaker");
   await give(s.c.id, "mat_boe_fang", 1);
   await give(s.c.id, "mat_steel", 2);
@@ -1666,6 +1669,7 @@ test("GP-heal: buying, trading and crafting are refused with a full pouch and co
   // a draught brewed from a draught takes no new room, so it is allowed with a full pouch
   await give(s.c.id, "herb_widowsveil", 2);
   await db.exec(`update vm_members set zone = st.zone, x = st.x, z = st.z, pos_at = now() from (select zone, x, z from vm_stations where kind = 'alchemist' limit 1) st where character_id = '${s.c.id}'`);
+  await setXp(s.c.id, LEVEL_XP[8 - 1]); // the greater draught unlocks at level 8
   r = await call("vm_craft", { ...s.args, p_recipe: "recipe_greater_draught", p_station: "alchemist" });
   assert.equal(count(r.items, "cons_greater_draught"), 1);
   assert.equal(heals(r.items), 4);
@@ -1737,12 +1741,15 @@ test("GP-heal: the owner's migration is the schema's own functions and runs twic
   const sql = readFileSync(new URL("./migrations/GP-heal_cap.sql", import.meta.url), "utf8");
   const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   for (const m of sql.matchAll(/create or replace function (vm_\w+)\([\s\S]*?\$\$[\s\S]*?\$\$;\n/g)) {
-    if (m[1] !== "vm_loot") assert.ok(src.includes(m[0]), m[1] + " differs from schema.sql");
+    // superseded by later migrations: vm_loot by GP-shared_quests.sql, vm_craft by GP-craft_level.sql (each checked against schema.sql there)
+    if (m[1] !== "vm_loot" && m[1] !== "vm_craft") assert.ok(src.includes(m[0]), m[1] + " differs from schema.sql");
   }
   await db.pg.exec(sql);
   await db.pg.exec(sql);
   const s = await setup("After");
   assert.equal((await db.pg.query("select vm_add_item($1::uuid, 'cons_bandage', 9) as n", [s.c.id])).rows[0].n, 4);
+  // the owner runs the later migration after this one: put today's vm_craft back for the tests that follow
+  await db.pg.exec(readFileSync(new URL("./migrations/GP-craft_level.sql", import.meta.url), "utf8"));
 });
 
 test("migration API arrays match schema.sql", () => {
@@ -1997,4 +2004,47 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   assert.equal(prof.characters.length, 1);
   assert.equal(prof.characters[0].name, "Before");
   await pg.close();
+});
+
+// ---- GP-craft-level: recipes unlock at a character level
+test("GP-craft-level: the realm refuses a craft below the recipe's level, takes nothing, and makes it at the level", async () => {
+  const s = await setup("Apprentice");
+  const steelSword = RECIPES.find((r) => r.id === "recipe_steel_sword");
+  assert.equal(steelSword.level, 7);
+  assert.equal((await one("select level from vm_recipes where id = 'recipe_steel_sword'")).level, 7, "seeded from items.ts");
+  for (const r of RECIPES) assert.equal((await one("select level from vm_recipes where id = $1", [r.id])).level, r.level ?? 1, r.id);
+  const smith = STATIONS.find((x) => x.id === "hv_smith");
+  await place(s.c.id, s.w.id, "kingdom", smith.x, smith.z);
+  await give(s.c.id, "mat_steel", 3);
+  await give(s.c.id, "mat_leather", 1);
+  const craft = () => call("vm_craft", { ...s.args, p_recipe: "recipe_steel_sword", p_station: "blacksmith" });
+  await assert.rejects(craft(), /You need to be level 7 to craft that/);
+  await setXp(s.c.id, LEVEL_XP[6 - 1]);
+  await assert.rejects(craft(), /You need to be level 7 to craft that/, "one level short is still refused");
+  let c = await me(s);
+  assert.equal(count(c.items, "mat_steel"), 3, "a refused craft takes nothing");
+  assert.equal(count(c.items, "mat_leather"), 1);
+  await setXp(s.c.id, LEVEL_XP[7 - 1]);
+  const r = await craft();
+  assert.equal(r.made, "wpn_steel_sword");
+  assert.equal(count(r.items, "mat_steel"), 0);
+  // a level-1 recipe still works for a new character, and a recipe without a level is level 1
+  const t = await setup("Novice");
+  await give(t.c.id, "mat_flint", 2);
+  await give(t.c.id, "mat_wood", 1);
+  assert.equal((await call("vm_craft", { ...t.args, p_recipe: "recipe_stone_knife", p_station: "hand" })).made, "wpn_stone_knife");
+});
+
+test("GP-craft-level: the owner's migration is schema.sql's vm_craft and items.ts's levels, and runs twice", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-craft_level.sql", import.meta.url), "utf8");
+  const src = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const fns = sql.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
+  assert.equal(fns.length, 1);
+  assert.ok(fns[0].startsWith("create or replace function vm_craft("));
+  assert.ok(src.includes(fns[0]), "vm_craft differs from schema.sql");
+  // a realm from before: no level anywhere
+  await db.exec("update vm_recipes set level = 1");
+  await db.exec(sql);
+  await db.exec(sql);
+  for (const r of RECIPES) assert.equal((await one("select level from vm_recipes where id = $1", [r.id])).level, r.level ?? 1, r.id);
 });
