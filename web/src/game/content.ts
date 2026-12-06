@@ -25,8 +25,6 @@ export const LINES = {
   learned: "Tanic presses a warm coal into your palm. Ember. It spends a little breath.",
 };
 
-/** The sim's Cookie has 180. The browser fight is longer because a phone player has no lock-on; see KNOWN_ISSUES WEB-2. */
-export const COOKIE_HP = 280;
 export const BOE_HP = 120;
 
 export const MORE_LINES: Record<string, string[]> = {
