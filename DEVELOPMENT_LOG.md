@@ -330,3 +330,13 @@
 - **Served.** `/basis/basis_transcoder.js`, `/basis/basis_transcoder.wasm` and the `/textures/*.ktx2` files return 200 from `veyrmarch.vercel.app`.
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `node scripts/measure-ktx2.mjs --url https://veyrmarch.vercel.app/ --runs 1` (HEADLESS, software-rendered; not device performance): flag off 44.62 MB in 35 scene textures, no KTX2 requests; flag on 19.29 MB, 6 KTX2 loads, 0 failures; transcoder blocked, all 6 fall back to the embedded images.
 - **Not tested.** No save from the previous build was loaded in this one (this release changes no save code). No realm character, no real device, no visual review of the KTX2 atlases. GX-B02 stays `partial`.
+
+### 2026-12-06: `main` @ `8b1e114` (PRs #31, #34, #35, #41) released to production
+
+- **Production.** `dpl_4RA6jCuduzaFQTVMjMGiixKxnr8F` on project `veyrmarch`, built from `main` @ `8b1e114`, aliased to `veyrmarch.vercel.app`. Bundle `assets/index-C3JvFwbS.js`. Created with `create_deployment` on the owner's approval in the session; the merges alone had not changed the alias.
+- **Rollback target.** `dpl_DrZruzmNxXkc8Vh39rqWeSsXRo5F` @ `9c0cb3d`.
+- **Ships.** MP-01/02/03 client guards and runner lease (#31), location notice and land map (#34), four-item healing cap (#35), GX-A01 close-camera dev hook (#41; the game never calls it).
+- **Checks.** CI on `8b1e114` green (4 of 4). The `web` project's deployment of `8b1e114` succeeded before the release.
+- **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `npm test` on `8b1e114`: 187 of 187, including the save fixtures. `/basis/basis_transcoder.wasm` returns 200.
+- **Database not applied.** `web/server/schema.sql` changed additively (MP-03 runner lease columns and `vm_claim_runner`; GP-heal cap functions). The new SQL is in `web/server/migrations/MP-03_runner_lease.sql` and `GP-heal_cap.sql`, and the owner must run it. The live realm is untouched. Until then the client finds no `vm_claim_runner`, so it falls back to the old client election, and the realm does not enforce the healing cap (the client still does).
+- **Not tested.** No realm character, no real device. No save from the previous build was loaded in this build. Public matchmaking was not tested live.
