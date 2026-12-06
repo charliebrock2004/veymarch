@@ -11,7 +11,7 @@ import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
-import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
+import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
 import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
@@ -694,6 +694,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     runner: boolean;
     lastBeat: number;
     names: Set<string>;
+    hostedQuestIds?: ReadonlySet<string>;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
     act1Missions: boolean;
@@ -5210,6 +5211,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       level, zone: P.zone, x: P.x, z: P.z,
       act1Missions: online?.act1Missions ?? false,
+      hostedQuestIds: online?.hostedQuestIds,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
       worldFlag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
@@ -5976,6 +5978,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           push();
         }
       }).catch(() => {});
+      if (realm.backend.kind === "supabase") {
+        const session = online;
+        session.hostedQuestIds = new Set();
+        void hostedQuestCatalogue(realm.backend.kind, rpc).then((ids) => {
+          if (online !== session) return;
+          session.hostedQuestIds = ids;
+          push();
+        });
+      }
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;

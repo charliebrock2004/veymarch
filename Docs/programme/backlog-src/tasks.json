@@ -7335,6 +7335,11 @@
    "PR #2",
    "Hearthfen villagers renamed Harl, Edda, Old Mabry; `npcs.test.ts` fails on the old names"
   ],
+  "CP-04": [
+   "partial",
+   "GP-missions-kingdom",
+   "Four level 5\u20136 Harrenvale commissions use the existing town and countryside. Realm seed, legacy checkpoint and party-credit coverage included; EC-00 main-path XP is unchanged. The card-wide side-quest review and D16 changes are not part of this delivery."
+  ],
   "CP-02": [
    "done",
    "PR #2",

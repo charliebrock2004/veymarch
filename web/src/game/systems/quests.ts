@@ -1,5 +1,6 @@
 import { QUESTS, QUEST_BY_ID, type QuestDef, type QuestStep } from "../data/quests.ts";
 import { ZONES, type ZoneId } from "../data/zones.ts";
+import type { Backend } from "../../net/backend.ts";
 
 /**
  * The client's view of quests: which step you are on, whether it looks done from here, and what
@@ -22,10 +23,34 @@ export type QuestCtx = {
   /** paid for this boss in this world (its flag is set and the reward came) */
   boss: (id: string) => boolean;
   act1Missions?: boolean;
+  hostedQuestIds?: ReadonlySet<string>;
 };
 
 const ACT1_MISSIONS = new Set(["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]);
-const canOffer = (q: QuestDef, ctx: QuestCtx) => !!ctx.act1Missions || !ACT1_MISSIONS.has(q.id);
+const harrenvaleCommissions = new Set(["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"]);
+
+function questAvailable(id: string, hostedQuestIds?: ReadonlySet<string>): boolean {
+  return !hostedQuestIds || !harrenvaleCommissions.has(id) || hostedQuestIds.has(id);
+}
+/** Act I missions need a realm that has them (GP-missions-act1); Harrenvale commissions need one that hosts them (GP-missions-kingdom). */
+const canOffer = (q: QuestDef, ctx: QuestCtx) => (!!ctx.act1Missions || !ACT1_MISSIONS.has(q.id)) && questAvailable(q.id, ctx.hostedQuestIds);
+
+export async function hostedQuestCatalogue(
+  kind: Backend["kind"],
+  call: (fn: string, args: Record<string, unknown>) => Promise<unknown>,
+): Promise<ReadonlySet<string> | undefined> {
+  if (kind !== "supabase") return undefined;
+  const results = await Promise.all([...harrenvaleCommissions].map(async (id) => {
+    try {
+      // vm_quest resolves the row before rejecting a null action; neither outcome changes quest state.
+      await call("vm_quest", { p_quest: id, p_op: null });
+    } catch (error) {
+      if ((error as Error)?.message === "Unknown quest action") return id;
+    }
+    return null;
+  }));
+  return new Set(results.filter((id) => id !== null));
+}
 
 export const isActive = (book: QuestBook, id: string) => !!book[id] && !book[id].done;
 export const isDone = (book: QuestBook, id: string) => !!book[id]?.done;
@@ -98,21 +123,38 @@ export function autoStarts(book: QuestBook, level: number): string[] {
   return QUESTS.filter((q) => q.main && q.offer.length === 0 && canStart(book, q, level)).map((q) => q.id);
 }
 
+const commissionAfterDelivery: Readonly<Record<string, string | undefined>> = {
+  q_coal: "q_holt_rivets",
+  q_stew: "q_odo_board",
+  q_hides: "q_holt_rivets",
+};
+
 /** What an NPC has for you: a quest to offer, a step that is about them, or nothing. */
 export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: QuestCtx):
   | { kind: "offer"; quest: QuestDef }
   | { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean }
   | null {
+  let waiting: { kind: "step"; quest: QuestDef; step: QuestStep; ready: boolean } | undefined;
   for (const q of QUESTS) {
     const st = book[q.id];
     if (!st || st.done) continue;
     const step = q.steps[st.s];
     if (!step || step.npc !== npc || (step.k !== "talk" && step.k !== "give")) continue;
     const ready = step.k === "talk" || anyCount(ctx, step.item!) >= (step.n ?? 1);
-    return { kind: "step", quest: q, step, ready };
+    const business = { kind: "step" as const, quest: q, step, ready };
+    if (waiting) {
+      if (ready && q.id === commissionAfterDelivery[waiting.quest.id]) return business;
+    } else if (!ready && commissionAfterDelivery[q.id]) {
+      waiting = business;
+    } else {
+      return business;
+    }
   }
-  for (const q of QUESTS) if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level)) return { kind: "offer", quest: q };
-  return null;
+  for (const q of QUESTS) {
+    if (waiting && q.id !== commissionAfterDelivery[waiting.quest.id]) continue;
+    if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level)) return { kind: "offer", quest: q };
+  }
+  return waiting ?? null;
 }
 
 /** The quest the HUD follows: the first live main quest, else the first live side quest. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { QUESTS } from "../data/quests.ts";
+import { QUESTS, QUEST_BY_ID } from "../data/quests.ts";
 import { ITEMS } from "../data/items.ts";
 import { NODE_DEFS, MOB_LOOT, MOB_SPAWNS } from "../data/world.ts";
 import { PORTALS, ZONES, SHRINES, STATIONS } from "../data/zones.ts";
@@ -8,7 +8,7 @@ import { SHOPS } from "../data/shops.ts";
 import { BOSSES, bossHp } from "../data/bosses.ts";
 import { LEVEL_CAP, LEVEL_XP, levelOf, MOB_XP } from "../data/progression.ts";
 import { RECIPES } from "../data/items.ts";
-import { autoStarts, aheadDone, canStart, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
+import { autoStarts, aheadDone, canStart, hostedQuestCatalogue, levelWarning, journal, looksDone, nextWork, npcBusiness, readyToStep, tracked, type QuestBook, type QuestCtx } from "./quests.ts";
 
 const ctx = (o: Partial<QuestCtx> = {}): QuestCtx => ({
   level: 1, zone: "over", x: 0, z: 0, count: () => 0, charFlag: () => false, worldFlag: () => false, kills: () => 0, boss: () => false, ...o,
@@ -161,6 +161,94 @@ test("new progression items have reachable recipes and preserve their tier trade
 // Between quests the HUD used to fall back to the old slice's "Walk the wheat · Harrenvale road,
 // to Castellan Voss", pointing outside Harrenvale and waiting on a flag nothing sets.
 const done = (...ids: string[]): QuestBook => Object.fromEntries(ids.map((id) => [id, { s: 9, b: 0, done: true }]));
+
+test("Harrenvale commissions open in mid-game and keep deliveries personal", () => {
+  const commissions = [
+    ["q_wenna_road", "wenna", "q_gate", 5, true],
+    ["q_odo_board", "odo", "q_gate", 5, false],
+    ["q_holt_rivets", "holt", "q_gate", 6, false],
+    ["q_voss_lamps", "voss", "q_oath", 6, true],
+  ] as const;
+  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  for (const [id, giver, required, level, shared] of commissions) {
+    const q = QUEST_BY_ID[id];
+    assert.equal(q.main, false, id);
+    assert.equal(q.giver, giver, id);
+    assert.equal(q.level, level, id);
+    assert.equal(!!q.shared, shared, id);
+    assert.ok(q.steps.length >= 2 && q.steps.length <= 5, id);
+    assert.equal(q.steps.some((s) => s.k === "give"), !shared, id);
+    assert.equal(canStart({}, q, level), false, id);
+    assert.equal(canStart(done(required), q, level - 1), false, id);
+    assert.equal(npcBusiness(book, giver, level, ctx({ level, zone: "kingdom" }))?.quest.id, id);
+  }
+});
+
+test("waiting Harrenvale deliveries leave room for the related commissions", () => {
+  const state = (s: number) => ({ s, b: 0, done: false });
+  for (const [npc, old, commission, oldItem, newItem] of [
+    ["holt", "q_coal", "q_holt_rivets", "mat_coal", "mat_iron"],
+    ["odo", "q_stew", "q_odo_board", "cons_roast", "mat_meat"],
+  ]) {
+    const book = done("q_gate");
+    const supplies = (item: string) => ctx({ count: (id) => id === item ? 4 : 0 });
+    assert.equal(npcBusiness(book, npc, 7, ctx())?.quest.id, old);
+    book[old] = state(0);
+    const offer = npcBusiness(book, npc, 7, ctx());
+    assert.equal(offer?.kind, "offer");
+    assert.equal(offer?.quest.id, commission);
+    assert.equal(npcBusiness(book, npc, 7, supplies(oldItem))?.quest.id, old);
+    book[commission] = state(2);
+    assert.equal(npcBusiness(book, npc, 7, supplies(newItem))?.quest.id, commission);
+    const waiting = npcBusiness(book, npc, 7, ctx());
+    assert.equal(waiting?.quest.id, old);
+    assert.equal(waiting?.kind === "step" && waiting.ready, false);
+  }
+
+  const book: QuestBook = { ...done("q_gate"), q_hides: state(0), q_holt_rivets: state(0) };
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_holt_rivets");
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx({ count: (id) => id === "mat_hound_hide" ? 3 : 0 }))?.quest.id, "q_hides");
+  delete book.q_holt_rivets;
+  assert.equal(npcBusiness(book, "brannoc", 7, ctx())?.quest.id, "q_hides");
+});
+
+test("only advertised Harrenvale quests surface on hosted realms", async () => {
+  const book = done("q_gate", "q_oath", "q_stew", "q_coal");
+  const known = ["q_wenna_road", "q_odo_board", "q_holt_rivets", "q_voss_lamps"];
+  const oldIds = await hostedQuestCatalogue("supabase", async () => { throw Error("Unknown quest"); });
+  const old = ctx({ zone: "kingdom", level: 9, hostedQuestIds: oldIds });
+  const onlyCommissionsOpen = done(...QUESTS.filter((q) => !known.includes(q.id)).map((q) => q.id));
+  for (const id of known) assert.equal(npcBusiness(book, QUEST_BY_ID[id].giver, 9, old), null, id);
+  assert.equal(nextWork(onlyCommissionsOpen, old), null);
+  assert.equal(npcBusiness(done("q_gate"), "holt", 9, old)?.quest.id, "q_coal");
+
+  const active = { ...book, q_odo_board: { s: 0, b: 0, done: false } };
+  assert.equal(tracked(active)?.id, "q_odo_board");
+  assert.equal(journal(active, old).some((q) => q.id === "q_odo_board"), true);
+  const field = { ...old, x: ZONES.kingdom.ox - 60, z: 72 };
+  assert.deepEqual(readyToStep(active, field), ["q_odo_board"]);
+  const deliver = { ...active, q_odo_board: { s: 2, b: 0, done: false } };
+  assert.equal(npcBusiness(deliver, "odo", 9, old)?.quest.id, "q_odo_board");
+  const calls: unknown[][] = [];
+  const newIds = await hostedQuestCatalogue("supabase", async (fn, args) => {
+    calls.push([fn, args]);
+    if (args.p_quest === "q_odo_board") throw Error("Unknown quest action");
+    if (args.p_quest === "q_wenna_road") throw Error("Failed to fetch");
+    throw Error("Unknown quest");
+  });
+  assert.deepEqual(calls, known.map((id) => ["vm_quest", { p_quest: id, p_op: null }]));
+  const migrated = { ...old, hostedQuestIds: newIds };
+  assert.equal(npcBusiness(book, "odo", 9, migrated)?.quest.id, "q_odo_board");
+  assert.equal(npcBusiness(book, "wenna", 9, migrated), null);
+  assert.equal(nextWork(onlyCommissionsOpen, migrated)?.quest.id, "q_odo_board");
+  assert.deepEqual(readyToStep(active, { ...field, hostedQuestIds: newIds }), ["q_odo_board"]);
+
+  for (const kind of ["solo", "local"] as const) {
+    const hostedQuestIds = await hostedQuestCatalogue(kind, () => assert.fail("unexpected catalogue probe"));
+    assert.equal(npcBusiness(book, "wenna", 9, { ...old, hostedQuestIds })?.quest.id, "q_wenna_road");
+  }
+});
+
 const homes: Record<string, string> = { tanic: "over", sera: "over", mara: "over", penn: "over", voss: "kingdom", elspeth: "kingdom", holt: "kingdom", odo: "kingdom", aldo: "kingdom", maree: "kingdom", brannoc: "kingdom", phem: "mire", liss: "mire" };
 const home = (id: string) => (homes[id] ?? null) as QuestCtx["zone"] | null;
 

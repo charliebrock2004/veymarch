@@ -7,6 +7,8 @@ import { test } from "node:test";
 import { openDb } from "./db.mjs";
 import { load, rpcOn, satisfy } from "./fixtures/e2e/lib.mjs";
 import { QUESTS } from "../src/game/data/quests.ts";
+import { LEVEL_XP } from "../src/game/data/progression.ts";
+import { hostedQuestCatalogue } from "../src/game/systems/quests.ts";
 
 const dir = new URL("./fixtures/e2e/", import.meta.url);
 const files = readdirSync(dir).filter((f) => /^\d+-.*\.json$/.test(f)).sort();
@@ -117,6 +119,35 @@ test("a pre-mission Act I save keeps its road progress and can take Hearthfen wo
   } finally {
     await pg.close();
   }
+});
+
+test("a pre-commission Harrenvale checkpoint can start new work without replacing its quests", async (t) => {
+  const db = await openDb();
+  t.after(() => db.pg.close());
+  const fx = read("12-q_collar-step0.json");
+  const { p, char, world } = fx.ids;
+  const oldQuests = fx.tables.vm_characters.find((c) => c.id === char).quests;
+  await load(db.pg, fx.tables);
+  await db.pg.query("update vm_characters set xp = $2 where id = $1", [char, LEVEL_XP[4]]);
+  const ids = ["q_holt_rivets", "q_odo_board", "q_voss_lamps", "q_wenna_road"];
+  await db.pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+  const rpc = rpcOn(db.pg);
+  const auth = { ...p, p_char: char, p_world: world };
+  const catalogue = async () => [...await hostedQuestCatalogue("supabase", (fn, args) => rpc(fn, { ...auth, ...args }))].sort();
+  assert.deepEqual(await catalogue(), ids, "fresh schema and seed");
+  await db.pg.query("delete from vm_quests where id = any($1::text[])", [ids]);
+  const start = { ...auth, p_quest: "q_wenna_road", p_op: "start" };
+  assert.deepEqual(await catalogue(), [], "older realm");
+  await assert.rejects(rpc("vm_quest", start), /Unknown quest/);
+  const migration = readFileSync(new URL("./migrations/GP-missions-kingdom.sql", import.meta.url), "utf8");
+  await db.pg.exec(migration);
+  await db.pg.exec(migration);
+  await db.pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  assert.deepEqual(await catalogue(), ids, "migration and reapplied schema");
+  const { rows } = await db.pg.query("select def from vm_quests where id = any($1::text[]) order by id", [ids]);
+  assert.deepEqual(rows.map((row) => row.def), ids.map((id) => QUESTS.find((q) => q.id === id)));
+  const r = await rpc("vm_quest", start);
+  assert.deepEqual(r.quests, { ...oldQuests, q_wenna_road: { s: 0, b: 0, done: false } });
 });
 
 test("the device's own record keeps every field", async () => {
