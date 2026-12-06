@@ -4932,11 +4932,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       say((q.main ? "" : "New quest: ") + (q.steps[0]?.text ?? q.name));
       return;
     }
-    if (r.done && !wasDone) {
-      audio.reward();
-      const gifts = [q.rewards.xp ? q.rewards.xp + " XP" : "", q.rewards.crowns ? q.rewards.crowns + " crowns" : "", ...q.rewards.items.map(([it, n]) => (n > 1 ? n + " " : "") + item(it).name)].filter(Boolean).join(" · ");
-      if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
-      else showBanner(q.name, "Quest complete · " + gifts);
+    if (r.done) {
+      if (!wasDone) {
+        audio.reward();
+        const gifts = [q.rewards.xp ? q.rewards.xp + " XP" : "", q.rewards.crowns ? q.rewards.crowns + " crowns" : "", ...q.rewards.items.map(([it, n]) => (n > 1 ? n + " " : "") + item(it).name)].filter(Boolean).join(" · ");
+        if (id === "q_gate") showBanner("KINGDOM UNLOCKED", "Harrenvale opens its gates: smiths, armourers, a tavern, the Castellan's work.");
+        else showBanner(q.name, "Quest complete · " + gifts);
+      }
       // the last road of this chapter ends here
       if (id === "q_wasteland" || (id === "q_keep" && online && online.content < 2)) {
         ending = id === "q_wasteland" ? "graveking" : "finlay";
