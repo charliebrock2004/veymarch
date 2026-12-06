@@ -2,6 +2,7 @@ import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BOSSES } from "../../data/bosses.ts";
+import { Pressure } from "../../data/bosstune.ts";
 import { ZONES } from "../../data/zones.ts";
 import { LINES } from "../../content";
 import { Poser, rimmed, type Rig } from "../../engine/rig";
@@ -62,6 +63,8 @@ type Stick = { id: string; x: number; z: number; t: number; snapped: boolean; me
 export type BoeSnap = {
   s: number; t: number; d: number; x: number; z: number; y: number; yw: number; hp: number; ph: number;
   tx: number; tz: number; ln: number; mv: number; pr: number; sk: [string, number, number, number, number][];
+  /** the party size the runner is fighting at, so a new runner carries it on; absent from older clients */
+  pp?: number;
 };
 
 // ------------------------------------------------------------ the model
@@ -549,6 +552,8 @@ class Boe implements Boss {
   st: St = "dormant";
   t = 0;
   dur = 1;
+  /** how hard it fights for this many fighters, and its pressure attack (data/bosstune.ts) */
+  private press = new Pressure<PlayerState>("boe");
   phaseN = 1;
   puppet = false;
   /** move speed this frame (m/s), forward along yaw */
@@ -648,6 +653,7 @@ class Boe implements Boss {
 
   reset() {
     this.clearFight();
+    this.press.reset();
     this.restoreCollar();
     this.hp = this.max;
     this.st = "dormant";
@@ -754,7 +760,7 @@ class Boe implements Boss {
     const r = (v: number) => Math.round(v * 100) / 100;
     return {
       s: STATES.indexOf(this.st), t: r(Math.max(0, this.t)), d: r(this.dur), x: r(this.x), z: r(this.z), y: r(this.y), yw: r(this.yaw), hp: this.hp,
-      ph: this.phaseN, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
+      ph: this.phaseN, pp: this.press.party, tx: r(this.tx), tz: r(this.tz), ln: r(this.len), mv: r(this.mv), pr: r(this.pulseR),
       sk: this.sticks.map((k) => [k.id, r(k.x), r(k.z), r(k.t), k.snapped ? 1 : 0]),
     };
   }
@@ -762,6 +768,7 @@ class Boe implements Boss {
   applySnap(raw: unknown) {
     const sn = raw as BoeSnap;
     if (!sn || typeof sn.s !== "number") return;
+    if (sn.pp) this.press.party = sn.pp;
     const st = STATES[sn.s] ?? "dormant";
     if (!this.net || Math.hypot(sn.x - this.x, sn.z - this.z) > 12) {
       this.x = sn.x;
@@ -810,6 +817,11 @@ class Boe implements Boss {
 
   update(dt: number, inArena: boolean) {
     if (this.puppet) return this.puppetUpdate(dt);
+    if (this.fighting && this.st !== "intro") {
+      for (const h of this.press.step(dt, this.phaseN, this.foes().filter((q) => Math.hypot(q.x - AX, q.z - AZ) <= DEF.reach), this.x, this.z)) {
+        this.env.hazard(h.target, { kind: "rite", x: h.target.x, z: h.target.z, r: h.r, t: h.t, dmg: h.dmg, text: h.text });
+      }
+    }
     if (this.fighting && this.hp <= 0) this.beginDeath();
     if (this.st === "dormant" || this.st === "dead") {
       this.present(dt);
@@ -1460,7 +1472,7 @@ class Boe implements Boss {
   }
 
   private recover(t: number) {
-    this.cd = (this.phaseN === 1 ? 0.7 : this.phaseN === 2 ? 0.35 : 0.5) + rng() * 0.4;
+    this.cd = ((this.phaseN === 1 ? 0.7 : this.phaseN === 2 ? 0.35 : 0.5) + rng() * 0.4) * (this.press.tune()?.pace ?? 1);
     this.go("recover", t);
   }
 
@@ -1528,7 +1540,7 @@ class Boe implements Boss {
     for (const q of this.foes()) {
       if (this.hitSet.has(q) || !test(q)) continue;
       this.hitSet.add(q);
-      this.env.hurt(q, dmg, sx, sz, { ...o, src: "boe" });
+      this.env.hurt(q, Math.round(dmg * (this.press.tune()?.dmg ?? 1)), sx, sz, { ...o, src: "boe" });
     }
   }
 

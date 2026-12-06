@@ -64,6 +64,13 @@ jobs:
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
           node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      # UI: the location notice is one small line clear of the middle; the map opens, shows only what was found
+      - name: location notice and map (HEADLESS)
+        timeout-minutes: 25
+        run: |
+          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
+          node scripts/zone-notice.mjs --url http://127.0.0.1:4173/ --out smoke-out
+          node scripts/map.mjs --url http://127.0.0.1:4173/ --out smoke-out
       # its own step and limit: four game loads on a software renderer take about 8 minutes on the runner
       - name: HUD layout (U-20 bounding boxes at four sizes)
         timeout-minutes: 15
