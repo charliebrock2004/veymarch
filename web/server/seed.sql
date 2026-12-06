@@ -102,7 +102,12 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('wpn_graveiron_dagger', 'Grave Iron Dirk', 'weapon', 1, 28, 7, 'main', 'knife', 0, false, 0, 'epic', 850, 'dagger'),
   ('arm_gi_shield', 'Grave Iron Ward', 'armour', 1, 0, 7, 'off', 'shield', 0, false, 18, 'epic', 760, 'shield'),
   ('mat_boar_haunch', 'Boar Haunch', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'uncommon', 4, ''),
-  ('cons_boar_roast', 'Herbed Boar Roast', 'consumable', 20, 0, 0, 'none', '', 90, false, 0, 'uncommon', 36, '')
+  ('cons_boar_roast', 'Herbed Boar Roast', 'consumable', 20, 0, 0, 'none', '', 90, false, 0, 'uncommon', 36, ''),
+  ('mat_tin', 'Tin Ore', 'mat', 99, 0, 2, 'none', '', 0, false, 0, 'common', 4, ''),
+  ('mat_silver_ore', 'Silver Ore', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'uncommon', 14, ''),
+  ('mat_gold_ore', 'Gold Ore', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 24, ''),
+  ('gem_amethyst', 'Amethyst', 'mat', 50, 0, 4, 'none', '', 0, false, 0, 'rare', 30, ''),
+  ('wpn_steel_pick', 'Steel Pick', 'weapon', 1, 14, 5, 'main', 'pick', 0, false, 0, 'uncommon', 160, 'pick')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_recipes (id, out_item, station, n, level) values
@@ -722,7 +727,25 @@ insert into vm_mine_defs (id, zone, x, z, tier, hits, drops, reset_seconds) valu
   ('seam_mine_blackiron_2', 'mine', 17003.306548108754, 71, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_mine_graveiron_0', 'mine', 16996.66855243863, 74, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_mine_graveiron_1', 'mine', 17005.15064295058, 80, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
-  ('seam_mine_graveiron_2', 'mine', 16996.78517453027, 83, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150)
+  ('seam_mine_graveiron_2', 'mine', 16996.78517453027, 83, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_tin_0', 'over', 63, 25, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_tin_1', 'over', 72, 31, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_tin_2', 'over', 54, 116, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_tin_0', 'kingdom', 3110, 60, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_silver_0', 'kingdom', 3133, 66, 4, 5, '[["mat_silver_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_silver_1', 'kingdom', 3142, 60, 4, 5, '[["mat_silver_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_amethyst_0', 'hunt', 4952, -94, 4, 6, '[["gem_amethyst",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_gold_0', 'hunt', 4943, -104, 5, 6, '[["mat_gold_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_gold_0', 'mire', 9045, 90, 5, 6, '[["mat_gold_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_amethyst_0', 'mire', 9030, 80, 4, 6, '[["gem_amethyst",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_tin_0', 'mine', 17009.355494928684, 19, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_tin_1', 'mine', 17000.24488908312, 26, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_silver_0', 'mine', 17004.2067659922, 48, 4, 5, '[["mat_silver_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_silver_1', 'mine', 16996.377030707245, 40, 4, 5, '[["mat_silver_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_gold_0', 'mine', 17003.27407299503, 58, 5, 6, '[["mat_gold_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_gold_1', 'mine', 16993.88837994871, 62.5, 5, 6, '[["mat_gold_ore",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_amethyst_0', 'mine', 17002.952708728324, 67, 4, 6, '[["gem_amethyst",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_amethyst_1', 'mine', 16996.994345449923, 78, 4, 6, '[["gem_amethyst",1],["mat_stone",1]]'::jsonb, 150)
 on conflict (id) do update set zone = excluded.zone, x = excluded.x, z = excluded.z, tier = excluded.tier, hits = excluded.hits, drops = excluded.drops, reset_seconds = excluded.reset_seconds;
 
 insert into vm_caches (cache, item, n) values

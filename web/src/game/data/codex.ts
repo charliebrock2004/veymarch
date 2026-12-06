@@ -79,6 +79,8 @@ export type Codex = {
   at?: number;
   /** bounty boards posted so far */
   bn?: number;
+  /** recipes discovered (shown in the craft list once their materials have been held) */
+  rk?: string[];
 };
 
 export const freshCodex = (): Codex => ({ k: {}, s: [], z: [], survey: {}, crafts: 0, parries: 0, dodges: 0, falls: 0, m: {}, r: [], f: [], d: [], t: [] });

@@ -1,6 +1,7 @@
-import { BoxGeometry, CylinderGeometry, type BufferGeometry } from "three";
+import { BoxGeometry, BufferAttribute, Color, CylinderGeometry, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
+import { EXTRA_PIECES } from "./homestead-pieces.ts";
 
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
@@ -12,6 +13,8 @@ export type PieceDef = {
   footprint: "edge" | "floor" | "roof" | "prop";
   geometry?: () => BufferGeometry;
   collision?: readonly (readonly [offsetX: number, offsetZ: number, width: number, depth: number])[];
+  /** a storage piece: how many kinds of item it holds (each kind stacks to 99) */
+  slots?: number;
   interaction?: { label: string; run: (context: PieceInteraction) => void };
 };
 export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null), {
@@ -21,7 +24,7 @@ export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null)
   roof: { name: "Flat roof", footprint: "roof", cost: [["mat_wood", 4]] },
   stairs: { name: "Stairs", footprint: "prop", cost: [["mat_wood", 4], ["mat_stone", 2]] },
   fence: { name: "Fence", footprint: "edge", cost: [["mat_wood", 2]], collision: [[0, 0, 2, 0.14]] },
-  chest: { name: "Chest", footprint: "prop", cost: [["mat_wood", 4], ["mat_iron", 1]], collision: [[0, 0, 1.1, 0.65]], interaction: { label: "Open storage chest", run: (c: PieceInteraction) => c.openChest() } },
+  chest: { name: "Chest", footprint: "prop", cost: [["mat_wood", 4], ["mat_iron", 1]], slots: 16, collision: [[0, 0, 1.1, 0.65]], interaction: { label: "Open storage chest", run: (c: PieceInteraction) => c.openChest() } },
   campfire: { name: "Campfire", footprint: "prop", cost: [["mat_stone", 4], ["mat_wood", 2]], collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up at the campfire", run: (c: PieceInteraction) => c.warmUp() } },
   bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn at this bedroll", run: (c: PieceInteraction) => c.rest() } },
   bench: { name: BASE_STATIONS.base_workbench.name, footprint: "prop", cost: BASE_STATIONS.base_workbench.cost, collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
@@ -37,8 +40,25 @@ const geometry: Record<Exclude<BaseStation, "base_workbench">, () => BufferGeome
   base_forge: () => [box(1.35, 0.3, 1.15, 0, 0.15), box(1.15, 0.4, 0.95, 0, 0.49), box(0.58, 0.65, 0.48, 0, 0.92, -0.22)],
   base_anvil: () => [box(0.7, 0.54, 0.56, 0, 0.27), box(0.46, 0.2, 0.38, 0, 0.64), box(1.2, 0.16, 0.49, 0, 0.78)],
   base_alchemy: () => [box(1.34, 0.12, 0.7, 0, 0.78), box(0.17, 0.72, 0.59, -0.52, 0.36), box(0.17, 0.72, 0.59, 0.52, 0.36), new CylinderGeometry(0.18, 0.26, 0.32, 10).translate(0.25, 1, 0)],
+  base_furnace: () => [box(1.3, 0.5, 1.1, 0, 0.25), box(1.1, 0.75, 0.95, 0, 0.87), box(0.5, 0.9, 0.5, 0, 1.69, -0.18), box(0.5, 0.34, 0.06, 0, 0.82, 0.5)],
   base_rack: () => [box(0.12, 1.45, 0.58, -0.54, 0.72), box(0.12, 1.45, 0.58, 0.54, 0.72), box(1.2, 0.12, 0.12, 0, 1.36), box(0.8, 0.75, 0.12, 0, 0.92)],
 };
+
+/** Part colours for each station, in the order its parts are listed (the homestead material reads vertex colours). */
+const palette: Record<keyof typeof geometry, number[]> = {
+  base_forge: [0x6f6e60, 0x8f8e7d, 0x4a4a42],
+  base_anvil: [0x805033, 0x454d50, 0x5a6266],
+  base_alchemy: [0xc89152, 0x805033, 0x805033, 0x6a8a9a],
+  base_rack: [0x805033, 0x805033, 0xc89152, 0xb08a5a],
+  base_furnace: [0x6f6e60, 0x8f8e7d, 0x5a5950, 0xff8a30],
+};
+function paint(g: BufferGeometry, color: number) {
+  const rgb = new Color(color);
+  const buf = new Float32Array(g.attributes.position.count * 3);
+  for (let i = 0; i < buf.length; i += 3) rgb.toArray(buf, i);
+  g.setAttribute("color", new BufferAttribute(buf, 3));
+  return g;
+}
 
 for (const id of Object.keys(geometry) as (keyof typeof geometry)[]) {
   const { kind, name, cost } = BASE_STATIONS[id];
@@ -46,7 +66,7 @@ for (const id of Object.keys(geometry) as (keyof typeof geometry)[]) {
     name, cost, footprint: "prop", collision: [[0, 0, 1.35, 0.85]],
     interaction: { label: "Craft at " + name, run: (c) => c.openCraft() },
     geometry: () => {
-      const parts = geometry[id]();
+      const parts = geometry[id]().map((g, i) => paint(g, palette[id][i] ?? 0x8f8e7d));
       const merged = mergeGeometries(parts);
       for (const part of parts) part.dispose();
       return merged;
@@ -54,7 +74,13 @@ for (const id of Object.keys(geometry) as (keyof typeof geometry)[]) {
   });
 }
 
+for (const [kind, def] of Object.entries(EXTRA_PIECES)) registerPiece(kind, def);
+
 export const pieceKinds = () => Object.keys(BUILD);
+/** How many kinds of item this piece stores, or 0 if it is not storage. */
+export const storageSlots = (kind: PieceKind) => BUILD[kind]?.slots ?? 0;
+/** Walls a roof can rest on. */
+const BEARING = new Set(["wall", "doorway", "stone_wall", "window"]);
 export type Piece = { kind: PieceKind; i: number; j: number; turn: number; tier?: number };
 export const pieceTier = (p: Piece) => p.tier ?? 1;
 export type Stock = { id: string; n: number };
@@ -106,7 +132,7 @@ export function homesteadBed(plot: Homestead) {
 }
 
 function supports(wall: Piece, roof: Piece) {
-  if (wall.kind !== "wall" && wall.kind !== "doorway") return false;
+  if (!BEARING.has(wall.kind)) return false;
   return wall.turn % 2
     ? wall.j === roof.j && (wall.i === roof.i || wall.i === roof.i + 1)
     : wall.i === roof.i && (wall.j === roof.j || wall.j === roof.j + 1);
@@ -121,7 +147,7 @@ export function placementIssue(plot: Homestead, p: Piece, count?: (id: string) =
   if (plot.pieces.length >= BUILD_LIMIT) return "The plot is full.";
   const key = pieceKey(p);
   if (plot.pieces.some((q) => pieceKey(q) === key)) return "That snap point is occupied.";
-  if (p.kind === "roof" && !plot.pieces.some((q) => supports(q, p))) return "A roof needs a wall or doorway along one edge.";
+  if (p.kind === "roof" && !plot.pieces.some((q) => supports(q, p))) return "A roof needs a wall, window or doorway along one edge.";
   if (count && price(p.kind).some(({ id, n }) => count(id) < n)) return "Not enough materials.";
   return null;
 }
@@ -148,7 +174,7 @@ export function readHomestead(value: unknown): Homestead {
     const key = pieceKey(p);
     if (p.kind === "bed" && raw.bed === key) out.bed = key;
     const stock = raw.chests?.[key];
-    if (p.kind === "chest" && Array.isArray(stock)) out.chests[key] = stock.filter((s) => s && typeof s.id === "string" && Number.isSafeInteger(s.n) && s.n > 0);
+    if (storageSlots(p.kind) && Array.isArray(stock)) out.chests[key] = stock.filter((s) => s && typeof s.id === "string" && Number.isSafeInteger(s.n) && s.n > 0);
   }
   return out;
 }

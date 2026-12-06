@@ -198,3 +198,22 @@ export function recipeHint(recipe: RecipeDef, items: readonly Stack[]): string {
     .map((i) => `${item(i.id).name} ${countOf(items, i.id)}/${i.n}`)
     .join(" · ");
 }
+
+/**
+ * Recipe discovery: a recipe stays hidden until you have held every material it takes (in the bag,
+ * or in a homestead chest); from then on it is known and listed with what you have of each.
+ * Crafts by hand are known from the start. Returns the recipes learned by this look.
+ */
+export function learnRecipes<R extends Pick<RecipeDef<string>, "id" | "station" | "inputs">>(
+  recipes: readonly R[], known: Set<string>, holds: (id: string) => boolean,
+): R[] {
+  const fresh: R[] = [];
+  for (const r of recipes) {
+    if (known.has(r.id)) continue;
+    if (r.station === "hand" || r.inputs.every((i) => holds(i.id))) {
+      known.add(r.id);
+      fresh.push(r);
+    }
+  }
+  return fresh;
+}

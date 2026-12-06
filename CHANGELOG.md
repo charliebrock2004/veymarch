@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Smelting, new ores and a bigger homestead
+
+- Four new ores: Tin (stone pick and up, beside the copper in Hearthfen, the Kingdom and the mine), Silver and Amethyst (iron pick and up, in the Kingdom, the Hunt, the Mire and the mine's iron galleries) and Gold (steel pick and up, deep in the Hunt, the Mire and the mine). Single-player worlds; an online realm shows "in Single Player until this realm is updated" until it takes the new mining migration.
+- Smelting Furnace: a new homestead station. Copper, tin and coal make two Bronze Bars; silver ore and gold ore make bars; a tier-2 furnace also makes Steel Ingots from iron and coal.
+- 29 new homestead recipes: bronze tools, weapons, shield and a five-piece armour set; the Steel Pick (the first craftable pick that breaks gold); silver sword, glaive, stiletto and a five-piece silvered set; Gilded Mace, Helm and Tower Shield; cut amethyst, the Amethyst Greatblade and the Amethyst Tonic.
+- Recipe discovery: a recipe stays out of the craft list until you have held every material it takes (in the bag or a homestead chest). Then it is known for good and announced ("New recipe: Bronze Bar"). Crafts by hand are always known. The craft panel says how many recipes are left to discover. Existing characters learn what their current bag already reveals, silently.
+- 12 new building pieces: stone wall, shuttered window (both hold a roof), flagstone floor, standing torch, lantern post, table, stool, shelf, banner, weapon rack, and two new storage boxes: an 8-slot crate and a 32-slot iron strongbox (the chest stays at 16).
+- Fixed: homestead stations (forge, anvil, alchemy table, tanning rack) drew as black blocks; they now have their stone, iron and timber colours.
+
 ### Marks: no class, only evidence
 
 - Ten marks with three ranks each, earned by what a character actually does (kills by kind, parries, rolls through attacks, falls, bosses, crafting, lands walked). Each rank makes them better at the thing that earned it. Shown with progress in a new Marks tab of the Journal and announced by a banner. Existing characters are marked from the record they already have.

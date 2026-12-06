@@ -836,6 +836,11 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 </button>}
               </div>
             ))}
+            {hud.recipesHidden > 0 && (
+              <p className="vm-sub vm-recipes-hidden">
+                {hud.recipesHidden} {hud.recipesHidden === 1 ? "recipe" : "recipes"} still to discover. Hold every material a recipe takes, in your bag or a homestead chest, and it appears here.
+              </p>
+            )}
           </div>
         )}
       </div>

@@ -359,6 +359,8 @@ function art(id: string) {
   }
 }
 
+/** Gear named for its metal (wpn_bronze_sword, arm_gilded_helm) is drawn in that metal. */
+const METAL: Record<string, string> = { bronze: "#c08a48", silver: "#e4e9ef", gilded: "#e2b440", amethyst: "#a070e0" };
 const TIER_METAL = ["#a39888", "#8a7a68", "#8a847a", "#c07a42", "#9aa0a6", "#d4d8de", "#3a3c42"];
 
 function shade(hex: string, k: number) {
@@ -371,7 +373,7 @@ function shade(hex: string, k: number) {
 function generic(id: string) {
   const d = ITEMS[id];
   if (!d) return <circle cx="24" cy="24" r="12" {...S} fill="#a39888" />;
-  const metal = id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || d.set === "bk" ? "#2c2e34" : d.set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, d.tier)];
+  const metal = METAL[id.split("_")[1]] ?? (id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || d.set === "bk" ? "#2c2e34" : d.set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, d.tier)]);
   const trim = d.rarity === "unique" || d.rarity === "legendary" ? "#d7a441" : "#4a3a2a";
   if (id === "coin_crown")
     return (
@@ -563,8 +565,15 @@ function generic(id: string) {
     );
   }
   // materials: a lump in its colour
-  const col: Record<string, string> = { mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30" };
-  if (id === "mat_steel" || id === "mat_black_iron")
+  const col: Record<string, string> = { mat_tin: "#a9b4ba", mat_silver_ore: "#dfe6ee", mat_gold_ore: "#e8b83a", mat_bronze_bar: "#c08a48", mat_silver_bar: "#e4e9ef", mat_gold_bar: "#f0c040", mat_coal: "#2a2826", mat_steel: "#c8ccd2", mat_black_iron: "#34363c", mat_wheat: "#d8b860", mat_meat: "#b05a4a", mat_hound_hide: "#2c2824", mat_boe_fang: "#efe8d8", mat_ember_shard: "#ff8a30" };
+  if (id === "gem_amethyst" || id === "mat_cut_amethyst")
+    return (
+      <g {...S}>
+        <path d={id === "gem_amethyst" ? "M14 38 L10 24 L18 10 L26 22 L32 8 L40 26 L34 38 Z" : "M24 8 L38 18 L32 38 H16 L10 18 Z"} fill="#9a5ce0" />
+        <path d={id === "gem_amethyst" ? "M18 10 L22 38 M32 8 L28 38" : "M10 18 H38 M24 8 L20 18 L24 38 L28 18 Z"} stroke="#5a2a90" />
+      </g>
+    );
+  if (id === "mat_steel" || id === "mat_black_iron" || id === "mat_bronze_bar" || id === "mat_silver_bar" || id === "mat_gold_bar")
     return (
       <g {...S}>
         <path d="M8 30 L16 20 H40 L32 30 Z" fill={col[id]} />

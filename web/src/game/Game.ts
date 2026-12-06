@@ -13,7 +13,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, hostedQuestCatalogue, journal, levelWarning, nextWork, npcBusiness, questOpen, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HEAL_FULL, LOAD_LIMIT, learnRecipes, addItem, canMine, chopSeconds, consume, countOf, craftList, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, recipeLevel, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -152,6 +152,8 @@ export type Hud = {
   bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
   crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
+  /** recipes not yet discovered: gather what they take to reveal them */
+  recipesHidden: number;
   stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
   station: Station;
   hour: number;
@@ -1392,7 +1394,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
       crafts: [...(() => {
-        const list = craftList(RECIPES, level);
+        const list = craftList(RECIPES.filter(recipeShown), level);
         return [...list.open, ...list.next].map((r) => {
           const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
           const can = r.station === "hand" || r.station === stationNear;
@@ -1410,6 +1412,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           have: counts.map(({ id, n, have }) => `${item(id).name} ${have}/${n}`).join(" · "),
         };
       })],
+      recipesHidden: recipesHidden(),
       stationUpgrades: mode === "bag" && homeReady && P.zone === "over" ? piecesNear(homestead, null, P, BASE_STATION_REACH).flatMap((piece) => {
         const station = baseStationForPiece(piece.kind);
         if (!station || pieceTier(piece) >= 2) return [];
@@ -1465,8 +1468,27 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
   }
   const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
+  // Recipe discovery: see learnRecipes. The first look after a character opens is silent.
+  let recipesKnown: Set<string> | null = null;
+  function learnNow() {
+    if (mode !== "play" && mode !== "bag") return;
+    const first = !recipesKnown;
+    const known = recipesKnown ??= new Set(codex.rk ?? []);
+    const solo = !!online?.realm.solo;
+    const holds = (id: string) => countOf(items, id) > 0 || (solo && homeReady && storedCount(homestead, id) > 0);
+    const fresh = learnRecipes([...RECIPES, ...BASE_RECIPES], known, holds);
+    if (!fresh.length) return;
+    codex.rk = [...known];
+    saveCodex(codexId, codex);
+    if (first) return;
+    const named = fresh.filter((r) => r.station !== "hand");
+    if (!named.length) return;
+    toast = named.length === 1 ? `New recipe: ${named[0].name}` : `${named.length} new recipes: ${named.slice(0, 3).map((r) => r.name).join(", ")}${named.length > 3 ? "…" : ""}`;
+    toastId++;
+  }
   function push() {
     if (!subs.size) return;
+    learnNow();
     const s = snapshot();
     for (const f of subs) f(s);
   }
@@ -2639,6 +2661,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         o.mining = false;
         strikeIds.delete(n.id);
         say("Mining is available in Single Player until this realm is updated.");
+      } else if (/No known ore seam/i.test(e.message)) {
+        // a seam from the later ores, on a realm that has not taken the new mining catalog yet
+        strikeIds.delete(n.id);
+        say(`${item(n.item).name} seams are in Single Player until this realm is updated.`);
       } else netError(e);
     }).finally(() => { if (online === o) miningBusy = false; });
   }
@@ -3839,9 +3865,20 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function homesteadCraftList() {
-    if (!online?.realm.solo) return BASE_RECIPES;
-    const { open, next } = craftList(BASE_RECIPES, level);
+    if (!online?.realm.solo) return BASE_RECIPES.filter(recipeShown);
+    const { open, next } = craftList(BASE_RECIPES.filter(recipeShown), level);
     return [...open, ...next];
+  }
+
+  /** Listed in the craft panel: crafts by hand, and every recipe discovered. */
+  function recipeShown(r: { id: string; station: string }) {
+    return r.station === "hand" || !recipesKnown || recipesKnown.has(r.id);
+  }
+
+  /** How many recipes are still to discover (for the craft panel's footer). */
+  function recipesHidden() {
+    const all = [...RECIPES, ...BASE_RECIPES];
+    return recipesKnown ? all.filter((r) => !recipeShown(r)).length : 0;
   }
 
   function doTrade(id: string) {
@@ -6405,6 +6442,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const k of Object.keys(killCounts)) delete killCounts[k];
       codexId = c.id;
       codex = loadCodex(codexId);
+      recipesKnown = null;
       talents = cleanTalents(codex.tal, c.level);
       baseMaxHp = c.max_hp;
       applyTalents();

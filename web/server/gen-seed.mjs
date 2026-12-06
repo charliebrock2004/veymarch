@@ -121,8 +121,9 @@ const wx = (z, x) => ZONES[z].ox + x;
   }
 }
 
-upsert("vm_item_defs", ["id", "name", "kind", "stack", "damage", "tier", "slot", "moveset", "heal", "soulbound", "defence", "rarity", "value", "family"], ["id"],
-  Object.values(ITEMS).map((d) => [d.id, d.name, d.kind, d.stack, d.damage, d.tier, d.slot, d.moveset, d.heal, d.soulbound, d.defence, d.rarity, d.value, d.family]));
+const itemCols = ["id", "name", "kind", "stack", "damage", "tier", "slot", "moveset", "heal", "soulbound", "defence", "rarity", "value", "family"];
+const itemRow = (d) => [d.id, d.name, d.kind, d.stack, d.damage, d.tier, d.slot, d.moveset, d.heal, d.soulbound, d.defence, d.rarity, d.value, d.family];
+upsert("vm_item_defs", itemCols, ["id"], Object.values(ITEMS).map(itemRow));
 upsert("vm_recipes", ["id", "out_item", "station", "n", "level"], ["id"], RECIPES.map((r) => [r.id, r.out, r.station, r.n ?? 1, r.level ?? 1]));
 upsert("vm_recipe_inputs", ["recipe", "item", "n"], ["recipe", "item"], RECIPES.flatMap((r) => r.inputs.map((i) => [r.id, i.id, i.n])));
 upsert("vm_trades", ["id", "get_item", "get_n"], ["id"], TRADES.map((t) => [t.id, t.get.id, t.get.n]));
@@ -183,6 +184,8 @@ writeFileSync(migration, [
   "begin;",
   mineSchema,
   zoneSql([ZONES.mine]),
+  // the seams' drops, so a realm that takes this migration alone can hand out every ore it lists
+  upsertSql("vm_item_defs", itemCols, ["id"], [...new Set(SEAMS.flatMap((s) => seamDrops(s.ore, ORES[s.ore].tier).map(([id]) => id)))].map((id) => itemRow(ITEMS[id]))),
   portalSql(PORTALS.filter((p) => p.from === "mine" || p.to === "mine")),
   mineCatalog,
   "revoke execute on function vm_mine(uuid, text, uuid, uuid, text, uuid) from public;",

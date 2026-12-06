@@ -191,6 +191,14 @@ const LIST: ItemDef[] = [
   armour("arm_gi_shield", "Grave Iron Ward", "off", 18, 7, 760, { moveset: "shield", family: "shield", rarity: "epic" }),
   mat("mat_boar_haunch", "Boar Haunch", 4, 0, "uncommon"),
   food("cons_boar_roast", "Herbed Boar Roast", 90, 36, { rarity: "uncommon" }),
+
+  // ---- the later ores (mined; smelted at a homestead furnace)
+  mat("mat_tin", "Tin Ore", 4, 2),
+  mat("mat_silver_ore", "Silver Ore", 14, 4, "uncommon"),
+  mat("mat_gold_ore", "Gold Ore", 24, 5, "uncommon"),
+  mat("gem_amethyst", "Amethyst", 30, 4, "rare", 50),
+  // the first pick that breaks gold (forged at a homestead anvil)
+  weapon("wpn_steel_pick", "Steel Pick", "pick", 14, 1.65, 8, 16, 5, 160, { rarity: "uncommon" }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -206,6 +214,34 @@ export const BASE_ITEMS = [
   armour("arm_home_rivet_legs", "Riveted Greaves", "legs", 11, 4, 25),
   food("cons_home_balm", "Ember Balm", 65, 18, { rarity: "uncommon" }),
   armour("arm_home_hound_boots", "Trailrunner Boots", "feet", 11, 5, 29, { rarity: "uncommon" }),
+
+  // ---- smelted bars and cut stones
+  mat("mat_bronze_bar", "Bronze Bar", 10, 3),
+  mat("mat_silver_bar", "Silver Bar", 32, 4, "uncommon"),
+  mat("mat_gold_bar", "Gold Bar", 55, 5, "rare"),
+  mat("mat_cut_amethyst", "Cut Amethyst", 70, 4, "rare", 50),
+
+  // ---- bronze: the first metal you make yourself
+  weapon("wpn_bronze_pick", "Bronze Pick", "pick", 10, 1.6, 8, 16, 3, 36),
+  weapon("wpn_bronze_sword", "Bronze Sword", "sword", 16, 1.95, 9, 18, 3, 48),
+  weapon("wpn_bronze_axe", "Bronze Hatchet", "axe", 19, 1.85, 11, 22, 3, 52),
+  weapon("wpn_bronze_spear", "Bronze Spear", "spear", 15, 2.65, 9, 18, 3, 46),
+  armour("arm_bronze_shield", "Bronze Roundshield", "off", 8, 3, 60, { moveset: "shield", family: "shield" }),
+  ...set("bronze", ["Bronze Cap", "Bronze Scale Shirt", "Bronze Bracers", "Bronze Greaves", "Bronze Boots"], [3, 7, 2, 4, 2], 3, 240),
+
+
+  // ---- silver
+  weapon("wpn_silver_sword", "Silver Sword", "sword", 27, 2.05, 9, 19, 5, 300, { rarity: "uncommon" }),
+  weapon("wpn_silver_spear", "Silver Glaive", "spear", 25, 2.85, 10, 20, 5, 290, { rarity: "uncommon" }),
+  weapon("wpn_silver_dagger", "Silver Stiletto", "dagger", 20, 1.55, 6, 12, 5, 260, { rarity: "uncommon" }),
+  ...set("silver", ["Silver Circlet", "Silvered Brigandine", "Silvered Gloves", "Silvered Tassets", "Silvered Boots"], [6, 12, 3, 8, 4], 5, 1050, { rarity: "uncommon" }),
+
+  // ---- gold and amethyst
+  weapon("wpn_gilded_mace", "Gilded Mace", "mace", 31, 1.85, 11, 22, 6, 760, { rarity: "rare" }),
+  weapon("wpn_amethyst_blade", "Amethyst Greatblade", "greatsword", 41, 2.45, 15, 30, 6, 900, { rarity: "rare" }),
+  armour("arm_gilded_helm", "Gilded Helm", "head", 9, 6, 520, { rarity: "rare" }),
+  armour("arm_gilded_shield", "Gilded Tower Shield", "off", 16, 6, 640, { moveset: "shield", family: "shield", rarity: "rare" }),
+  food("cons_amethyst_tonic", "Amethyst Tonic", 130, 80, { stack: 10, rarity: "rare" }),
 ];
 
 export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
@@ -222,6 +258,41 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_trail_boots", name: "Trailrunner Boots", out: "arm_home_hound_boots", station: "base_rack", stationTier: 2, level: 6, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_bone", n: 2 }] },
   { id: "recipe_home_ironband", name: "Ironband Shield", out: "arm_home_band_shield", station: "base_workbench", stationTier: 2, level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_home_rivet_iron", name: "Riveted Greaves", out: "arm_home_rivet_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+
+  // furnace: ore in, bars out
+  { id: "recipe_smelt_bronze", name: "Bronze Bar", out: "mat_bronze_bar", n: 2, station: "base_furnace", stationTier: 1, inputs: [{ id: "mat_copper", n: 2 }, { id: "mat_tin", n: 1 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_smelt_silver", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 1, level: 6, inputs: [{ id: "mat_silver_ore", n: 2 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_smelt_steel", name: "Steel Ingot", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_smelt_gold", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, inputs: [{ id: "mat_gold_ore", n: 2 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_cut_amethyst", name: "Cut Amethyst", out: "mat_cut_amethyst", station: "base_workbench", stationTier: 2, level: 7, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "mat_flint", n: 2 }] },
+  // bronze
+  { id: "recipe_bronze_pick", name: "Bronze Pick", out: "wpn_bronze_pick", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_bronze_sword", name: "Bronze Sword", out: "wpn_bronze_sword", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_bronze_axe", name: "Bronze Hatchet", out: "wpn_bronze_axe", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_bronze_spear", name: "Bronze Spear", out: "wpn_bronze_spear", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 2 }, { id: "mat_wood", n: 4 }] },
+  { id: "recipe_bronze_shield", name: "Bronze Roundshield", out: "arm_bronze_shield", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_bronze_head", name: "Bronze Cap", out: "arm_bronze_head", station: "base_anvil", stationTier: 1, level: 3, inputs: [{ id: "mat_bronze_bar", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_bronze_chest", name: "Bronze Scale Shirt", out: "arm_bronze_chest", station: "base_anvil", stationTier: 1, level: 3, inputs: [{ id: "mat_bronze_bar", n: 5 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_bronze_hands", name: "Bronze Bracers", out: "arm_bronze_hands", station: "base_anvil", stationTier: 1, level: 3, inputs: [{ id: "mat_bronze_bar", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_bronze_legs", name: "Bronze Greaves", out: "arm_bronze_legs", station: "base_anvil", stationTier: 1, level: 3, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_bronze_feet", name: "Bronze Boots", out: "arm_bronze_feet", station: "base_anvil", stationTier: 1, level: 3, inputs: [{ id: "mat_bronze_bar", n: 2 }, { id: "mat_leather", n: 1 }] },
+  // steel pick
+  { id: "recipe_steel_pick", name: "Steel Pick", out: "wpn_steel_pick", station: "base_anvil", stationTier: 2, level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_bronze_bar", n: 1 }, { id: "mat_wood", n: 2 }] },
+  // silver
+  { id: "recipe_silver_sword", name: "Silver Sword", out: "wpn_silver_sword", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_silver_spear", name: "Silver Glaive", out: "wpn_silver_spear", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_silver_dagger", name: "Silver Stiletto", out: "wpn_silver_dagger", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_bone", n: 1 }] },
+  { id: "recipe_silver_head", name: "Silver Circlet", out: "arm_silver_head", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_silver_chest", name: "Silvered Brigandine", out: "arm_silver_chest", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_silver_hands", name: "Silvered Gloves", out: "arm_silver_hands", station: "base_rack", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_silver_legs", name: "Silvered Tassets", out: "arm_silver_legs", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_silver_feet", name: "Silvered Boots", out: "arm_silver_feet", station: "base_rack", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 1 }, { id: "mat_leather", n: 2 }] },
+  // gold and amethyst
+  { id: "recipe_gilded_mace", name: "Gilded Mace", out: "wpn_gilded_mace", station: "base_anvil", stationTier: 2, level: 10, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_gilded_helm", name: "Gilded Helm", out: "arm_gilded_helm", station: "base_anvil", stationTier: 2, level: 10, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_gilded_shield", name: "Gilded Tower Shield", out: "arm_gilded_shield", station: "base_workbench", stationTier: 2, level: 10, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 4 }] },
+  { id: "recipe_amethyst_blade", name: "Amethyst Greatblade", out: "wpn_amethyst_blade", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_cut_amethyst", n: 2 }, { id: "mat_steel", n: 3 }, { id: "mat_gold_bar", n: 1 }] },
+  { id: "recipe_amethyst_tonic", name: "Amethyst Tonic", out: "cons_amethyst_tonic", station: "base_alchemy", stationTier: 2, level: 9, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
 export const RECIPES: RecipeDef[] = [
@@ -371,9 +442,31 @@ export const DESCRIPTIONS: Record<string, string> = {
   arm_gi_shield: "A shield of cold grave iron to match the Wasteland plate.",
   mat_boar_haunch: "A cut from a wild boar. Roast it with wheat and marigold at a cooking fire.",
   cons_boar_roast: "Restores 90 health.",
+  mat_tin: "Soft grey ore from beside the copper. Smelt it with copper for bronze.",
+  mat_silver_ore: "Bright veins in hard rock. An iron pick frees it; a furnace makes it a bar.",
+  mat_gold_ore: "Heavy and warm-coloured. Only a steel pick or better breaks the seam.",
+  gem_amethyst: "A violet crystal from deep rock. Cut it at a workbench, or grind it into a tonic.",
+  mat_bronze_bar: "Copper and tin, poured together at your furnace.",
+  mat_silver_bar: "Silver ore, smelted clean.",
+  mat_gold_bar: "Gold ore, smelted down to a heavy bar.",
+  mat_cut_amethyst: "A faceted amethyst, ready to set into steel.",
+  wpn_bronze_pick: "Your own bronze on an ash haft. Breaks copper, tin and coal.",
+  wpn_bronze_sword: "A leaf blade of homemade bronze.",
+  wpn_bronze_axe: "Short, heavy and good for both trees and wolves.",
+  wpn_bronze_spear: "A bronze point on a long shaft.",
+  arm_bronze_shield: "A round shield faced with bronze plates.",
+  wpn_steel_pick: "Hard enough to break gold seams.",
+  wpn_silver_sword: "A bright blade with a steel core.",
+  wpn_silver_spear: "A long silver blade on a pole.",
+  wpn_silver_dagger: "Slim, quick and bright.",
+  wpn_gilded_mace: "Steel flanges under a gold skin. Heavy in every sense.",
+  wpn_amethyst_blade: "Two cut amethysts set in a steel greatblade.",
+  arm_gilded_helm: "A steel helm under gold leaf.",
+  arm_gilded_shield: "A tall shield rimmed in gold.",
+  cons_amethyst_tonic: "Restores 130 health.",
 };
 
-for (const d of LIST) {
+for (const d of [...LIST, ...BASE_ITEMS]) {
   if (DESCRIPTIONS[d.id]) continue;
   if (d.kind === "armour") DESCRIPTIONS[d.id] = `${d.slot[0].toUpperCase()}${d.slot.slice(1)} armour, +${d.defence} defence.`;
 }

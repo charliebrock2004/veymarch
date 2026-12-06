@@ -13,7 +13,14 @@ export const ORES = {
   iron: { tier: 4, hits: 5, item: "mat_iron", yield: 3, color: 0xd99c72 },
   blackiron: { tier: 6, hits: 6, item: "mat_black_iron", yield: 2, color: 0x8ca6f3 },
   graveiron: { tier: 7, hits: 7, item: "mat_grave_iron", yield: 2, color: 0xce9af4 },
+  tin: { tier: 2, hits: 4, item: "mat_tin", yield: 3, color: 0xb9c6cc },
+  silver: { tier: 4, hits: 5, item: "mat_silver_ore", yield: 2, color: 0xeef3f8 },
+  amethyst: { tier: 4, hits: 6, item: "gem_amethyst", yield: 1, color: 0xb276f5 },
+  gold: { tier: 5, hits: 6, item: "mat_gold_ore", yield: 2, color: 0xf5c842 },
 } as const;
+
+/** Ores added after the first mining release: a realm that has not taken the new catalog does not know their seams. */
+export const LATER_ORES: readonly Ore[] = ["tin", "silver", "amethyst", "gold"];
 
 export type Ore = keyof typeof ORES;
 export type Seam = { id: string; ore: Ore; zone: ZoneId; x: number; z: number; face: boolean };
@@ -46,6 +53,18 @@ export const SEAMS: Seam[] = [
   ...lode("iron", [[43, 1], [49, -1], [54, 1], [59, -1]]),
   ...lode("blackiron", [[62, 1], [66, -1], [71, 1]]),
   ...lode("graveiron", [[74, -1], [80, 1], [83, -1]]),
+  // the later ores: tin beside the copper fields, silver and amethyst with the iron, gold deep in the Hunt and the Mire
+  ...seamField("over", "tin", [[63, 25], [72, 31, true], [54, 116]]),
+  ...seamField("kingdom", "tin", [[110, 60]]),
+  ...seamField("kingdom", "silver", [[133, 66, true], [142, 60]]),
+  ...seamField("hunt", "amethyst", [[-48, -94]]),
+  ...seamField("hunt", "gold", [[-57, -104, true]]),
+  ...seamField("mire", "gold", [[45, 90]]),
+  ...seamField("mire", "amethyst", [[30, 80, true]]),
+  ...lode("tin", [[19, 1], [26, -1]]),
+  ...lode("silver", [[48, 1], [40, -1]]),
+  ...lode("gold", [[58, 1], [62.5, -1]]),
+  ...lode("amethyst", [[67, 1], [78, -1]]),
 ];
 
 export const seamDamage = (ore: Ore, pickTier: number) =>
