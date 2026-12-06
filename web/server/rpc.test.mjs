@@ -1705,6 +1705,7 @@ test("MP-10d carried names are personal; laid graves, foe generations and one-ti
   assert.equal(firstReward.named, true);
   assert.equal(firstReward.state.carried, null);
   assert.equal(count(firstReward.items, "coin_crown") - count(a.c.items, "coin_crown"), NAME_CROWNS + mobCrowns);
+  assert.equal(firstReward.crowns, count(firstReward.items, "coin_crown"));
   const seen = (await beatAt(b, "waste", first.x, first.z)).naming;
   assert.deepEqual(seen.laid, [first.id]);
   assert.deepEqual(seen.rested, firstReward.state.rested);
@@ -1713,7 +1714,9 @@ test("MP-10d carried names are personal; laid graves, foe generations and one-ti
   assert.deepEqual((await enter(separate)).naming.laid, []);
   assert.equal((await name(b, first, "ws1")).named, false);
   assert.deepEqual((await me(b)).items, b.c.items);
-  assert.deepEqual((await name(a, first, "ws1")).items, firstReward.items);
+  const retry = await name(a, first, "ws1");
+  assert.deepEqual(retry.items, firstReward.items);
+  assert.equal(retry.crowns, firstReward.crowns);
   assert.equal((await take(b, first)).carried, null);
   assert.equal((await call("vm_loot", { ...a.args, p_mob: "ws1" })).dup, true);
   for (const [i, grave] of rest.entries()) {

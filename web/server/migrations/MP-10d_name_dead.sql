@@ -157,7 +157,8 @@ begin
   if vm_content() < 2 then raise exception 'Naming is not available'; end if;
   v_previous := v_w.named_graves->p_grave;
   if v_previous is not null then
-    return jsonb_build_object('named', false, 'items', vm_items_json(p_char), 'state', vm_naming(p_world, p_char));
+    return jsonb_build_object('named', false, 'items', vm_items_json(p_char), 'crowns', vm_count(p_char, 'coin_crown'),
+                              'state', vm_naming(p_world, p_char));
   end if;
   if p_grave is null or v_m.carried_name is distinct from p_grave then raise exception 'You do not carry that name'; end if;
   if v_m.run_zone is distinct from v_m.zone or v_m.run_cid is null or v_m.run_cid is distinct from p_cid
@@ -178,7 +179,8 @@ begin
   update vm_worlds set named_graves = named_graves || jsonb_build_object(p_grave,
     jsonb_build_object('mob', p_mob, 'until', dead_mobs->p_mob)) where id = p_world;
   update vm_members set carried_name = null where world_id = p_world and character_id = p_char;
-  return v_loot || jsonb_build_object('named', true, 'items', vm_items_json(p_char), 'state', vm_naming(p_world, p_char));
+  return v_loot || jsonb_build_object('named', true, 'items', vm_items_json(p_char), 'crowns', vm_count(p_char, 'coin_crown'),
+                                     'state', vm_naming(p_world, p_char));
 end $$;
 
 do $$
