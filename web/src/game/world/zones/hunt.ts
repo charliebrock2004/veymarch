@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../../engine/tag";
 import { Batch, ChunkBatch, Scatter, boxUV, bushGeo, fernGeo, grassGeo, logGeo, mushroomGeo, place, rockGeo, stumpGeo, tint, treeGeo, type Cullable } from "../../engine/kit";
 import { fbm, lerp, rng, smoothPath, smoothstep } from "../../engine/noise";
 import { buildFieldTerrain } from "../../engine/terrain";
@@ -839,6 +840,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   const scatters: Cullable[] = [];
   const forest = new ChunkBatch(64, 140);
   const clutter = new ChunkBatch(64, 100);
+  clutter.cat = "prop";
   scatters.push(forest, clutter);
   const pines = [1, 2, 3].map((v) => {
     const t = treeGeo("pine", v + 40);
@@ -1034,7 +1036,7 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
       return geo;
     })();
     const mat = new THREE.MeshBasicMaterial({ map: mistTex(), color: 0xb4beb4, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide });
-    const mist = new THREE.Mesh(merged, mat);
+    const mist = tag(new THREE.Mesh(merged, mat), "fx");
     mist.renderOrder = 2;
     mist.name = "mist";
     root.add(mist);

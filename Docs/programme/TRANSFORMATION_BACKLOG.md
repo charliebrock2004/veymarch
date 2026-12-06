@@ -254,13 +254,14 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Task | Status | Where | Verified / missing |
 | --- | --- | --- | --- |
 | P0-02 | done | PR #2 | `DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI |
-| BENCH-01 | partial | PR #2 | V4-shape harness: ten views, one tier and viewport per run, whole-frame counts. Missing: `--run` modes, twelve views in `views.json`, `?bench=1`/`?freeze=1`, per-pass counts, the validation scene, the filed baseline |
+| BENCH-01 | partial | PR #6 | Per-pass counting, `--run`/`--tier`/`--views`, `views.json`, `?bench=1`, `?freeze=1`, `?fixed=1`, the test hooks. Checked (HEADLESS): (1) the validation scene gives the exact expected counts on all three tiers and runs in CI; (2) two Low traversals on one commit agree exactly, the 2% tolerance is removed; (4) cold runs for 144 of 144 cells filed as `Docs/perf/BENCH_BASELINE_2026-11-29_cold.md`. Missing: (3) the Low traversal does not reproduce the 2026-11-29 baseline within ±2%: views 3 and 4 match exactly, view 1 is 161 calls against 254 because the old figure was read from the Hearthfen bed after the cold open, and calls in views 2, 5 and 6 are −3.00%, +6.85% and +5.53% from content merged since `eb6ca56`. Not run: the `?view=` device path on a device |
+| BENCH-02 | partial | PR #6 | `engine/tag.ts` with its unit test; category and owner tags; `Docs/perf/BUDGET_ATTRIBUTION_2026-11-29.md` (HEADLESS): 96.1% or more of calls and triangles attributed in every cold cell at 1280×720; the 20 heaviest meshes per view; the P0-12, PERF-04, G-13 and G-12a cards carry their figures. Missing: every program mapped to a constructor: 128 of 167 are; 10 shadow depth programs, 26 post-pass programs and one Lambert program per tier have no material in the scene graph |
 | T-00 | partial | PR #2 | `rng.ts`, `?seed=N`, `__veyr.combatLog()`, unit test; every remaining `Math.random` is visual or ambient and listed in `rng.ts`. `qa.mjs --seed 1` now runs to the end (2 min) and writes its combat log. Missing: two identical logs. Two runs gave the same rolls in a different order (`4 4 6 4 4 6 4 4` against `4 4 4 4 6 5 4 4`), because which swing lands depends on real frame time; needs the fixed step from `?freeze=1` (BENCH-01) |
 | P0-04 | done | PR #2 | Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12) |
 | P0-05 | done | PR #2 | Smoke asserts no Google Fonts request and that a reload with the network off draws in Cinzel and Alegreya Sans. Deviation: the files come from `@fontsource` through the bundle (`/assets/`), not `web/public/fonts` |
 | P0-07 | done | PR #2 | CI ran on the `feature/` push |
 | P0-06 | done | PR #2 | Runs in CI. Renaming the `x` key that `vm_enter` returns makes it exit 1 on "position restored after reload"; restored, it exits 0 |
-| P0-08 | partial | PR #2 | Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
+| P0-08 | partial | PR #6 | The overlay lists calls and triangles by pass from the counter the benchmark reads (`createPassCounter`); percentile unit test in `npm test`; `perfLog(60)` download kept; with the overlay off and no `?bench=1` nothing is wrapped. Missing: the overlay screenshot at 390×844, the ≤ 0.2 ms cost with the overlay on (DESKTOP), one phone download |
 | E2E-02 | partial | PR #2, E2E-01 PR | 38 realm checkpoints (new character, every main-quest step, after each boss, all uniques) and a full codex JSON, each continuing to its next step; three single-player files written by the game's own "Save to file": the mill cache (`solo-export.mjs`), and after `q_cookie` and after `q_gate` as the campaign bot left them, all opened by the fixtures test under today's schema. Missing: single-player files after Act I (the bot has no routes there yet), and the single-player files are opened, not played on to their next step |
 | P0-11 | done | PR #2 | `fixtures.test.mjs` in `npm test`; renaming the `quests` column fails 2 of 3 tests; v1 fixtures are covered by `rpc.test.mjs` B14 |
 | MP-T0 | done | PR #5 | CI job `mp` runs four browser contexts against the local realm through MPT-01..22 in one job of 10 min 36 s, 8 min 24 s and 9 min 32 s on three consecutive CI runs of b17d0a2 (job limit 15), all 22 scenarios run each time; before the Playwright browser cache, one drawn frame in 40 once in play and shorter waits in the short run it took up to 14 min 24 s. `--deadline 9.5` reports a scenario not started by 9.5 minutes as not run rather than overrunning; `forge.test.mjs` in `npm test` asserts `forge()` is absent from the production bundle. Deviations from the specification §2.1: render-light mode is the `__veyr.renderMin()` hook armed by the driver, not `?test=1&render=min`; message counters are taken by the driver at each socket and `net()` reports `lease`, `q`, `stale` and `snapAge` as null |
@@ -342,7 +343,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | BENCH-01 / QA / 0 |
-| Status | **partial** (PR #2): V4-shape harness: ten views, one tier and viewport per run, whole-frame counts. Missing: `--run` modes, twelve views in `views.json`, `?bench=1`/`?freeze=1`, per-pass counts, the validation scene, the filed baseline |
+| Status | **partial** (PR #6): Per-pass counting, `--run`/`--tier`/`--views`, `views.json`, `?bench=1`, `?freeze=1`, `?fixed=1`, the test hooks. Checked (HEADLESS): (1) the validation scene gives the exact expected counts on all three tiers and runs in CI; (2) two Low traversals on one commit agree exactly, the 2% tolerance is removed; (4) cold runs for 144 of 144 cells filed as `Docs/perf/BENCH_BASELINE_2026-11-29_cold.md`. Missing: (3) the Low traversal does not reproduce the 2026-11-29 baseline within ±2%: views 3 and 4 match exactly, view 1 is 161 calls against 254 because the old figure was read from the Hearthfen bed after the cold open, and calls in views 2, 5 and 6 are −3.00%, +6.85% and +5.53% from content merged since `eb6ca56`. Not run: the `?view=` device path on a device |
 | Priority | P0 |
 | Player-visible outcome | None directly (it makes every graphics and performance claim checkable) |
 | Existing problem | No repeatable benchmark. V4 counts were taken in one traversal session; Medium counts are suspect because `renderer.info` resets per render call on multi-pass frames |
@@ -368,6 +369,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | BENCH-02 / QA / 0 |
+| Status | **partial** (PR #6): `engine/tag.ts` with its unit test; category and owner tags; `Docs/perf/BUDGET_ATTRIBUTION_2026-11-29.md` (HEADLESS): 96.1% or more of calls and triangles attributed in every cold cell at 1280×720; the 20 heaviest meshes per view; the P0-12, PERF-04, G-13 and G-12a cards carry their figures. Missing: every program mapped to a constructor: 128 of 167 are; 10 shadow depth programs, 26 post-pass programs and one Lambert program per tier have no material in the scene graph |
 | Priority | P0 |
 | Player-visible outcome | None directly; tells Stage 2 exactly what to cut |
 | Existing problem | The causes of 254 calls / 779k triangles and of 36 vs 108 programs are unattributed |
@@ -497,7 +499,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Field | Content |
 | --- | --- |
 | ID / lane / stage | P0-08 / UI / 0 |
-| Status | **partial** (PR #2): Overlay, percentiles, `perfLog(60)` download; counts match `renderer.info`. Missing: counts by pass (needs BENCH-01 per-pass counters) and the percentile unit test |
+| Status | **partial** (PR #6): The overlay lists calls and triangles by pass from the counter the benchmark reads (`createPassCounter`); percentile unit test in `npm test`; `perfLog(60)` download kept; with the overlay off and no `?bench=1` nothing is wrapped. Missing: the overlay screenshot at 390×844, the ≤ 0.2 ms cost with the overlay on (DESKTOP), one phone download |
 | Priority | P0 |
 | Player-visible outcome | Developers and testers can see performance on any device |
 | Existing problem | No in-game performance readout |
@@ -1635,7 +1637,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Automated tests | Harness sweep |
 | Visual evidence | Before/after at the views it touches, Low and High, 844×390 and 1280×720 (README §7) |
 | Device / human testing | — |
-| Performance | Per BENCH-02 estimate; reported in the PR |
+| Performance | BENCH-02 ceiling, `Docs/perf/BUDGET_ATTRIBUTION_2026-11-29.md` §6 (HEADLESS, cold, 1280×720): actors are 86 calls / 51,998 triangles in view 11 and 136 / 76,169 in view 12 at Low (main pass), 177 / 104,460 and 275 / 152,430 at Medium (main and shadow); this is the most culling can remove, the saving is the off-screen part of it and is reported in the PR |
 | Save compatibility | — |
 | Security | — |
 | Rollback / flag | `veyrmarch.ff.cullactors` |
@@ -1685,7 +1687,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Automated tests | Unit + bench |
 | Visual evidence | Refactor compare |
 | Device / human testing | — |
-| Performance | Program count reported per tier |
+| Performance | BENCH-02 prediction, `Docs/perf/BUDGET_ATTRIBUTION_2026-11-29.md` §6 (HEADLESS, cold, 1280×720): cold Hearthfen programs 33 → 32 at Low, 65 → 61 at Medium, 69 → 65 at High (4, 7 and 7 programs carry a number in the key, over 3 feature sets); program count reported per tier |
 | Save compatibility | — |
 | Security | — |
 | Rollback / flag | — |
@@ -1710,7 +1712,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Automated tests | Bench |
 | Visual evidence | Refactor compare |
 | Device / human testing | — |
-| Performance | Core purpose |
+| Performance | Core purpose. BENCH-02 ceiling, `Docs/perf/BUDGET_ATTRIBUTION_2026-11-29.md` §6 (HEADLESS, cold, 1280×720): building and prop draws at Low are 21 of 161 calls in view 1, 33 in view 2, 55 in view 3, 45 in view 4, 14 in view 5, 38 in view 6, 85 in view 7, 49 in view 11; merging removes these less one call per material and chunk. View 1 measures 161 calls cold, so its ≤ 160 interim target needs 1 call |
 | Save compatibility | — |
 | Security | — |
 | Rollback / flag | `veyrmarch.ff.staticbatch` |
@@ -1735,7 +1737,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | Automated tests | Bench |
 | Visual evidence | Dolly capture |
 | Device / human testing | — |
-| Performance | Merge time ≤ +30% per chunk |
+| Performance | Merge time ≤ +30% per chunk. BENCH-02 floor, `Docs/perf/BUDGET_ATTRIBUTION_2026-11-29.md` §6 (HEADLESS, cold, 1280×720): foliage is 436,056 of 646,064 main-pass triangles in view 1 at Low and 462,535 of 754,906 in view 2; with every foliage chunk at 35% the views would be 362,628 and 454,258, so LOD1 alone cannot reach ≤ 250k and the impostors must carry the rest |
 | Save compatibility | — |
 | Security | — |
 | Rollback / flag | `veyrmarch.ff.chunklod` |

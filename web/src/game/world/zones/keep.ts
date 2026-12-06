@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../../engine/tag";
 import { Batch, boxUV, merge, place, prep, rockGeo, tint, treeGeo } from "../../engine/kit";
 import { fbm, noise2, rng } from "../../engine/noise";
 import { ZONES } from "../../data/zones.ts";
@@ -868,7 +869,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     }
     g.setAttribute("color", new THREE.BufferAttribute(col_, 3));
     const geo = inward(g);
-    const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false }));
+    const sky = tag(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false })), "sky");
     sky.position.set(X, -10, 70);
     sky.renderOrder = -1;
     sky.frustumCulled = false;
@@ -901,6 +902,7 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
   );
   rain.frustumCulled = false;
   rain.name = "rain";
+  tag(rain, "fx");
   root.add(rain);
   // a little splash shimmer on the arena floor (glows that never move)
   for (let k = 0; k < 6; k++) {

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
@@ -133,6 +134,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   const kinds: TreeKind[] = ["oak", "beech", "pine", "young"];
   const forest = new ChunkBatch(64, 180);
   const clutter = new ChunkBatch(64, 120);
+  clutter.cat = "prop";
   scatters.push(forest, clutter);
   const treeGeos: Record<string, ReturnType<typeof treeGeo>[]> = {};
   for (const k of kinds) treeGeos[k] = [0, 1].map((v) => treeGeo(k, v + 1));
@@ -294,7 +296,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       parts.push(g);
     }
     const merged = mergeGeometries(parts, false)!;
-    const m = new THREE.Mesh(merged, shaftMat);
+    const m = tag(new THREE.Mesh(merged, shaftMat), "fx");
     m.renderOrder = 3;
     m.frustumCulled = false;
     root.add(m);
@@ -362,7 +364,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, waterMat);
+    const m = tag(new THREE.Mesh(g, waterMat), "water");
     m.receiveShadow = true;
     m.renderOrder = 2;
     root.add(m);
@@ -478,7 +480,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       }`,
   });
   col.box(GATE.x, 0, 1.4, 6.8, 0, () => !state.gate(), "seal");
-  const seal = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 9.4), sealMat);
+  const seal = tag(new THREE.Mesh(new THREE.PlaneGeometry(6.4, 9.4), sealMat), "fx");
   seal.position.set(GATE.x - 0.4, gy + 4.6, 0);
   seal.rotation.y = Math.PI / 2;
   seal.renderOrder = 6;
@@ -529,7 +531,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       const tall = grassGeo(id.length * 7, 22, 1.2);
       const c = tall.getAttribute("color");
       for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 1.25, c.getY(i) * 1.12, c.getZ(i) * 0.75);
-      const m = new THREE.Mesh(tall, M.grass);
+      const m = tag(new THREE.Mesh(tall, M.grass), "foliage");
       m.scale.setScalar(1.4);
       g.add(m);
       const f2 = flowerGeo(id.length * 3);
@@ -974,7 +976,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     far.add(ring);
     const farMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
     hazeMats.push(farMat);
-    const baked = flatten(far, farMat);
+    const baked = tag(flatten(far, farMat), "sky");
     baked.name = "far";
     baked.frustumCulled = false;
     root.add(baked);
