@@ -1824,6 +1824,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (mode !== "play") return "not playing";
     if (z === "over" || z === "castle") return "protected zone";
     if (z === P.zone) return "current zone";
+    if (travelling || fadeCb) return "travel pending";
     if (zoneLoads.has(z)) return "zone load pending";
     if (now - (lastZonePresent.get(z) ?? now) < 120_000) return "visited within 120s";
     if ([...(online?.remotes.values() ?? [])].some((r) => r.state.zone === z && r.live(performance.now()))) return "remote peer";
