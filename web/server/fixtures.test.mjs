@@ -154,9 +154,18 @@ test("the device's own record keeps every field", async () => {
   const { codex } = read("codex.json");
   const store = new Map([["veyrmarch.codex.fixture", JSON.stringify(codex)]]);
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  const { loadCodex } = await import("../src/game/data/codex.ts");
+  const { loadCodex, saveCodex } = await import("../src/game/data/codex.ts");
   const got = loadCodex("fixture");
   for (const [k, v] of Object.entries(codex)) assert.deepEqual(got[k], v, "codex." + k);
+  assert.equal(Object.hasOwn(codex, "survey"), false, "untouched legacy fixture");
+  assert.deepEqual(got.survey, {});
+  const { revealSurvey } = await import("../src/game/data/discovery.ts");
+  assert.equal(revealSurvey(got.survey, "over", 0, 0), true);
+  assert.equal(revealSurvey(got.survey, "kingdom", 3000, 0), true);
+  saveCodex("fixture", got);
+  assert.deepEqual(loadCodex("fixture").survey, got.survey);
+  assert.deepEqual(loadCodex("fixture").z, codex.z);
+  assert.deepEqual(loadCodex("other-character").survey, {});
 });
 
 const soloFiles = readdirSync(new URL("solo/", dir)).filter((f) => f.endsWith(".veyrsave")).sort();

@@ -421,3 +421,10 @@
 
 - Startup and pending zone travel now show procedural region art, the existing zone lore line and a progress indicator. Cached zones skip the overlay; the existing transition and location notice are unchanged.
 - `web/scripts/zone-loading.mjs` checks a held lazy request and immediate removal at readiness, and captures 1280×720, 390×844 and 844×390 in headless Chromium. These are viewport checks, not real-device measurements. No assets, save data or multiplayer messages were added.
+## 2026-12-06 — U-11: Painted map with discovery
+
+- Task: U-11
+- What changed: A procedural parchment map with fog and inspectable pins. Survey follows the character in solo and online play, skips the cold open, and keeps undiscovered people and shops unnamed. A separate landscape map button preserves the overlapping interaction prompt.
+- Files: `web/src/ui/PaintedMap.tsx`, `web/src/ui/mapPaint.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/src/game/Game.ts`, `web/src/game/data/{chart,codex,discovery}.ts`, fixtures and map tests.
+- Tests run: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:assets`, `node scripts/map.mjs` on Vite preview, and `node scripts/map-online.mjs` on a local realm.
+- Not done: Physical-device checks and performance budgets; browser screenshots use headless Chromium/SwiftShader.

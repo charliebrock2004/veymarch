@@ -7464,6 +7464,11 @@
    "partial",
    "feature/U-05-loading-screens",
    "Boot and pending zone travel show procedural regional art, existing ZONES lore and determinate or indeterminate progress. The UI follows the original load promise; cached travel has no loading screen. The browser check covers startup and a cold and cached road at 1280\u00d7720, 390\u00d7844 and 844\u00d7390. No new assets, save changes or multiplayer payload changes. Not merged; no real-device pass."
+  ],
+  "U-11": [
+   "partial",
+   "feature/U-11-painted-map",
+   "Procedural painted map with fog, inspectable pins and per-character Codex survey. Fixture tests cover legacy saves and populated round trips; browser tests cover keyboard, mouse and touch with screenshots at 1280\u00d7720, 390\u00d7844 and 844\u00d7390, including the short-landscape map opener. A local realm test verifies online character isolation and reconnect persistence. Missing: device performance budgets have not been measured"
   ]
  }
 }
