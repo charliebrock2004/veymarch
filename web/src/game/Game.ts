@@ -298,6 +298,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // frame in every run.
   const FIXED = QS.get("fixed") === "1" && (QS.has("seed") || BENCH);
   const HOLD = FIXED && QS.get("hold") === "1";
+  const BATCH_STEPS = BENCH && HOLD && QS.get("batchSteps") === "1";
   const zoneUnloadEnabled = (() => {
     try {
       return localStorage.getItem("veyrmarch.ff.zoneUnload") === "1";
@@ -2229,6 +2230,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (n.growTree) chopping = true;
       rpc<{ items: StackJson[]; item: string; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id })
         .then((r) => {
+          if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ node: r.node, item: r.item, now: r.now }));
           setItems(r.items);
           const rg = Math.max(0, (Date.parse(r.node.regrow_at) - Date.parse(r.now)) / 1000);
           nodeState.set(n.id, { left: r.node.left, regrow: rg });
@@ -2238,6 +2240,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!hasEdge() && countOf(items, "mat_flint") >= 2 && countOf(items, "mat_wood") >= 1) say("Enough for a knife. Open the bag → Craft.");
         })
         .catch((e: Error) => {
+          if (BENCH && n.growTree) console.debug("[vm_gather]", JSON.stringify({ id: n.id, error: e.message }));
           if (/spent/.test(e.message)) {
             nodeState.set(n.id, { left: 0, regrow: 75 });
             say("Someone got there first. The node is spent for now.");
@@ -4362,7 +4365,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         benchGate--;
         cull();
       }
-    } else draw(rdt);
+    } else if (!BATCH_STEPS || (!held && stepLeft === 0)) draw(rdt);
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
