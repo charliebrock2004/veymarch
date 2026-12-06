@@ -46,7 +46,7 @@ async function sheet(dir) {
 
 // ------------------------------------------------------------------ capture
 async function capture() {
-  if (flag("baseline") && SCENES_FILE !== DEFAULT_SCENES_FILE && !/^[^-]/.test(arg("out", ""))) {
+  if (flag("baseline") && SCENES_FILE !== DEFAULT_SCENES_FILE && !/^[^-]/.test(arg("out") ?? "")) {
     throw new Error("--baseline with --scenes-file needs --out DIR: the stored baseline is the standard vq-scenes.json set");
   }
   const url = arg("url", "http://127.0.0.1:4173/");
