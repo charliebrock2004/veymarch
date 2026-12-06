@@ -214,7 +214,10 @@ input {
   color: var(--c-text);
   background: var(--bg);
 }
-.vm-loading-travel { pointer-events: none; }
+.vm-loading-travel {
+  align-content: start;
+  padding-block-start: calc(clamp(24px, 10vh, 92px) + var(--sat));
+}
 .vm-loading-art {
   position: absolute;
   inset: 0 0 0 auto;
@@ -286,9 +289,17 @@ input {
   .vm-loading-meter progress:indeterminate { animation: vm-loading-sweep 1.3s ease-in-out infinite alternate; }
 }
 @keyframes vm-loading-sweep { to { background-position: right; } }
+@media (orientation: landscape) {
+  .vm-loading-travel .vm-loading-copy { max-width: min(34rem, 40vw); }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .vm-loading-travel { padding-block-start: calc(var(--sp-5) + var(--sat)); }
+  .vm-loading-travel h1 { font-size: var(--fs-h2); }
+}
 @media (orientation: portrait) {
   .vm-loading-art { width: 100%; height: 80%; }
   .vm-loading::before { background: linear-gradient(0deg, var(--bg) 16%, transparent 69%); }
+  .vm-loading-travel::before { background: linear-gradient(180deg, var(--bg) 10%, transparent 64%, var(--bg)); }
   .vm-loading-copy h1 { font-size: clamp(var(--fs-h2), 8vw, var(--fs-h1)); }
 }
 
@@ -965,6 +976,11 @@ input {
   height: 230px;
   z-index: 7;
   pointer-events: none;
+}
+.vm-root:has(> .vm-loading-travel) :is(.vm-cluster, .vm-stick) { z-index: 62; }
+.vm-root:has(> .vm-loading-travel) .vm-stick-ghost {
+  pointer-events: auto;
+  touch-action: none;
 }
 .vm-btn {
   position: absolute;

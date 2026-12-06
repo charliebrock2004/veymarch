@@ -7,7 +7,7 @@ import { arg, open, OX } from "./lib/harness.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
-const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 1280, height: 720, serviceWorkers: "block" });
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 1280, height: 720, touch: true, serviceWorkers: "block" });
 const { page, V } = h;
 const loading = page.locator(".vm-loading");
 const timeout = 120_000;
@@ -53,26 +53,31 @@ try {
   assert.equal((await V("state")).zone, "kingdom");
   assert.equal(await loading.locator("svg").count(), 1);
   console.log("ok   first road entry: Blackwood art, approved lore and indeterminate progress while the zone is pending");
-  for (const name of ["Dodge", "Block"]) {
-    const reachable = await page.getByRole("button", { name, exact: true }).evaluate((button) => {
-      const { x, y, width, height } = button.getBoundingClientRect();
-      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-    });
-    assert(reachable, `${name} must receive pointer input while travel is pending`);
-  }
-  console.log("ok   pending travel: Dodge and Block can receive pointer input");
-
   for (const [width, height] of [[1280, 720], [390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });
-    const fits = await loading.evaluate((screen) => {
+    const layout = await loading.evaluate((screen) => {
       const copy = screen.querySelector(".vm-loading-copy").getBoundingClientRect();
       const meter = screen.querySelector("progress").getBoundingClientRect();
       const within = (r) => r.left > 0 && r.right < innerWidth && r.top > 0 && r.bottom < innerHeight;
-      return within(copy) && within(meter) && screen.scrollHeight === screen.clientHeight;
+      const atCenter = (r) => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const overlapsCopy = (r) => r.left < copy.right && copy.left < r.right && r.top < copy.bottom && copy.top < r.bottom;
+      const controls = [...document.querySelectorAll(".vm-cluster .vm-btn, .vm-stick-ghost")];
+      return {
+        fits: within(copy) && within(meter) && screen.scrollHeight === screen.clientHeight,
+        controls: controls.filter((control) => {
+          const box = control.getBoundingClientRect();
+          return !within(box) || !control.contains(atCenter(box)) || overlapsCopy(box);
+        }).map((control) => control.className),
+        controlsFound: controls.length,
+        overlayReceivesInput: screen.contains(atCenter(meter)) && screen.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2)),
+      };
     });
-    assert(fits, `loading copy and progress must fit ${width}×${height}`);
+    assert(layout.fits, `loading copy and progress must fit ${width}×${height}`);
+    assert(layout.controlsFound >= 5, "expected the combat buttons and touch stick to be mounted");
+    assert.deepEqual(layout.controls, [], `controls must be visible, tappable, and clear of loading copy at ${width}×${height}`);
+    assert(layout.overlayReceivesInput, `loading screen must block taps outside the controls at ${width}×${height}`);
     if (out) await page.screenshot({ path: join(out, `zone-loading-${width}x${height}.png`), timeout });
-    console.log(`ok   ${width}×${height}: loading copy and progress fit viewport`);
+    console.log(`ok   ${width}×${height}: loading copy and progress clear the tappable controls; the overlay blocks other taps`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
 
