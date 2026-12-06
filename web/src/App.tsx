@@ -3,6 +3,7 @@ import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { chartPoint, type Chart } from "./game/data/chart";
+import { LOAD_LIMIT } from "./game/rules";
 import { Controls } from "./ui/Controls";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -725,6 +726,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
+        {hud.waystoneNote && <p className="vm-sub" role="status">{hud.waystoneNote}</p>}
         {tab === "bag" ? (
           <div className="vm-bag">
             <div className="vm-gear vm-scroll">
@@ -744,6 +746,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>Health {hud.hp}/{hud.maxHp}</span>
                 <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
                 <span>Crowns {hud.crowns}</span>
+                {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
+                {hud.homeTravel && (hud.online?.solo
+                  ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
+                  : <span>Home Stone · Single Player only</span>)}
                 {sets.map(([k, b]) => (
                   <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
                 ))}
@@ -1008,7 +1014,7 @@ function TravelMap({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
-        <p className="vm-sub">{m.here ? "Rested. Travel to any shrine you have found, or close to stay." : "Rest at a shrine to travel."}</p>
+        <p className="vm-sub" role="status">{hud.waystoneNote || (m.here ? "Travel to a waystone or shrine you have found, or close to stay." : "Rest at a shrine to travel.")}</p>
         <div className="vm-journal vm-scroll">
           <ChartView c={m.chart} />
           <h3 className="vm-chart-name">Shrines</h3>

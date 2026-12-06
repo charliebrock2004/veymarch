@@ -7,6 +7,8 @@ import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
 import { bannerTex, blockTex, glowTex, shaftTex, signTex, waterNormalTex } from "../engine/textures";
 import { Colliders } from "./collide";
+import { NODE_DEFS } from "../data/world";
+import { treeNodes } from "./nodes";
 import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
@@ -585,7 +587,11 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   };
   const flintSpots = [creekAt(-6, -3.2), creekAt(13, 3.4), creekAt(-24, -3.4), creekAt(30, -3.2)];
   flintSpots.forEach(([x, z], i) => mkNode("flint_" + i, "flint", x, z, 3));
-  for (const [i, [x, z]] of ([[-9, 35], [10.5, 37], [-13, 61], [21, 67], [-6.5, 88]] as [number, number][]).entries()) mkNode("wood_" + i, "wood", x, z, 3);
+  mkNode("wood_0", "wood", -9, 35, 3);
+  const wood = NODE_DEFS.filter((d) => d.zone === "over" && d.kind === "wood").slice(1);
+  nodes.push(...treeNodes(M, root, col, [[10.5, 37], [-13, 61], [21, 67], [-6.5, 88]].map(([x, z], i) => ({
+    d: wood[i], x, y: h(x, z), z,
+  }))));
   for (const [i, [x, z]] of ([[-6.5, 31.5], [-16, 52], [11, 76], [25, 92], [-30, 102], [8, 24]] as [number, number][]).entries()) mkNode("fibre_" + i, "fibre", x, z, 3);
   for (const [i, [x, z]] of ([[15, 55], [-25, 75], [35, 121]] as [number, number][]).entries()) mkNode("stone_" + i, "stone", x, z, 3);
   const copperSpots = [creekAt(0, 2.3), creekAt(-31, 2.8), creekAt(22, -2.9), creekAt(46, 3)];
@@ -1006,4 +1012,3 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     inRiver, groundAt,
   };
 }
-

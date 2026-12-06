@@ -1,10 +1,40 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ITEMS } from "./content.ts";
-import { HEAL_CAP, addItem, canMine, consume, gateOpen, grantUniques, healCount, roomFor, strikeDamage, tryCraft } from "./rules.ts";
+import { mayRecall } from "./data/home.ts";
+import { HEAL_CAP, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, gateOpen, gatherFits, grantUniques, healCount, packLoad, roomFor, strikeDamage, tryCraft } from "./rules.ts";
 
 let n = 0;
 const uid = () => "u" + ++n;
+
+test("axes shorten a chop by tier; a pick does not", () => {
+  const pick = addItem([], "wpn_soulbreaker_pick", 1, uid);
+  const iron = addItem(pick, "wpn_iron_axe", 1, uid);
+  const grave = addItem(iron, "wpn_graveiron_axe", 1, uid);
+  assert.equal(chopSeconds(pick), chopSeconds([]));
+  assert.ok(chopSeconds(iron) < chopSeconds(pick));
+  assert.ok(chopSeconds(grave) < chopSeconds(iron));
+});
+
+test("an overloaded bag keeps existing items and leaves enough starter flint and wood available", () => {
+  const items = addItem([], "mat_stone", LOAD_LIMIT + 1, uid);
+  const saved = structuredClone(items);
+  assert.equal(packLoad(items), LOAD_LIMIT + 1);
+  assert.equal(gatherFits(items, "mat_fibre", true), false);
+  assert.equal(gatherFits(items, "mat_wood", false), false);
+  assert.equal(gatherFits(items, "mat_wood", true), true);
+  assert.equal(gatherFits(items, "mat_flint", true), true);
+  assert.equal(gatherFits(addItem(items, "mat_flint", 2, uid), "mat_flint", true), false);
+  assert.equal(gatherFits(consume(items, "mat_stone", 2)!, "mat_fibre", false), true);
+  assert.deepEqual(items, saved);
+});
+
+test("recall requires a lull, with no enemy in pursuit or active boss", () => {
+  assert.equal(mayRecall(0, false, false), true);
+  assert.equal(mayRecall(0.01, false, false), false);
+  assert.equal(mayRecall(0, true, false), false);
+  assert.equal(mayRecall(0, false, true), false);
+});
 
 test("stone knife consumes flint and wood once", () => {
   n = 0;
