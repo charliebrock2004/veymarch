@@ -80,7 +80,6 @@ export type PortalDef = {
   chapter?: 2;
 };
 
-
 export const PORTALS: PortalDef[] = [
   { id: "over_castle", from: "over", x: 0, z: 163.5, r: 3.2, to: "castle", tx: 0, tz: 4, tyaw: 0, label: "Enter Cookie's Castle" },
   { id: "castle_over", from: "castle", x: 0, z: 2.2, r: 2.4, to: "over", tx: 0, tz: 161, tyaw: Math.PI, label: "Leave the castle" },

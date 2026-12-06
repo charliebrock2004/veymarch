@@ -5449,12 +5449,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags },
       };
     },
-    /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
     /** MP-10: the realm's content version as this client holds it, and whether a road is open to it (`chapter`: shut only for want of that content) */
     chapter: (portal?: string) => {
       const p = PORTALS.find((x) => x.id === portal);
       return { content: online ? online.content : null, portal: p ? { open: portalOpen(p), chapter: chapterShut(p), text: portalOpen(p) ? p.label : shutText(p) } : null };
     },
+    /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
     encounter: (id: string) => {
       const b = bosses.get(id);
       return online ? { server: online.boss[id] ?? null, n_locked: null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
