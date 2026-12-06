@@ -87,6 +87,36 @@ test("shared data is consistent: every id points at something real", () => {
   assert.equal(new Set(keys).size, keys.length, "spawn keys are unique");
 });
 
+test("the new Hearthfen jobs are offered at their levels after the bell and use local objectives", () => {
+  const afterBell: QuestBook = { q_bell: { s: 3, b: 0, done: true } };
+  for (const [id, giver, level, steps] of [
+    ["q_first_hearth", "v3", 2, ["reach", "reach", "talk"]],
+    ["q_stilt_camp", "v2", 3, ["reach", "kill", "talk"]],
+    ["q_bridge_timber", "bramble", 2, ["reach", "talk"]],
+  ] as const) {
+    const q = QUESTS.find((x) => x.id === id)!;
+    assert.equal(q.main, false);
+    assert.equal(q.shared, true);
+    assert.equal(q.level, level);
+    assert.equal(canStart({}, q, level), false);
+    assert.equal(canStart(afterBell, q, level - 1), false);
+    assert.equal(npcBusiness(afterBell, giver, level, ctx()), null);
+    const offer = npcBusiness(afterBell, giver, level, ctx({ act1Missions: true }));
+    assert.equal(offer?.kind === "offer" && offer.quest.id, id);
+    assert.deepEqual(q.steps.map((step) => step.k), steps);
+    for (const step of q.steps) {
+      if (step.k === "reach") {
+        assert.equal(step.zone, "over");
+        assert.equal(looksDone(step, { s: 0, b: 0, done: false }, ctx({ x: step.x, z: step.z })), true);
+        assert.equal(looksDone(step, { s: 0, b: 0, done: false }, ctx({ x: step.x! + step.r! + 1, z: step.z })), false);
+      }
+      if (step.k === "kill") assert.ok(MOB_SPAWNS.filter(([, kind, , , zone]) => kind === step.kind && zone === "over").length >= step.n!);
+    }
+  }
+  assert.equal(npcBusiness(afterBell, "corrin", 2, ctx({ act1Missions: true })), null, "Corrin's barter remains available");
+  assert.equal(SHOPS.some((shop) => shop.keeper === "bramble"), false);
+});
+
 test("levels and boss health scale sensibly", () => {
   assert.equal(levelOf(0), 1);
   assert.equal(levelOf(LEVEL_XP[1]), 2);
@@ -148,7 +178,7 @@ test("between quests: after the Green Gate, the Castellan's work in Harrenvale c
 });
 
 test("between quests: below the advised level the main road is still offered, with its warning (CP-08)", () => {
-  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn");
+  const book = done("q_bell", "q_cookie", "q_gate", "q_wolves", "q_mara", "q_penn", "q_first_hearth", "q_stilt_camp", "q_bridge_timber");
   const w = nextWork(book, ctx({ level: 3, zone: "kingdom" }), home);
   assert.equal(w?.kind, "talk");
   assert.equal(w?.quest.id, "q_collar");

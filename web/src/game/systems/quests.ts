@@ -21,7 +21,11 @@ export type QuestCtx = {
   kills: (kind: string) => number;
   /** paid for this boss in this world (its flag is set and the reward came) */
   boss: (id: string) => boolean;
+  act1Missions?: boolean;
 };
+
+const ACT1_MISSIONS = new Set(["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]);
+const canOffer = (q: QuestDef, ctx: QuestCtx) => !!ctx.act1Missions || !ACT1_MISSIONS.has(q.id);
 
 export const isActive = (book: QuestBook, id: string) => !!book[id] && !book[id].done;
 export const isDone = (book: QuestBook, id: string) => !!book[id]?.done;
@@ -107,7 +111,7 @@ export function npcBusiness(book: QuestBook, npc: string, level: number, ctx: Qu
     const ready = step.k === "talk" || anyCount(ctx, step.item!) >= (step.n ?? 1);
     return { kind: "step", quest: q, step, ready };
   }
-  for (const q of QUESTS) if (q.giver === npc && q.offer.length && canStart(book, q, level)) return { kind: "offer", quest: q };
+  for (const q of QUESTS) if (q.giver === npc && q.offer.length && canOffer(q, ctx) && canStart(book, q, level)) return { kind: "offer", quest: q };
   return null;
 }
 
@@ -129,7 +133,7 @@ export type NextWork =
   | { kind: "level"; quest: QuestDef };
 
 export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string) => ZoneId | null = () => null): NextWork | null {
-  const open = QUESTS.filter((q) => !book[q.id] && q.requires.every((r) => isDone(book, r)));
+  const open = QUESTS.filter((q) => !book[q.id] && canOffer(q, ctx) && q.requires.every((r) => isDone(book, r)));
   if (!open.length) return null;
   const here = (q: QuestDef) => giverZone(q.giver) === ctx.zone;
   // work you can take now: the main road first, then whoever is nearby; otherwise the lowest level away

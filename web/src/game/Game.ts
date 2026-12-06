@@ -696,6 +696,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     names: Set<string>;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
+    act1Missions: boolean;
   };
   let online: Online | null = null;
   const soloSession = () => !online || online.realm.solo;
@@ -5208,6 +5209,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function questCtx(): QuestCtx {
     return {
       level, zone: P.zone, x: P.x, z: P.z,
+      act1Missions: online?.act1Missions ?? false,
       count: (id) => countOf(items, id),
       charFlag: (f) => (f === "talked" ? flags.talked : f === "ember" ? flags.ember : false),
       worldFlag: (f) => !!worldFlags[f] || !!(flags as Record<string, boolean>)[f],
@@ -5965,7 +5967,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
+        act1Missions: realm.solo,
       };
+      const session = online;
+      if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
+        if (online === session && available === true) {
+          session.act1Missions = true;
+          push();
+        }
+      }).catch(() => {});
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;

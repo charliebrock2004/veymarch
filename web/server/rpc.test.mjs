@@ -1458,6 +1458,39 @@ test("GP-quests: the data marks party missions, and none of them asks anything p
   }
 });
 
+test("Act I: Edda's mission starts for both players and pays both once after the camp is clear", async () => {
+  const { a, b } = await duo("StiltCamp");
+  const mission = QUESTS.find((x) => x.id === "q_stilt_camp");
+  const { id, rewards } = mission;
+  for (const s of [a, b]) await setXp(s.c.id, LEVEL_XP[mission.level - 1]);
+  assert.equal((await q(a, id, "start")).party, 1);
+  assert.deepEqual(await questOf(b, id), { s: 0, b: 0, done: false });
+  await assert.rejects(q(b, id, "step"), /not yet/i);
+  const camp = mission.steps[0];
+  await place(b.c.id, a.w.id, camp.zone, camp.x, camp.z);
+  assert.equal((await q(b, id, "step")).party, 1);
+  assert.equal((await questOf(a, id)).s, 1);
+  for (const [killer, other, key] of [[a, b, "g1"], [b, a, "g2"]]) {
+    const [, , x, z, zone] = MOB_SPAWNS.find((s) => s[0] === key);
+    await place(other.c.id, a.w.id, zone, x, z);
+    assert.equal((await loot(killer, key)).shared, 1);
+    if (key === "g1") await assert.rejects(q(b, id, "step"), /not yet/i);
+  }
+  assert.equal((await q(b, id, "step")).step, 2);
+  assert.equal((await questOf(a, id)).s, 2);
+  const before = await Promise.all([me(a), me(b)]);
+  await db.pg.query("update vm_characters set quests = jsonb_set(quests, array[$1, 'at'], '0') where id = $2", [id, a.c.id]);
+  assert.equal((await q(a, id, "step")).done, true);
+  await assert.rejects(q(b, id, "step"), /done/i);
+  for (const [i, s] of [a, b].entries()) {
+    const after = await me(s);
+    assert.equal(after.quests[id].done, true);
+    assert.equal(after.xp - before[i].xp, rewards.xp);
+    assert.equal(after.crowns - before[i].crowns, rewards.crowns);
+    for (const [item, n] of rewards.items) assert.equal(count(after.items, item) - count(before[i].items, item), n);
+  }
+});
+
 test("GP-quests: one player takes a party mission and the eligible party has it; a second take is refused", async () => {
   const { a, b } = await duo("Take");
   const r = await q(a, "q_wolves", "start");
@@ -1590,7 +1623,7 @@ test("GP-quests: the owner's migration matches schema.sql and can be run twice",
   const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
   assert.equal(fns.length, 6);
   for (const f of fns) assert.ok(schema.includes(f), f.slice(0, 60));
-  await db.exec(`update vm_quests set def = def - 'shared'`);
+  await db.exec(`update vm_quests set def = def - 'shared' where id in ('q_wolves', 'q_oath', 'q_patrol', 'q_hounds', 'q_witches')`);
   await db.exec(mig);
   await db.exec(mig);
   const rows = (await db.pg.query(`select id from vm_quests where (def->>'shared')::boolean order by id`)).rows.map((r) => r.id);

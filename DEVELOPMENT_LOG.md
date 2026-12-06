@@ -401,3 +401,8 @@
 - Files: `web/src/game/data/items.ts`, `web/src/game/rules.ts`, `web/src/game/rules.test.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/seed.sql`, `web/server/migrations/GP-craft_level.sql`, `web/server/rpc.test.mjs`
 - Owner SQL: `web/server/migrations/GP-craft_level.sql`, after `GP-heal_cap.sql` and before the new `seed.sql`; until it is run the realm crafts as today.
 - Sim: unchanged (the simulator does not read recipes); output identical before and after.
+## 2026-12-06 — GP-missions-act1: work around Hearthfen
+
+- Added three optional party jobs: Old Mabry's forest landmarks (L2), Edda's goblin stilt camp (L3), and Captain Bramble's Broken Kingsbridge inspection (L2). Existing quests and saves are unchanged; `npm run seed` mirrors the jobs into the realm.
+- EC-00: main-road and Normal profiles unchanged; all three jobs add 210 XP and 46 crowns to Completionist (Act I ends at L7 instead of L6; campaign end stays L22). See `Docs/design/sim/RESULTS_2026-12-06_act1_missions.md`.
+- Shared realms advertise availability only after the owner applies `web/server/migrations/GP-missions-act1.sql`; solo includes the missions immediately.
