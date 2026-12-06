@@ -87,6 +87,21 @@ insert into vm_zones (id, ox, indoor, min_x, max_x, min_z, max_z) values
   ('mine', 17000, true, -15, 15, 0, 87)
 on conflict (id) do update set ox = excluded.ox, indoor = excluded.indoor, min_x = excluded.min_x, max_x = excluded.max_x, min_z = excluded.min_z, max_z = excluded.max_z;
 
+insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family) values
+  ('gem_amethyst', 'Amethyst', 'mat', 50, 0, 3, 'none', '', 0, false, 0, 'uncommon', 30, ''),
+  ('gem_ruby', 'Ruby', 'mat', 50, 0, 6, 'none', '', 0, false, 0, 'rare', 90, ''),
+  ('gem_sapphire', 'Sapphire', 'mat', 50, 0, 5, 'none', '', 0, false, 0, 'rare', 60, ''),
+  ('mat_black_iron', 'Black Iron', 'mat', 99, 0, 6, 'none', '', 0, false, 0, 'rare', 40, ''),
+  ('mat_coal', 'Coal', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 5, ''),
+  ('mat_copper', 'Copper', 'mat', 99, 0, 3, 'none', '', 0, false, 0, 'common', 4, ''),
+  ('mat_gold', 'Gold Ore', 'mat', 99, 0, 5, 'none', '', 0, false, 0, 'uncommon', 24, ''),
+  ('mat_grave_iron', 'Grave Iron', 'mat', 99, 0, 7, 'none', '', 0, false, 0, 'rare', 60, ''),
+  ('mat_iron', 'Iron', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'common', 9, ''),
+  ('mat_silver', 'Silver Ore', 'mat', 99, 0, 4, 'none', '', 0, false, 0, 'uncommon', 14, ''),
+  ('mat_stone', 'Stone', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'common', 1, ''),
+  ('mat_tin', 'Tin Ore', 'mat', 99, 0, 2, 'none', '', 0, false, 0, 'common', 3, '')
+on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
+
 insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
   ('kingdom_mine', 'kingdom', 3111, 60, 3.5, 'mine', 17000, 4, null),
   ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null)
@@ -148,7 +163,23 @@ insert into vm_mine_defs (id, zone, x, z, tier, hits, drops, reset_seconds) valu
   ('seam_mine_blackiron_2', 'mine', 17003.306548108754, 71, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_mine_graveiron_0', 'mine', 16996.66855243863, 74, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
   ('seam_mine_graveiron_1', 'mine', 17005.15064295058, 80, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
-  ('seam_mine_graveiron_2', 'mine', 16996.78517453027, 83, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150)
+  ('seam_mine_graveiron_2', 'mine', 16996.78517453027, 83, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_tin_0', 'over', 64, 24, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_tin_1', 'over', 72, 31, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_silver_0', 'kingdom', 3127, 57, 4, 5, '[["mat_silver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_silver_1', 'kingdom', 3133, 66, 4, 5, '[["mat_silver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_tin_0', 'mine', 16997.932434288366, 11, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_tin_1', 'mine', 17000.24488908312, 26, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_tin_2', 'mine', 17005.42799021541, 37, 2, 4, '[["mat_tin",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_amethyst_0', 'mine', 17006.195505358064, 33, 3, 5, '[["gem_amethyst",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_amethyst_1', 'mine', 17004.293899164953, 47, 3, 5, '[["gem_amethyst",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_silver_0', 'mine', 17003.938648493615, 51, 4, 5, '[["mat_silver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_silver_1', 'mine', 17003.365123428153, 57, 4, 5, '[["mat_silver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_silver_2', 'mine', 16995.660747727245, 69, 4, 5, '[["mat_silver",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_gold_0', 'mine', 17003.00705477099, 68, 4, 6, '[["mat_gold",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_gold_1', 'mine', 17004.21622463102, 76, 4, 6, '[["mat_gold",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_sapphire_0', 'mine', 16996.994345449923, 78, 6, 7, '[["gem_sapphire",1],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_ruby_0', 'mine', 17006.330472590074, 86, 6, 7, '[["gem_ruby",1],["mat_stone",1]]'::jsonb, 150)
 on conflict (id) do update set zone = excluded.zone, x = excluded.x, z = excluded.z, tier = excluded.tier, hits = excluded.hits, drops = excluded.drops, reset_seconds = excluded.reset_seconds;
 
 revoke execute on function vm_mine(uuid, text, uuid, uuid, text, uuid) from public;

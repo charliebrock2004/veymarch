@@ -75,6 +75,8 @@ export type Codex = {
   nd?: string[];
   /** ore walls broken open */
   mg?: string[];
+  /** recipes and building pieces whose ingredients have been in hand (see systems/recipe-book.ts) */
+  rc?: string[];
   /** when this record was last saved (ms), to choose between the device copy and the save copy */
   at?: number;
   /** bounty boards posted so far */

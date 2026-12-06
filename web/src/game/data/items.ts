@@ -190,6 +190,14 @@ const LIST: ItemDef[] = [
   weapon("wpn_graveiron_dagger", "Grave Iron Dirk", "dagger", 28, 1.6, 7, 14, 7, 850, { rarity: "epic" }),
   armour("arm_gi_shield", "Grave Iron Ward", "off", 18, 7, 760, { moveset: "shield", family: "shield", rarity: "epic" }),
   mat("mat_boar_haunch", "Boar Haunch", 4, 0, "uncommon"),
+
+  // ---- the deep ores: mined from seams, smelted into bars at a homestead furnace
+  mat("mat_tin", "Tin Ore", 3, 2),
+  mat("mat_silver", "Silver Ore", 14, 4, "uncommon"),
+  mat("mat_gold", "Gold Ore", 24, 5, "uncommon"),
+  mat("gem_amethyst", "Amethyst", 30, 3, "uncommon", 50),
+  mat("gem_sapphire", "Sapphire", 60, 5, "rare", 50),
+  mat("gem_ruby", "Ruby", 90, 6, "rare", 50),
   food("cons_boar_roast", "Herbed Boar Roast", 90, 36, { rarity: "uncommon" }),
 ];
 
@@ -206,6 +214,43 @@ export const BASE_ITEMS = [
   armour("arm_home_rivet_legs", "Riveted Greaves", "legs", 11, 4, 25),
   food("cons_home_balm", "Ember Balm", 65, 18, { rarity: "uncommon" }),
   armour("arm_home_hound_boots", "Trailrunner Boots", "feet", 11, 5, 29, { rarity: "uncommon" }),
+
+  // ---- furnace and sawmill goods
+  mat("mat_bronze_bar", "Bronze Bar", 12, 3),
+  mat("mat_silver_bar", "Silver Bar", 40, 4, "uncommon"),
+  mat("mat_gold_bar", "Gold Bar", 70, 5, "uncommon"),
+  mat("mat_brick", "Stone Brick", 2, 2),
+  mat("mat_glass", "Glass Pane", 4, 3),
+  mat("mat_plank", "Oak Plank", 2, 1),
+
+  // ---- tools and weapons forged at home
+  weapon("wpn_home_bronze_pick", "Bronze Pick", "pick", 10, 1.6, 8, 16, 3, 22),
+  weapon("wpn_home_steel_pick", "Steel Pick", "pick", 15, 1.65, 8, 16, 5, 90, { rarity: "uncommon" }),
+  weapon("wpn_home_blackiron_pick", "Black Iron Pick", "pick", 19, 1.7, 8, 16, 6, 260, { rarity: "rare" }),
+  weapon("wpn_home_bronze_sword", "Bronze Sword", "sword", 16, 1.95, 9, 18, 3, 30),
+  weapon("wpn_home_bronze_mace", "Bronze Mace", "mace", 18, 1.8, 11, 22, 3, 32, { passive: "Stun: heavy swings stagger longer." }),
+  weapon("wpn_home_silver_sword", "Silver Longsword", "sword", 27, 2.1, 10, 20, 5, 160, { rarity: "uncommon" }),
+  weapon("wpn_home_silver_spear", "Silver Glaive", "spear", 25, 2.85, 10, 20, 5, 170, { rarity: "uncommon", passive: "Reach: strikes from further away." }),
+  weapon("wpn_home_gold_greatsword", "Gilded Greatsword", "greatsword", 40, 2.5, 15, 30, 6, 420, { rarity: "rare", passive: "Heavy: slow, but each heavy swing breaks guards." }),
+  weapon("wpn_home_ruby_blade", "Rubyheart Blade", "sword", 35, 2.15, 10, 20, 6, 520, { rarity: "epic", element: "fire", passive: "Ember edge: every hit burns, more so against cloth and wax." }),
+  armour("arm_home_bronze_shield", "Bronze Round Shield", "off", 9, 3, 24, { moveset: "shield", family: "shield" }),
+  armour("arm_home_silver_shield", "Silver Kite Shield", "off", 15, 5, 140, { moveset: "shield", family: "shield", rarity: "uncommon" }),
+
+  // ---- armour sets
+  ...set("home_bronze", ["Bronze Helm", "Bronze Scale Coat", "Bronze Bracers", "Bronze Greaves", "Bronze Boots"], [3, 7, 2, 5, 2], 3, 110),
+  ...set("home_silver", ["Silver Helm", "Silver Breastplate", "Silver Gauntlets", "Silver Legplates", "Silver Sabatons"], [6, 13, 3, 9, 4], 5, 700, { rarity: "uncommon" }),
+  ...set("home_gold", ["Gilded Helm", "Gilded Cuirass", "Gilded Gauntlets", "Gilded Greaves", "Gilded Sabatons"], [8, 16, 4, 11, 5], 6, 1400, { rarity: "rare" }),
+
+  // ---- the jeweller's work: a trinket that guards
+  armour("trk_home_amethyst_ring", "Amethyst Ring", "trinket", 2, 3, 60, { rarity: "uncommon" }),
+  armour("trk_home_sapphire_amulet", "Sapphire Amulet", "trinket", 4, 5, 160, { rarity: "rare" }),
+  armour("trk_home_ruby_amulet", "Ruby Amulet", "trinket", 6, 6, 300, { rarity: "epic" }),
+  armour("arm_home_gold_circlet", "Jewelled Circlet", "head", 9, 6, 380, { rarity: "epic" }),
+
+  // ---- the alchemist's shelf
+  food("cons_home_amethyst_tonic", "Amethyst Tonic", 95, 30, { stack: 10, rarity: "uncommon" }),
+  food("cons_home_ruby_elixir", "Ruby Elixir", 150, 80, { stack: 10, rarity: "rare" }),
+  food("cons_home_miner_pie", "Miner's Pie", 55, 14),
 ];
 
 export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
@@ -222,6 +267,47 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   { id: "recipe_home_trail_boots", name: "Trailrunner Boots", out: "arm_home_hound_boots", station: "base_rack", stationTier: 2, level: 6, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_bone", n: 2 }] },
   { id: "recipe_home_ironband", name: "Ironband Shield", out: "arm_home_band_shield", station: "base_workbench", stationTier: 2, level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
   { id: "recipe_home_rivet_iron", name: "Riveted Greaves", out: "arm_home_rivet_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_charcoal", name: "Charcoal", out: "mat_coal", station: "base_furnace", stationTier: 1, inputs: [{ id: "mat_wood", n: 4 }] },
+  { id: "recipe_home_bronze_bar", name: "Bronze Bar", out: "mat_bronze_bar", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_copper", n: 3 }, { id: "mat_tin", n: 1 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_brick", name: "Stone Brick", out: "mat_brick", station: "base_furnace", stationTier: 1, n: 4, inputs: [{ id: "mat_stone", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_glass", name: "Glass Pane", out: "mat_glass", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_stone", n: 2 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_steel", name: "Steel Ingot", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_home_silver_bar", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 2, level: 7, inputs: [{ id: "mat_silver", n: 3 }, { id: "mat_coal", n: 1 }] },
+  { id: "recipe_home_gold_bar", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, inputs: [{ id: "mat_gold", n: 3 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_home_plank", name: "Oak Plank", out: "mat_plank", station: "base_sawmill", stationTier: 1, n: 3, inputs: [{ id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_bronze_pick", name: "Bronze Pick", out: "wpn_home_bronze_pick", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_bronze_shield", name: "Bronze Round Shield", out: "arm_home_bronze_shield", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_plank", n: 3 }] },
+  { id: "recipe_home_bronze_sword", name: "Bronze Sword", out: "wpn_home_bronze_sword", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_mace", name: "Bronze Mace", out: "wpn_home_bronze_mace", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 5 }, { id: "mat_plank", n: 1 }] },
+  { id: "recipe_home_bronze_head", name: "Bronze Helm", out: "arm_home_bronze_head", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 4 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_chest", name: "Bronze Scale Coat", out: "arm_home_bronze_chest", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 7 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_hands", name: "Bronze Bracers", out: "arm_home_bronze_hands", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_legs", name: "Bronze Greaves", out: "arm_home_bronze_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 5 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_bronze_feet", name: "Bronze Boots", out: "arm_home_bronze_feet", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_bronze_bar", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_steel_pick", name: "Steel Pick", out: "wpn_home_steel_pick", station: "base_anvil", stationTier: 2, level: 7, inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_blackiron_pick", name: "Black Iron Pick", out: "wpn_home_blackiron_pick", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_silver_sword", name: "Silver Longsword", out: "wpn_home_silver_sword", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_steel", n: 1 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_silver_spear", name: "Silver Glaive", out: "wpn_home_silver_spear", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_plank", n: 3 }] },
+  { id: "recipe_home_silver_shield", name: "Silver Kite Shield", out: "arm_home_silver_shield", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_plank", n: 2 }] },
+  { id: "recipe_home_silver_head", name: "Silver Helm", out: "arm_home_silver_head", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 3 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_chest", name: "Silver Breastplate", out: "arm_home_silver_chest", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 6 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_hands", name: "Silver Gauntlets", out: "arm_home_silver_hands", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_legs", name: "Silver Legplates", out: "arm_home_silver_legs", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 4 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_silver_feet", name: "Silver Sabatons", out: "arm_home_silver_feet", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_silver_bar", n: 2 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_home_gold_greatsword", name: "Gilded Greatsword", out: "wpn_home_gold_greatsword", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 5 }, { id: "mat_steel", n: 2 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_gold_head", name: "Gilded Helm", out: "arm_home_gold_head", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 3 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_chest", name: "Gilded Cuirass", out: "arm_home_gold_chest", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 6 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_hands", name: "Gilded Gauntlets", out: "arm_home_gold_hands", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_legs", name: "Gilded Greaves", out: "arm_home_gold_legs", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 4 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_gold_feet", name: "Gilded Sabatons", out: "arm_home_gold_feet", station: "base_anvil", stationTier: 2, level: 11, inputs: [{ id: "mat_gold_bar", n: 2 }, { id: "mat_steel", n: 1 }, { id: "mat_hound_hide", n: 1 }] },
+  { id: "recipe_home_amethyst_ring", name: "Amethyst Ring", out: "trk_home_amethyst_ring", station: "base_jeweller", stationTier: 1, level: 4, inputs: [{ id: "gem_amethyst", n: 2 }, { id: "mat_bronze_bar", n: 1 }] },
+  { id: "recipe_home_sapphire_amulet", name: "Sapphire Amulet", out: "trk_home_sapphire_amulet", station: "base_jeweller", stationTier: 1, level: 8, inputs: [{ id: "gem_sapphire", n: 2 }, { id: "mat_silver_bar", n: 2 }] },
+  { id: "recipe_home_ruby_amulet", name: "Ruby Amulet", out: "trk_home_ruby_amulet", station: "base_jeweller", stationTier: 2, level: 11, inputs: [{ id: "gem_ruby", n: 2 }, { id: "mat_gold_bar", n: 2 }] },
+  { id: "recipe_home_gold_circlet", name: "Jewelled Circlet", out: "arm_home_gold_circlet", station: "base_jeweller", stationTier: 2, level: 12, inputs: [{ id: "mat_gold_bar", n: 3 }, { id: "gem_sapphire", n: 1 }, { id: "gem_ruby", n: 1 }] },
+  { id: "recipe_home_ruby_blade", name: "Rubyheart Blade", out: "wpn_home_ruby_blade", station: "base_jeweller", stationTier: 2, level: 12, inputs: [{ id: "gem_ruby", n: 3 }, { id: "mat_steel", n: 3 }, { id: "mat_ember_shard", n: 2 }] },
+  { id: "recipe_home_amethyst_tonic", name: "Amethyst Tonic", out: "cons_home_amethyst_tonic", station: "base_alchemy", stationTier: 1, level: 4, n: 2, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "herb_marigold", n: 2 }] },
+  { id: "recipe_home_ruby_elixir", name: "Ruby Elixir", out: "cons_home_ruby_elixir", station: "base_alchemy", stationTier: 2, level: 10, n: 2, inputs: [{ id: "gem_ruby", n: 1 }, { id: "herb_widowsveil", n: 2 }, { id: "cons_home_amethyst_tonic", n: 1 }] },
+  { id: "recipe_home_miner_pie", name: "Miner's Pie", out: "cons_home_miner_pie", station: "base_furnace", stationTier: 1, n: 2, inputs: [{ id: "mat_wheat", n: 2 }, { id: "mat_meat", n: 1 }] },
 ];
 
 export const RECIPES: RecipeDef[] = [

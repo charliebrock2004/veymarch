@@ -60,9 +60,10 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, pointInPlot, price, removalIssue, snapPiece, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, pointInPlot, price, removalIssue, snapPiece, storageOf, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
 import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
 import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
+import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnable } from "./systems/recipe-book";
 import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -151,6 +152,8 @@ export type Hud = {
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
+  /** recipes not yet in the book: their ingredients have never all been in hand */
+  craftsHidden: number;
   crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
   stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
   station: Station;
@@ -196,7 +199,9 @@ export type Hud = {
     waking: boolean;
   } | null;
   home: { enabled: boolean; building: boolean; kind: PieceKind; removing: boolean; status: string; valid: boolean; busy: boolean; count: number; limit: number;
-    cost: { name: string; n: number; have: number }[]; chest: { stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null } | null;
+    cost: { name: string; n: number; have: number }[]; chest: { name: string; slots: number; stock: { id: string; name: string; n: number }[]; bag: { id: string; name: string }[] } | null;
+    /** piece kinds whose materials have been in hand, so they show in the build picker */
+    known: PieceKind[] } | null;
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
 };
@@ -1352,6 +1357,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ hud
   function snapshot(): Hud {
+    learnRecipes();
     const w = mainWeapon();
     const obj = objective();
     let bearing: number | null = null;
@@ -1391,16 +1397,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
+      craftsHidden: RECIPES.length + homesteadCraftList().length - craftBook().length,
       crafts: [...(() => {
-        const list = craftList(RECIPES, level);
-        return [...list.open, ...list.next].map((r) => {
+        const book = new Set(craftBook());
+        return RECIPES.filter((r) => book.has(r.id)).map((r) => {
           const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
           const can = r.station === "hand" || r.station === stationNear;
           const required = recipeLevel(r);
           const locked = required > level;
           return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
         });
-      })(), ...homesteadCraftList().map((r) => {
+      })(), ...homesteadCraftList().filter((r) => craftBook().includes(r.id)).map((r) => {
         const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
         const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
         return {
@@ -1456,12 +1463,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         enabled: homeReady, building, kind: buildKind, removing, status: buildIssue, valid: !!buildPiece && !buildIssue,
         busy: homeBusy, count: homestead.pieces.length, limit: BUILD_LIMIT,
         cost: building ? price(removing && buildPiece ? buildPiece.kind : buildKind, removing).map(({ id, n }) => ({ name: item(id).name, n, have: countOf(items, id) })) : [],
+        known: knownPieces(),
         chest: chestKey ? {
+          name: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p && p.kind !== "chest" ? BUILD[p.kind].name : "Storage chest"; })(),
+          slots: (() => { const p = homestead.pieces.find((q) => pieceKey(q) === chestKey); return p ? storageOf(p.kind) : 16; })(),
           stock: (homestead.chests[chestKey] ?? []).map(({ id, n }) => ({ id, name: item(id).name, n })),
           bag: [...new Set(items.filter((s) => !s.equipped && !s.mod && !item(s.def).soulbound && item(s.def).kind !== "key").map((s) => s.def))].map((id) => ({ id, name: item(id).name })),
         } : null,
       } : null,
-      steed: { has: level >= STEED_LEVEL && !online, riding, calling: steedCallT > 0 },
+      steed: { has: level >= STEED_LEVEL && soloSession(), riding, calling: steedCallT > 0 },
     };
   }
   const combatLog: { dmg: number; dealt: number; crit: boolean; open: boolean }[] = [];
@@ -3488,7 +3498,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     });
   }
 
-  const steedCtx = () => ({ level, online: !!online, zone: P.zone, inCombat: combatT > 0, dead: P.dead, busy: P.action !== "none" && P.action !== "charge" });
+  const steedCtx = () => ({ level, online: !soloSession(), zone: P.zone, inCombat: combatT > 0, dead: P.dead, busy: P.action !== "none" && P.action !== "charge" });
   /** G: whistle for the steed, or get down from it. */
   function whistle() {
     if (mode !== "play") return;
@@ -3839,9 +3849,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function homesteadCraftList() {
-    if (!online?.realm.solo) return BASE_RECIPES;
-    const { open, next } = craftList(BASE_RECIPES, level);
-    return [...open, ...next];
+    return BASE_RECIPES;
+  }
+
+  // ---- the recipe book: recipes and pieces show once their ingredients have been in hand
+  const bookEntries = (): Learnable[] => [
+    ...RECIPES.map((r) => ({ key: r.id, needs: r.inputs.map((i) => i.id) })),
+    ...BASE_RECIPES.map((r) => ({ key: r.id, needs: r.inputs.map((i) => i.id) })),
+    ...pieceKinds().map((k) => ({ key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) })),
+  ];
+  const inHand = (id: string) => countOf(items, id) > 0 || (homeReady && storedCount(homestead, id) > 0);
+  /** ids of the recipes in the book, in book order */
+  function craftBook() {
+    return [...RECIPES, ...BASE_RECIPES].filter((r) => inBook(codex, { key: r.id, needs: r.inputs.map((i) => i.id) })).map((r) => r.id);
+  }
+  function knownPieces(): PieceKind[] {
+    return pieceKinds().filter((k) => inBook(codex, { key: bookPiece(k), needs: BUILD[k].cost.map(([id]) => id) }));
+  }
+  /** Learn what the bag and chests now allow (only when either changed); quiet just after a load. */
+  let bookQuietUntil = 0;
+  let bookSeen: unknown[] = [];
+  function learnRecipes() {
+    if (bookSeen[0] === items && bookSeen[1] === homestead && bookSeen[2] === homeReady && bookSeen[3] === codex) return;
+    bookSeen = [items, homestead, homeReady, codex];
+    const fresh = learn(codex, bookEntries(), inHand);
+    if (!fresh.length) return;
+    saveCodex(codexId, codex);
+    if (performance.now() < bookQuietUntil || mode === "title") return;
+    const names = fresh.map((k) => k.startsWith("piece:") ? BUILD[k.slice(6)]?.name ?? k : [...RECIPES, ...BASE_RECIPES].find((r) => r.id === k)?.name ?? k);
+    const line = learntLine(names);
+    if (line) queueMicrotask(() => say(line));
   }
 
   function doTrade(id: string) {
@@ -5939,6 +5976,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function applyChar(c: CharacterJson, announce = true) {
+    bookQuietUntil = performance.now() + 5000;
     applyProgress({ xp: c.xp, level: c.level, xp_lo: c.xp_lo, xp_hi: c.xp_hi, max_hp: c.max_hp, quests: c.quests, kill_counts: c.kill_counts }, announce);
   }
 

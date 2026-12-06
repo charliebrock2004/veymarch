@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASE_RECIPES } from "../data/items.ts";
 import { BASE_SOLO_ONLY, baseCraftLock, storedCount } from "./base-craft.ts";
-import { emptyHomestead, pieceKey, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece } from "./homestead.ts";
+import { BUILD, emptyHomestead, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, PLOT, price, readHomestead, removalIssue, snapPiece, storageOf } from "./homestead.ts";
 
 test("cell centres and rotated edges snap independently; opposing edges share a slot", () => {
   const { x, z } = PLOT;
@@ -60,4 +60,37 @@ test("the hub query returns only the matching nearby pieces and old pieces keep 
   const plot = readHomestead({ pieces: [bench, upgraded, chest] });
   assert.deepEqual(piecesNear(plot, "bench", piecePoint(bench), 2.8).map(pieceTier), [1, 2]);
   assert.deepEqual(piecesNear(plot, null, piecePoint(bench), 1), [bench]);
+});
+
+test("stone walls and window walls hold up a roof like timber walls", () => {
+  for (const kind of ["stone_wall", "window"]) {
+    const plot = emptyHomestead();
+    const roof = { kind: "roof", i: 2, j: 2, turn: 0 };
+    assert.match(placementIssue(plot, roof)!, /roof needs a wall/);
+    plot.pieces.push({ kind, i: 2, j: 2, turn: 0 });
+    assert.equal(placementIssue(plot, roof), null, kind);
+  }
+});
+
+test("barrels and strongboxes keep their stock through a reload, with their own capacity", () => {
+  assert.equal(storageOf("chest"), 16);
+  assert.ok(storageOf("barrel") > 0 && storageOf("strongbox") > storageOf("chest"));
+  assert.equal(storageOf("table"), 0);
+  const barrel = { kind: "barrel", i: 1, j: 1, turn: 0 };
+  const table = { kind: "table", i: 3, j: 1, turn: 0 };
+  const raw = { pieces: [barrel, table], chests: { [pieceKey(barrel)]: [{ id: "mat_tin", n: 5 }], [pieceKey(table)]: [{ id: "mat_wood", n: 1 }] }, bed: null };
+  const plot = readHomestead(JSON.parse(JSON.stringify(raw)));
+  assert.deepEqual(plot.chests[pieceKey(barrel)], [{ id: "mat_tin", n: 5 }]);
+  assert.equal(plot.chests[pieceKey(table)], undefined);
+});
+
+test("every new piece and station builds a coloured mesh", () => {
+  for (const kind of pieceKinds()) {
+    const make = BUILD[kind].geometry;
+    if (!make) continue;
+    const g = make();
+    assert.ok(g.getAttribute("position").count > 0, kind);
+    assert.ok(g.getAttribute("color"), kind + " has vertex colours");
+    g.dispose();
+  }
 });
