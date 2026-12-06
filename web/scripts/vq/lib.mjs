@@ -33,6 +33,11 @@ export function validate(doc, zones) {
     if (s.kind === "boss" && (!s.boss || !s.frames?.length)) bad.push(`${s.id}: boss scene needs boss and frames`);
     if (s.kind === "npc" && !s.npc) bad.push(`${s.id}: npc scene needs npc`);
     if (s.clip && !(s.clip.length === 4 && s.clip.every((v) => v >= 0 && v <= 1) && s.clip[0] + s.clip[2] <= 1 && s.clip[1] + s.clip[3] <= 1)) bad.push(`${s.id}: bad clip`);
+    if (s.closeClip && !(s.closeClip.length === 4 && s.closeClip.every((v) => v >= 0 && v <= 1) && s.closeClip[0] + s.closeClip[2] <= 1 && s.closeClip[1] + s.closeClip[3] <= 1)) bad.push(`${s.id}: bad closeClip`);
+    if (s.dist !== undefined) {
+      if (!["player", "npc"].includes(s.kind)) bad.push(`${s.id}: dist only allowed on player or npc`);
+      if (typeof s.dist !== "number" || s.dist < 1.2 || s.dist > 12) bad.push(`${s.id}: dist out of range`);
+    }
     const b = zones?.[s.zone]?.bounds;
     if (b && s.x !== undefined && (s.x < b.minX || s.x > b.maxX || s.z < b.minZ || s.z > b.maxZ)) bad.push(`${s.id}: (${s.x}, ${s.z}) is outside ${s.zone}`);
   }

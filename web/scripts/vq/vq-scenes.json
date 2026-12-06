@@ -487,7 +487,8 @@
     0.8
    ],
    "source": "Docs/graphics/GRAPHICS_PERFORMANCE_AND_QUALITY_TIERS.md §6.1",
-   "note": "The game camera has no zoom hook, so the close-up is the gameplay camera cropped to the middle 40% x 80% of the frame (clip). A real close camera needs a dev hook in Game.ts."
+   "note": "On builds with __veyr.camDistance, the camera sits 2.4 m from the target and uses the full frame; on older builds it falls back to the crop.",
+   "dist": 2.4
   },
   {
    "id": "VQ-char-2",
@@ -510,8 +511,9 @@
     0.55
    ],
    "source": "Docs/graphics/GRAPHICS_PERFORMANCE_AND_QUALITY_TIERS.md §6.1",
-   "note": "Tanic walks a route that the seed does not fix, so the camera is placed relative to him once he stands still: the player stands 'gap' metres in front of him and 'side' metres to his left, he turns to face the player, and the gameplay camera (5.6 m behind the player, no zoom hook) sees him three-quarter on. The stored image is a crop around him, about 320 x 400 px at 1280 x 720: a real close camera needs a dev hook in Game.ts.",
-   "side": 1.3
+   "note": "Tanic walks a route that the seed does not fix, so the camera is placed relative to him once he stands still. On builds with __veyr.camDistance, the camera sits 2.4 m from the target and uses the full frame; on older builds it falls back to the crop.",
+   "side": 1.3,
+   "dist": 2.4
   },
   {
    "id": "VQ-char-3",
