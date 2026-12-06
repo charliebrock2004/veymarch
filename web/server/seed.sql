@@ -639,6 +639,65 @@ insert into vm_nodes (id, item, tier, seal, max_left, zone, x, z) values
   ('wood_w1', 'mat_wood', 0, null, 3, 'waste', 13090, -130)
 on conflict (id) do update set item = excluded.item, tier = excluded.tier, seal = excluded.seal, max_left = excluded.max_left, zone = excluded.zone, x = excluded.x, z = excluded.z;
 
+insert into vm_mine_defs (id, zone, x, z, tier, hits, drops, reset_seconds) values
+  ('seam_over_stone_0', 'over', -23, 22, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_over_stone_1', 'over', -9, 47, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_over_stone_2', 'over', 59, 23, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_over_stone_3', 'over', 68, 29, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_over_stone_4', 'over', 78, 27, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_over_stone_5', 'over', 49, 119, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_over_copper_0', 'over', 60, 28, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_copper_1', 'over', 67, 34, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_copper_2', 'over', 76, 33, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_copper_3', 'over', 52, 120, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_over_copper_4', 'over', 57, 124, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_stone_0', 'kingdom', 3108, 39, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_kingdom_stone_1', 'kingdom', 3113, 46, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_kingdom_stone_2', 'kingdom', 3110, 53, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_kingdom_stone_3', 'kingdom', 3100, 57, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_kingdom_copper_0', 'kingdom', 3104, 47, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_copper_1', 'kingdom', 3105, 55, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_copper_2', 'kingdom', 3119, 62, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_coal_0', 'kingdom', 3114, 64, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_coal_1', 'kingdom', 3117, 70, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_coal_2', 'kingdom', 3123, 74, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_iron_0', 'kingdom', 3130, 61, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_iron_1', 'kingdom', 3136, 59, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_kingdom_iron_2', 'kingdom', 3139, 65, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_coal_0', 'hunt', 4949, -78, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_coal_1', 'hunt', 4942, -80, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_coal_2', 'hunt', 4937, -83, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_iron_0', 'hunt', 4940, -92, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_iron_1', 'hunt', 4938, -100, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_hunt_iron_2', 'hunt', 4947, -99, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_iron_0', 'mire', 9039, 76, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_iron_1', 'mire', 9044, 80, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_iron_2', 'mire', 9046, 76, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_blackiron_0', 'mire', 9034, 86, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mire_blackiron_1', 'mire', 9040, 88, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_stone_0', 'mine', 16997.209545185127, 8, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_mine_stone_1', 'mine', 17009.53161691504, 15, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_mine_stone_2', 'mine', 17000.015752801915, 21, 2, 3, '[["mat_stone",3]]'::jsonb, 150),
+  ('seam_mine_copper_0', 'mine', 17009.218908580842, 12, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_copper_1', 'mine', 16999.53477032664, 18, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_copper_2', 'mine', 17008.426639582725, 24, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_copper_3', 'mine', 16999.770530399066, 30, 2, 4, '[["mat_copper",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_coal_0', 'mine', 17007.41505587707, 28, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_coal_1', 'mine', 16998.364754016377, 35, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_coal_2', 'mine', 17004.995439856975, 40, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_coal_3', 'mine', 16994.391135774895, 45, 3, 4, '[["mat_coal",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_iron_0', 'mine', 17004.660030398314, 43, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_iron_1', 'mine', 16993.22245037811, 49, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_iron_2', 'mine', 17003.653673935933, 54, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_iron_3', 'mine', 16993.102128244267, 59, 4, 5, '[["mat_iron",3],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_blackiron_0', 'mine', 17002.985990567267, 62, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_blackiron_1', 'mine', 16994.850762309656, 66, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_blackiron_2', 'mine', 17003.306548108754, 71, 6, 6, '[["mat_black_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_graveiron_0', 'mine', 16996.66855243863, 74, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_graveiron_1', 'mine', 17005.15064295058, 80, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150),
+  ('seam_mine_graveiron_2', 'mine', 16996.78517453027, 83, 7, 7, '[["mat_grave_iron",2],["mat_stone",1]]'::jsonb, 150)
+on conflict (id) do update set zone = excluded.zone, x = excluded.x, z = excluded.z, tier = excluded.tier, hits = excluded.hits, drops = excluded.drops, reset_seconds = excluded.reset_seconds;
+
 insert into vm_caches (cache, item, n) values
   ('chest', 'cons_bandage', 2),
   ('chest', 'mat_fibre', 2),
@@ -702,7 +761,8 @@ insert into vm_zones (id, ox, indoor, min_x, max_x, min_z, max_z) values
   ('mire', 9000, false, -140, 140, -160, 160),
   ('keep', 11000, true, -44, 44, -4, 146),
   ('waste', 13000, false, -140, 140, -160, 160),
-  ('citadel', 15000, true, -40, 40, -4, 140)
+  ('citadel', 15000, true, -40, 40, -4, 140),
+  ('mine', 17000, true, -15, 15, 0, 87)
 on conflict (id) do update set ox = excluded.ox, indoor = excluded.indoor, min_x = excluded.min_x, max_x = excluded.max_x, min_z = excluded.min_z, max_z = excluded.max_z;
 
 insert into vm_stations (id, kind, zone, x, z, r) values
@@ -741,7 +801,9 @@ insert into vm_portals (id, from_zone, x, z, r, to_zone, tx, tz, flag) values
   ('waste_keep', 'waste', 13000, -156, 6, 'keep', 11000, 136, null),
   ('waste_citadel', 'waste', 13000, 140, 4, 'citadel', 15000, 4, 'citadel_gate'),
   ('citadel_waste', 'citadel', 15000, 2, 2.4, 'waste', 13000, 134, null),
-  ('citadel_waste_back', 'citadel', 15000, 134, 3, 'waste', 13000, 134, 'grave_king')
+  ('citadel_waste_back', 'citadel', 15000, 134, 3, 'waste', 13000, 134, 'grave_king'),
+  ('kingdom_mine', 'kingdom', 3111, 60, 3.5, 'mine', 17000, 4, null),
+  ('mine_kingdom', 'mine', 17000, 1.5, 2.6, 'kingdom', 3111, 56, null)
 on conflict (id) do update set from_zone = excluded.from_zone, x = excluded.x, z = excluded.z, r = excluded.r, to_zone = excluded.to_zone, tx = excluded.tx, tz = excluded.tz, flag = excluded.flag;
 
 insert into vm_shrines (id, zone, x, z) values

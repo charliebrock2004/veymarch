@@ -1,4 +1,5 @@
 import { ITEMS, RECIPES, type ItemDef, type RecipeDef } from "./content.ts";
+import type { Station } from "./data/zones.ts";
 
 export type Stack = { uid: string; def: string; count: number; equipped: boolean; /** a modifier (data/items.ts MODIFIERS) */ mod?: string | null };
 
@@ -73,7 +74,7 @@ export function consume(items: Stack[], def: string, n: number): Stack[] | null 
 export function tryCraft(
   items: Stack[],
   recipeId: string,
-  station: "hand" | "bench" | "forge",
+  station: Station,
   uid: () => string,
 ): { items: Stack[]; ok: boolean; reason: string; made?: string } {
   const recipe = RECIPES.find((r) => r.id === recipeId);

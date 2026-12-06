@@ -3,6 +3,7 @@
 #   partial  code exists; the note says what is still missing against the card
 # Each entry: (state, where it lives, what was verified / what is missing)
 STATUS = {
+ 'GP-mining': ('partial', 'feature/GP-mining', 'Tier-gated instanced seams, Lanternvein Mine, Holt smelting, additive character persistence and idempotent realm strikes. The hosted realm migration and physical-device performance are not verified.'),
  'P0-02': ('done', 'PR #2', '`DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI'),
  'P0-07': ('done', 'PR #2', 'CI ran on the `feature/` push'),
  'P0-04': ('done', 'PR #2', 'Register, notices and the CI check: 31 of 31 files; an unregistered file exits 1; every lockfile package states an accepted licence. Painted key art is still "provenance: ask owner" (gate item 12)'),

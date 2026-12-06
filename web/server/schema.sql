@@ -984,6 +984,89 @@ begin
                             'node', jsonb_build_object('id', p_node, 'left', v_left, 'regrow_at', v_regrow), 'now', now());
 end $$;
 
+-- GP-mining begin
+create table if not exists vm_mine_defs (
+  id text primary key, zone text not null, x real not null, z real not null,
+  tier int not null, hits int not null, drops jsonb not null, reset_seconds int not null
+);
+create table if not exists vm_mine_state (
+  character_id uuid not null references vm_characters(id) on delete cascade,
+  node text not null references vm_mine_defs(id),
+  hits_left int not null, regrow_at timestamptz,
+  primary key (character_id, node)
+);
+create table if not exists vm_mine_strikes (
+  character_id uuid not null references vm_characters(id) on delete cascade,
+  strike uuid not null, node text not null references vm_mine_defs(id),
+  primary key (character_id, strike)
+);
+
+alter table vm_mine_defs enable row level security;
+alter table vm_mine_state enable row level security;
+alter table vm_mine_strikes enable row level security;
+revoke all on vm_mine_defs, vm_mine_state, vm_mine_strikes from public;
+
+create or replace function vm_mine(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_node text, p_strike uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_c vm_characters; v_m vm_members; v_d vm_mine_defs; v_s vm_mine_state;
+  v_receipt text; v_tier int; v_drop jsonb; v_got int; v_drops jsonb := '[]'::jsonb;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  v_m := vm_member(p_world, p_char);
+  if p_node is null and p_strike is null then
+    return jsonb_build_object('mining', 1, 'now', now(), 'nodes',
+      coalesce((select jsonb_agg(jsonb_build_object('id', node, 'left', hits_left, 'regrow_at', regrow_at))
+        from vm_mine_state where character_id = p_char and (regrow_at is null or regrow_at > now())), '[]'::jsonb));
+  end if;
+  if p_strike is null then raise exception 'Missing mining strike'; end if;
+  select * into v_d from vm_mine_defs where id = p_node;
+  if not found then raise exception 'No known ore seam'; end if;
+
+  perform vm_lock_char(p_char);
+  select * into v_c from vm_characters where id = p_char;
+  select * into v_s from vm_mine_state where character_id = p_char and node = p_node;
+  if v_s.hits_left is null or v_s.regrow_at <= now() then
+    v_s.hits_left := v_d.hits;
+    v_s.regrow_at := now();
+  end if;
+
+  -- Serialized under the character lock. A replay refreshes the bag and the seam but never strikes again.
+  select node into v_receipt from vm_mine_strikes where character_id = p_char and strike = p_strike;
+  if v_receipt is not null and v_receipt <> p_node then raise exception 'Mining strike already used'; end if;
+  if v_receipt is null then
+    if v_m.zone is distinct from v_d.zone or v_m.x is null or v_m.z is null or v_m.pos_at is null
+      or v_m.pos_at < now() - interval '10 seconds' or vm_dist(v_m.x, v_m.z, v_d.x, v_d.z) > 3.3 then
+      raise exception 'Too far from the seam';
+    end if;
+    select coalesce(max(d.tier), 0) into v_tier from vm_items i join vm_item_defs d on i.def = d.id
+      where i.character_id = p_char and i.equipped and d.slot = 'main' and d.moveset like '%pick%';
+    if v_tier < v_d.tier then raise exception 'Equip a stronger pick'; end if;
+    if (v_c.flags->>'mine_at')::timestamptz > now() - interval '350 milliseconds' then raise exception 'Mining too fast'; end if;
+    insert into vm_mine_strikes(character_id, strike, node) values (p_char, p_strike, p_node);
+    update vm_characters set flags = flags || jsonb_build_object('mine_at', now()) where id = p_char;
+    if v_s.hits_left <= 0 then
+      return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
+        'node', jsonb_build_object('id', p_node, 'left', 0, 'regrow_at', v_s.regrow_at));
+    end if;
+
+    v_s.hits_left := greatest(0, v_s.hits_left - least(2, 1 + v_tier - v_d.tier));
+    v_s.regrow_at := case when v_s.hits_left = 0 then now() + v_d.reset_seconds * interval '1 second' end;
+    insert into vm_mine_state(character_id, node, hits_left, regrow_at)
+      values (p_char, p_node, v_s.hits_left, v_s.regrow_at)
+      on conflict (character_id, node) do update set hits_left = excluded.hits_left, regrow_at = excluded.regrow_at;
+    if v_s.hits_left = 0 then
+      for v_drop in select value from jsonb_array_elements(v_d.drops) loop
+        v_got := vm_add_item(p_char, v_drop->>0, (v_drop->>1)::int);
+        if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_array(v_drop->>0, v_got)); end if;
+      end loop;
+    end if;
+  end if;
+  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'now', now(),
+    'node', jsonb_build_object('id', p_node, 'left', v_s.hits_left, 'regrow_at', v_s.regrow_at));
+end $$;
+-- GP-mining end
+
 -- Crafting by hand works anywhere. Everything else needs a station of the recipe's kind (any of
 -- them: Hearthfen's forge or Holt's), in your zone, within its reach plus a few seconds' walk
 -- (the last saved position is a little old). p_station is only the client's hint.
@@ -1647,7 +1730,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_claim_runner'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_mine','vm_claim_runner'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

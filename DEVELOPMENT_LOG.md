@@ -349,3 +349,9 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-mining: Lanternvein Mine
+
+- Equipped picks crack respawning seams across five zones; deeper ores need stronger picks. Ore and stone land on the breaking blow, and Holt's existing recipe smelts iron and coal into steel. Procedural rocks, rails and props use the existing kit; rock seams are instanced.
+- `vm_mine` keeps per-character progress and applies each accepted strike once. `web/server/migrations/GP-mining.sql` is additive and has not been applied to production. Realms without it keep legacy gathering; the new mine remains available in Single Player.
+- Checks: mining unit and realm tests, save fixtures and `node scripts/mining.mjs --quality low --w 960 --h 540` (screenshots under `web/scripts/mp/.build/GP-mining/`; HEADLESS SwiftShader, not a device measurement).

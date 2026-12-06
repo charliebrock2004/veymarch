@@ -17,6 +17,7 @@ import {
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
 import type { NodeDef } from "./nodes";
+import { seamNodes } from "./mining";
 
 export type Deck = { minX: number; maxX: number; minZ: number; maxZ: number; y: number };
 
@@ -997,6 +998,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     for (const d of decks) if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) y = Math.max(y, d.y);
     return y;
   };
+  nodes.push(...seamNodes(root, "over", groundAt, col));
   void glowTex;
   void smoothstep;
   return {
@@ -1006,4 +1008,3 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     inRiver, groundAt,
   };
 }
-
