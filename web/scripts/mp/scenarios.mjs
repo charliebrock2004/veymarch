@@ -797,9 +797,12 @@ export const SCENARIOS = [
       await p.teleport(from, x, z);
       const went = await until(async () => { await p.V("interact"); await sleep(250); return (await p.state()).zone === to; }, { timeout: 20000, every: 300 });
       if (!went.ok) return { ok: false, why: `still in ${(await p.state()).zone}; prompt: ${JSON.stringify(await p.V("prompt"))}` };
-      await p.V("beat");
+      const synced = await until(async () => {
+        await p.V("beat");
+        return (await p.rpc("vm_enter")).member.zone === to;
+      }, { timeout: 20000, every: 300 });
       const at = (await p.rpc("vm_enter")).member.zone;
-      return { ok: at === to, why: `client in ${to} after ${went.ms} ms; the server has ${at}` };
+      return { ok: synced.ok && at === to, why: `client in ${to} after ${went.ms} ms; the server has ${at}` };
     };
     /** Kills n foes of a kind the way a player does: beside each, struck through the game's own hit path
      *  (when another client runs the zone the blows travel as `hit` events, which that client caps at 80 each). */
