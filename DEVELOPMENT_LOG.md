@@ -432,3 +432,6 @@
 
 - Added The Last Drummer (15), A Way Back (16), and The Unrelieved Watch (17): three party missions from Caldus, using the existing graves, dead river, bone gate and Citadel approach. The offers and progression use the Chapter II road gate; no main steps, existing IDs, save fields, or multiplayer messages changed.
 - Regenerated the idempotent realm seed and added quest-data, checkpoint/reseed, and two-player completion tests. EC-00's original profiles are unchanged; taking all three adds 1,550 XP and 290 crowns in the completionist run, which stays level 22. No assets added or realm updated.
+## 2026-12-06 — GP-building: Hearthfen homestead
+
+- Added a fenced Single Player plot south-east of Hearthfen: snap-grid building, partial salvage, chest storage, bedroll respawn, campfire and crafting bench. Plot and inventory changes are saved together per character. The existing village, shared realm and quest rules retain their own systems.

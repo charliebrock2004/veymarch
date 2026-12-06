@@ -4,7 +4,7 @@
  */
 
 export type Circle = { x: number; z: number; r: number; on?: () => boolean };
-export type Box = { x: number; z: number; hx: number; hz: number; c: number; s: number; on?: () => boolean; tag?: string };
+export type Box = { x: number; z: number; hx: number; hz: number; c: number; s: number; on?: () => boolean; tag?: string; top?: number };
 
 const CELL = 8;
 
@@ -51,8 +51,8 @@ export class Colliders {
     return c;
   }
   /** Box of full size w × d centred at x,z, rotated by `rot` about y. */
-  box(x: number, z: number, w: number, d: number, rot = 0, on?: () => boolean, tag?: string) {
-    const b: Box = { x, z, hx: w / 2, hz: d / 2, c: Math.cos(rot), s: Math.sin(rot), on, tag };
+  box(x: number, z: number, w: number, d: number, rot = 0, on?: () => boolean, tag?: string, top?: number) {
+    const b: Box = { x, z, hx: w / 2, hz: d / 2, c: Math.cos(rot), s: Math.sin(rot), on, tag, top };
     const ext = Math.hypot(w, d) / 2;
     for (let i = Math.floor((x - ext) / CELL); i <= Math.floor((x + ext) / CELL); i++)
       for (let j = Math.floor((z - ext) / CELL); j <= Math.floor((z + ext) / CELL); j++) this.cell(i, j).b.push(b);
@@ -65,7 +65,7 @@ export class Colliders {
   }
 
   /** Push a circle of radius r at (x,z) out of everything it overlaps. */
-  resolve(x: number, z: number, r: number) {
+  resolve(x: number, z: number, r: number, y = -Infinity) {
     let px = x;
     let pz = z;
     for (let iter = 0; iter < 2; iter++) {
@@ -93,7 +93,7 @@ export class Colliders {
             }
           }
           for (const b of v.b) {
-            if (b.on && !b.on()) continue;
+            if ((b.top !== undefined && y >= b.top) || (b.on && !b.on())) continue;
             // local space: x' = R^T (p - c), using the box rotation about y (x→c, z→s)
             const dx = px - b.x;
             const dz = pz - b.z;

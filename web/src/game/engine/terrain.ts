@@ -6,6 +6,7 @@ import { painted } from "./kit";
 import {
   BOUNDS, CASTLE_DOOR, CLEARINGS, CREEK, DUN_X, GATE, HILL, PATH_CAMP, PATH_EAST, PATH_MAIN, PATH_SHRINE, RIVER, VILLAGE,
 } from "../world/layout";
+import { PLOT, pointInPlot } from "../systems/homestead";
 
 /** Height of the castle door terrace. */
 export const DOOR_H = 7;
@@ -85,6 +86,10 @@ function sample(x: number, z: number): Sample {
   const edge = Math.min(x - BOUNDS.minX, z - BOUNDS.minZ, BOUNDS.maxZ - z, (BOUNDS.maxX - x) * 3);
   h += (1 - smoothstep(0, 30, edge)) * 16 * (1 - kingdom * 0.7);
 
+  if (pointInPlot(x, z, 5)) {
+    const border = Math.max(PLOT.x - x, x - PLOT.x - PLOT.cells * PLOT.step, PLOT.z - z, z - PLOT.z - PLOT.cells * PLOT.step);
+    h *= smoothstep(1, 5, border);
+  }
   return { h, path, creek, river, village, kingdom, hill };
 }
 

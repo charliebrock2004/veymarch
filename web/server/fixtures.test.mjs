@@ -9,6 +9,8 @@ import { load, rpcOn, satisfy } from "./fixtures/e2e/lib.mjs";
 import { QUESTS } from "../src/game/data/quests.ts";
 import { LEVEL_XP } from "../src/game/data/progression.ts";
 import { hostedQuestCatalogue } from "../src/game/systems/quests.ts";
+import { emptyHomestead, PLOT, snapPiece, pieceKey } from "../src/game/systems/homestead.ts";
+import { changeHomestead, loadHomestead } from "../src/net/homestead-save.ts";
 
 const dir = new URL("./fixtures/e2e/", import.meta.url);
 const files = readdirSync(dir).filter((f) => /^\d+-.*\.json$/.test(f)).sort();
@@ -190,6 +192,42 @@ test("the device's own record keeps every field", async () => {
 });
 
 const soloFiles = readdirSync(new URL("solo/", dir)).filter((f) => f.endsWith(".veyrsave")).sort();
+
+test("an old solo backup defaults to an empty plot; plot, bed and chest round-trip with inventory", async (t) => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const raw = readFileSync(new URL("solo/" + soloFiles[0], dir));
+  const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(raw.indexOf(10, 9) + 1)]) });
+  t.after(() => pg.close());
+  await pg.waitReady;
+  await pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  const [{ id }] = (await pg.query("select id from vm_characters")).rows;
+  assert.deepEqual(await loadHomestead(pg, id), emptyHomestead());
+  for (const item of ["mat_wood", "mat_iron", "mat_fibre"]) await pg.query("select vm_add_item($1, $2, 8)", [id, item]);
+  const actor = { x: PLOT.x + 2, z: PLOT.z + 1 };
+  const mutate = (action) => pg.transaction((tx) => changeHomestead(tx, id, actor, action));
+  const wood = async () => (await pg.query("select vm_count($1, 'mat_wood') as n", [id])).rows[0].n;
+  const start = await wood();
+  const chest = snapPiece("chest", PLOT.x + 1, actor.z, 0);
+  const bed = snapPiece("bed", PLOT.x + 3, actor.z, 0);
+  const fence = snapPiece("fence", PLOT.x + 1, PLOT.z, 0);
+  await mutate({ type: "place", piece: chest });
+  assert.equal(await wood(), start - 4);
+  await assert.rejects(mutate({ type: "place", piece: chest }), /occupied/);
+  assert.equal(await wood(), start - 4);
+  await mutate({ type: "place", piece: fence });
+  await mutate({ type: "remove", key: pieceKey(fence) });
+  assert.equal(await wood(), start - 5);
+  await mutate({ type: "place", piece: bed });
+  await mutate({ type: "rest", key: pieceKey(bed) });
+  await mutate({ type: "deposit", key: pieceKey(chest), id: "mat_wood" });
+  await assert.rejects(mutate({ type: "remove", key: pieceKey(chest) }), /Empty the chest/);
+  await mutate({ type: "withdraw", key: pieceKey(chest), id: "mat_wood" });
+  await mutate({ type: "deposit", key: pieceKey(chest), id: "mat_wood" });
+  const restored = new PGlite({ loadDataDir: await pg.dumpDataDir("gzip") });
+  t.after(() => restored.close());
+  assert.deepEqual(await loadHomestead(restored, id), { pieces: [chest, bed], bed: pieceKey(bed), chests: { [pieceKey(chest)]: [{ id: "mat_wood", n: 1 }] } });
+  assert.equal((await restored.query("select vm_count($1, 'mat_wood') as n", [id])).rows[0].n, start - 8);
+});
 
 for (const file of soloFiles) {
   test(`single-player file ${file}, written by "Save to file", opens under today's schema with its character, bag, place and quests`, async (t) => {

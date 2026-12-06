@@ -7,6 +7,7 @@ import { LOAD_LIMIT } from "./game/rules";
 import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { ZoneLoading } from "./ui/ZoneLoading";
+import { Homestead } from "./ui/Homestead";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
 import { TitleBackdrop } from "./ui/TitleBackdrop";
@@ -92,7 +93,7 @@ export default function App() {
       {api && hud && <Screens api={api} hud={hud} />}
       {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading ?? 0 : undefined} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
+      {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && !hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }
@@ -507,6 +508,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
     <>
       <div className={`vm-vignette ${hurt ? "hurt" : ""} ${low ? "low" : ""}`} />
       {showControls && <Controls api={api} hud={hud} />}
+      {showControls && hud.home && <Homestead api={api} home={hud.home} pad={hud.pad} />}
       <div className="vm-hud">
         <div className="vm-vitals">
           <div className="vm-name">
@@ -592,7 +594,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
         </div>
       )}
       {toast && hud.mode === "play" && (
-        <div className="vm-toast" key={hud.toastId}>
+        <div className={hud.home?.building ? "vm-toast vm-build-toast" : "vm-toast"} key={hud.toastId}>
           {toast}
         </div>
       )}
