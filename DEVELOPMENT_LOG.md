@@ -331,6 +331,16 @@
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `node scripts/measure-ktx2.mjs --url https://veyrmarch.vercel.app/ --runs 1` (HEADLESS, software-rendered; not device performance): flag off 44.62 MB in 35 scene textures, no KTX2 requests; flag on 19.29 MB, 6 KTX2 loads, 0 failures; transcoder blocked, all 6 fall back to the embedded images.
 - **Not tested.** No save from the previous build was loaded in this one (this release changes no save code). No realm character, no real device, no visual review of the KTX2 atlases. GX-B02 stays `partial`.
 
+### 2026-12-06: `main` @ `8b1e114` (PRs #31, #34, #35, #41) released to production
+
+- **Production.** `dpl_4RA6jCuduzaFQTVMjMGiixKxnr8F` on project `veyrmarch`, built from `main` @ `8b1e114`, aliased to `veyrmarch.vercel.app`. Bundle `assets/index-C3JvFwbS.js`. Created with `create_deployment` on the owner's approval in the session; the merges alone had not changed the alias.
+- **Rollback target.** `dpl_DrZruzmNxXkc8Vh39rqWeSsXRo5F` @ `9c0cb3d`.
+- **Ships.** MP-01/02/03 client guards and runner lease (#31), location notice and land map (#34), four-item healing cap (#35), GX-A01 close-camera dev hook (#41; the game never calls it).
+- **Checks.** CI on `8b1e114` green (4 of 4). The `web` project's deployment of `8b1e114` succeeded before the release.
+- **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `npm test` on `8b1e114`: 187 of 187, including the save fixtures. `/basis/basis_transcoder.wasm` returns 200.
+- **Database applied (15:10 GMT).** On the owner's approval, `web/server/migrations/MP-03_runner_lease.sql` and `GP-heal_cap.sql` were applied to the live realm `eyfrkwkxkyetmnknmsyn` (migration versions 20261206151032 and 20261206151035). Before applying, a read-only check compared each of the 9 replaced functions with its live version: the arguments were the same, and the bodies differed only by the intended changes. Checked afterwards: the `vm_members.run_*` columns and the 9 new functions exist, anon and authenticated can execute only `vm_claim_runner`, and the public API no longer answers 'Could not find the function' for `vm_claim_runner`.
+- **Not tested.** No realm character, no real device. No save from the previous build was loaded in this build. Public matchmaking was not tested live.
+
 ## 2026-12-06 — GP-quests: party missions shared by the realm
 
 - Task: GP-quests (PR #38)
