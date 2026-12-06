@@ -836,6 +836,8 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 </button>}
               </div>
             ))}
+            {hud.crafts.length === 0 && <p className="vm-sub">Your crafting book is empty. Gather materials: a recipe appears once you hold everything it needs.</p>}
+            {hud.craftsHidden > 0 && <p className="vm-sub vm-craft-hidden">{hud.craftsHidden} recipes undiscovered. Find new materials to reveal them.</p>}
           </div>
         )}
       </div>

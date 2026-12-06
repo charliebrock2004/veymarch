@@ -359,6 +359,12 @@ function art(id: string) {
   }
 }
 
+/** Forged at home from smelted bars: the metal shows in the icon. */
+const MATERIAL_TINT: [string, string][] = [["bronze", "#b5803e"], ["silver", "#d8dde3"], ["gold", "#e3bd4a"], ["blackiron", "#3a3c42"], ["ruby_blade", "#c64a4a"]];
+const GEM_TINT: [string, string][] = [["amethyst", "#a066d6"], ["sapphire", "#3f6fd8"], ["ruby", "#d63a4a"]];
+const ORE_TINT: Record<string, string> = { mat_tin: "#c9cfd4", mat_silver: "#eef2f6", mat_gold: "#f0c94a" };
+const ORE_IDS = new Set(Object.keys(ORE_TINT));
+
 const TIER_METAL = ["#a39888", "#8a7a68", "#8a847a", "#c07a42", "#9aa0a6", "#d4d8de", "#3a3c42"];
 
 function shade(hex: string, k: number) {
@@ -371,7 +377,8 @@ function shade(hex: string, k: number) {
 function generic(id: string) {
   const d = ITEMS[id];
   if (!d) return <circle cx="24" cy="24" r="12" {...S} fill="#a39888" />;
-  const metal = id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || d.set === "bk" ? "#2c2e34" : d.set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, d.tier)];
+  const forged = MATERIAL_TINT.find(([k]) => id.includes(k))?.[1];
+  const metal = forged ?? (id === "wpn_ember_sword" ? "#e0a070" : id === "wpn_finlay_longsword" || d.set === "bk" ? "#2c2e34" : d.set === "hound" ? "#2a2622" : TIER_METAL[Math.min(6, d.tier)]);
   const trim = d.rarity === "unique" || d.rarity === "legendary" ? "#d7a441" : "#4a3a2a";
   if (id === "coin_crown")
     return (
@@ -381,6 +388,61 @@ function generic(id: string) {
         <path d="M22 22 l3 -5 l3 4 l3 -4 l3 5 v4 h-12 z" fill="#b5893a" />
       </g>
     );
+  const gem = GEM_TINT.find(([k]) => id.includes(k))?.[1];
+  if (d.slot === "trinket" && d.kind === "armour")
+    return (
+      <g {...S}>
+        {id.includes("ring") ? <circle cx="24" cy="28" r="11" fill="none" stroke="#c9a64a" strokeWidth={5} /> : <path d="M10 8 C14 22 34 22 38 8" stroke="#c9a64a" strokeWidth={2.6} />}
+        <path d={id.includes("ring") ? "M24 10 L30 17 L24 22 L18 17 Z" : "M24 20 L32 29 L24 40 L16 29 Z"} fill={gem ?? "#9b6fd0"} />
+        <path d={id.includes("ring") ? "M21 15 L24 12" : "M20 27 L24 23"} stroke="#ffffff" strokeOpacity={0.7} />
+      </g>
+    );
+  if (d.kind === "mat" && (id.startsWith("gem_") || ORE_IDS.has(id) || id.endsWith("_bar") || id === "mat_brick" || id === "mat_glass" || id === "mat_plank")) {
+    if (id.startsWith("gem_"))
+      return (
+        <g {...S}>
+          <path d="M14 18 L20 10 H28 L34 18 L24 40 Z" fill={gem} />
+          <path d="M14 18 H34 M20 10 L24 18 L28 10 M24 18 V40" stroke={shade(gem ?? "#888888", 0.6)} />
+          <path d="M18 16 L21 12" stroke="#ffffff" strokeOpacity={0.8} />
+        </g>
+      );
+    if (id.endsWith("_bar"))
+      return (
+        <g {...S}>
+          <path d="M8 30 L14 20 H40 L34 30 Z" fill={shade(metal, 1.15)} />
+          <path d="M8 30 H34 V36 H8 Z" fill={metal} />
+          <path d="M34 30 L40 20 V26 L34 36 Z" fill={shade(metal, 0.7)} />
+        </g>
+      );
+    if (id === "mat_brick")
+      return (
+        <g {...S}>
+          <rect x="8" y="16" width="32" height="16" fill="#9a9584" />
+          <path d="M8 24 H40 M18 16 V24 M30 16 V24 M24 24 V32 M12 24 V32 M36 24 V32" stroke="#5d5a52" />
+        </g>
+      );
+    if (id === "mat_glass")
+      return (
+        <g {...S}>
+          <rect x="11" y="10" width="26" height="28" fill="#9fc6d4" fillOpacity={0.75} />
+          <path d="M15 30 L29 14 M21 34 L33 20" stroke="#ffffff" strokeOpacity={0.8} />
+        </g>
+      );
+    if (id === "mat_plank")
+      return (
+        <g {...S}>
+          <path d="M6 22 L40 14 L42 20 L8 28 Z M8 32 L42 24 L44 30 L10 38 Z" fill="#c89152" />
+          <path d="M12 25 L36 19 M14 35 L38 29" stroke="#805033" />
+        </g>
+      );
+    const ore = ORE_TINT[id] ?? metal;
+    return (
+      <g {...S}>
+        <path d="M8 34 L12 18 L24 10 L38 16 L42 32 L28 40 Z" fill="#6e6a62" />
+        <path d="M16 22 l5 -3 l3 4 l-4 4 Z M28 18 l4 2 l-1 5 l-4 -2 Z M22 32 l5 -2 l2 4 l-5 2 Z M33 28 l3 1 l-1 4 Z" fill={ore} />
+      </g>
+    );
+  }
   if (d.kind === "weapon") {
     switch (d.family) {
       case "axe":

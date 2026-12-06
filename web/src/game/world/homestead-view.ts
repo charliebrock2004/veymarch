@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
-import { BUILD, BUILD_LIMIT, PLOT, pieceKinds, piecePoint, pointInPlot, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
+import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, pointInPlot, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import type { Colliders } from "./collide";
 
 const timber = 0x805033;
@@ -153,8 +153,8 @@ export function createHomesteadView(col: Colliders) {
       col.drop("homestead");
       for (const batch of batches.values()) { batch.mesh.count = 0; batch.pieces = []; }
       floorCells.clear();
-      surfaces = enabled ? plot.pieces.filter((p) => p.kind === "floor" || p.kind === "roof" || p.kind === "stairs") : [];
-      for (const p of surfaces) if (p.kind === "floor") floorCells.add(`${p.i}:${p.j}`);
+      surfaces = enabled ? plot.pieces.filter((p) => BUILD[p.kind].footprint === "floor" || p.kind === "roof" || p.kind === "stairs") : [];
+      for (const p of surfaces) if (BUILD[p.kind].footprint === "floor") floorCells.add(`${p.i}:${p.j}`);
       if (!enabled) return;
       const scoped = col.scoped("homestead");
       const n = PLOT.cells * PLOT.step;
@@ -180,7 +180,7 @@ export function createHomesteadView(col: Colliders) {
           const yaw = radians(p);
           matrix.makeRotationY(yaw).setPosition(at.x, yOf(p), at.z);
           batch.mesh.setMatrixAt(index, matrix);
-          const top = p.kind === "wall" || p.kind === "doorway" ? PLOT.height : undefined;
+          const top = isWall(p.kind) ? PLOT.height : undefined;
           for (const [dx, dz, w, d] of BUILD[p.kind].collision ?? []) scoped.box(at.x + dx * Math.cos(yaw) + dz * Math.sin(yaw), at.z - dx * Math.sin(yaw) + dz * Math.cos(yaw), w, d, yaw, undefined, undefined, top);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
@@ -216,7 +216,7 @@ export function createHomesteadView(col: Colliders) {
         const dx = x - at.x;
         const dz = z - at.z;
         if (Math.max(Math.abs(dx), Math.abs(dz)) > 1.01) continue;
-        if (p.kind === "floor") y = Math.max(y, deckY);
+        if (BUILD[p.kind].footprint === "floor") y = Math.max(y, deckY);
         else if (p.kind === "roof" && previous >= PLOT.height - 0.3) y = Math.max(y, PLOT.height + 0.1);
         else if (p.kind === "stairs") {
           const localZ = dx * Math.sin(radians(p)) + dz * Math.cos(radians(p));
