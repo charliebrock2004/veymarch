@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ITEMS } from "./content.ts";
-import { HEAL_CAP, addItem, canMine, consume, gateOpen, grantUniques, healCount, roomFor, strikeDamage, tryCraft } from "./rules.ts";
+import { ITEMS, RECIPES } from "./content.ts";
+import { LEVEL_CAP } from "./data/progression.ts";
+import { QUESTS } from "./data/quests.ts";
+import { HEAL_CAP, addItem, canMine, consume, craftList, gateOpen, grantUniques, healCount, recipeLevel, roomFor, strikeDamage, tryCraft } from "./rules.ts";
 
 let n = 0;
 const uid = () => "u" + ++n;
@@ -133,4 +135,62 @@ test("GP-heal: crafting a healing item with a full pouch is refused and keeps th
   const one = tryCraft(consume(items, "cons_draught", 1)!, "recipe_bandage", "hand", uid);
   assert.equal(one.ok, true);
   assert.equal(healCount(one.items), HEAL_CAP);
+});
+
+test("GP-craft-level: the craft list shows what the level has unlocked, then the next two locked", () => {
+  const at1 = craftList(RECIPES, 1);
+  assert.ok(at1.open.length > 0);
+  assert.ok(at1.open.every((r) => recipeLevel(r) <= 1));
+  assert.ok(at1.open.some((r) => r.id === "recipe_stone_knife"), "the first quest's knife is there from the start");
+  assert.equal(at1.next.length, 2);
+  assert.ok(at1.next.every((r) => recipeLevel(r) === 2), "the next to unlock come first");
+  assert.equal(at1.open.length + RECIPES.filter((r) => recipeLevel(r) > 1).length, RECIPES.length);
+  const at7 = craftList(RECIPES, 7);
+  assert.ok(at7.open.some((r) => r.id === "recipe_steel_sword"));
+  assert.ok(!at7.open.some((r) => r.id === "recipe_ember_shard"));
+  assert.ok(at7.next.every((r) => recipeLevel(r) > 7));
+  assert.deepEqual(craftList(RECIPES, 25).next, [], "nothing locked at the cap");
+  assert.equal(craftList(RECIPES, 25).open.length, RECIPES.length);
+  assert.equal(craftList(RECIPES, 1, 0).next.length, 0);
+  // book order is kept within the open list
+  const order = RECIPES.filter((r) => recipeLevel(r) <= 7).map((r) => r.id);
+  assert.deepEqual(at7.open.map((r) => r.id), order);
+});
+
+test("GP-craft-level: a recipe without a level is level 1", () => {
+  assert.equal(recipeLevel({ id: "x", name: "x", out: "cons_bandage", station: "hand", inputs: [] }), 1);
+});
+
+test("GP-craft-level: crafting below the recipe's level is refused and takes nothing", () => {
+  n = 0;
+  let items = addItem([], "mat_copper", 5, uid);
+  items = addItem(items, "mat_wood", 1, uid);
+  items = addItem(items, "mat_flint", 1, uid);
+  const low = tryCraft(items, "recipe_copper_sword", "forge", uid, 2);
+  assert.equal(low.ok, false);
+  assert.equal(low.reason, "level");
+  assert.equal(low.items, items);
+  assert.equal(tryCraft(items, "recipe_copper_sword", "forge", uid, 3).made, "wpn_copper_sword");
+});
+
+test("GP-craft-level: no main quest needs a recipe locked above the quest's own level", () => {
+  for (const q of QUESTS.filter((x) => x.main)) {
+    for (const s of q.steps) {
+      if ((s.k !== "have" && s.k !== "give") || !s.item) continue;
+      const ids = s.item.split("|");
+      const makers = RECIPES.filter((r) => ids.includes(r.out));
+      if (!makers.length) continue;
+      // at least one way to meet the step must be craftable at the quest's level
+      assert.ok(makers.some((r) => recipeLevel(r) <= q.level), q.id + ": " + s.item);
+    }
+  }
+  const knife = RECIPES.find((r) => r.id === "recipe_stone_knife")!;
+  assert.equal(recipeLevel(knife), 1, "q_bell asks for an edge at level 1");
+});
+
+test("GP-craft-level: every recipe's level is a whole number from 1 to the cap", () => {
+  for (const r of RECIPES) {
+    const l = recipeLevel(r);
+    assert.ok(Number.isInteger(l) && l >= 1 && l <= LEVEL_CAP, r.id);
+  }
 });

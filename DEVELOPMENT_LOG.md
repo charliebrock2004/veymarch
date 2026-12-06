@@ -349,3 +349,11 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-craft-level: recipes unlock with the character's level
+
+- Task: GP-craft-level (owner request: "only being able to see items in the crafting section depending on what level you are"). No V5 card covers it, so there is no status-ledger row.
+- What changed: `RecipeDef.level` (optional, default 1) on 48 of 58 recipes, set from the tier and the `npm run sim` levels of the slowest profile (A): village and flint L1, leather and copper pick L2, copper sword L3, iron L5, steel ingot L6, steel and houndhide and the Fangbreaker L7, greater draught, rot tonic and ember shard L8, Emberforged Sword L9, Black Iron Sword L10, grave iron and Last Rites L14. The craft list shows the unlocked recipes and the next two locked ones greyed with "Unlocks at level N" (`craftList` in `rules.ts`); single player and online refuse an under-level craft, and `vm_craft` refuses it on the realm ("You need to be level N to craft that"). The only main-quest craft (q_bell's Stone Knife) stays L1.
+- Files: `web/src/game/data/items.ts`, `web/src/game/rules.ts`, `web/src/game/rules.test.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/server/schema.sql`, `web/server/gen-seed.mjs`, `web/server/seed.sql`, `web/server/migrations/GP-craft_level.sql`, `web/server/rpc.test.mjs`
+- Owner SQL: `web/server/migrations/GP-craft_level.sql`, after `GP-heal_cap.sql` and before the new `seed.sql`; until it is run the realm crafts as today.
+- Sim: unchanged (the simulator does not read recipes); output identical before and after.

@@ -137,6 +137,8 @@ alter table vm_item_defs add column if not exists rarity text not null default '
 alter table vm_item_defs add column if not exists value int not null default 0;
 alter table vm_item_defs add column if not exists family text not null default '';
 alter table vm_recipes add column if not exists n int not null default 1;
+-- GP-craft-level: the character level a recipe unlocks at (vm_craft refuses below it)
+alter table vm_recipes add column if not exists level int not null default 1;
 alter table vm_mob_spawns add column if not exists zone text;
 -- where a foe stands (world coordinates): a kill is paid only to someone near it
 alter table vm_mob_spawns add column if not exists x real;
@@ -986,7 +988,8 @@ end $$;
 
 -- Crafting by hand works anywhere. Everything else needs a station of the recipe's kind (any of
 -- them: Hearthfen's forge or Holt's), in your zone, within its reach plus a few seconds' walk
--- (the last saved position is a little old). p_station is only the client's hint.
+-- (the last saved position is a little old). p_station is only the client's hint. A recipe
+-- also needs the character's level to have reached the recipe's.
 create or replace function vm_craft(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_recipe text, p_station text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_r vm_recipes; v_in record; v_m vm_members; v_d vm_item_defs; v_n int; v_mod text;
@@ -996,6 +999,9 @@ begin
   perform vm_lock_char(p_char);
   select * into v_r from vm_recipes where id = p_recipe;
   if not found then raise exception 'Unknown recipe'; end if;
+  if vm_level_of((select xp from vm_characters where id = p_char)) < coalesce(v_r.level, 1) then
+    raise exception 'You need to be level % to craft that', v_r.level;
+  end if;
   if v_r.station <> 'hand' then
     if v_m.x is null or not exists (select 1 from vm_stations s where s.kind = v_r.station and s.zone = v_m.zone
                                      and vm_dist(v_m.x, v_m.z, s.x, s.z) <= s.r + 8) then
