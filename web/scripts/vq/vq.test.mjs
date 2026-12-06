@@ -1,9 +1,11 @@
 // node --test scripts/vq/vq.test.mjs   (the image tests need Playwright's Chromium and skip without it)
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { difference, imagePage, luminance, shotsOf, validate } from "./lib.mjs";
 
 const doc = JSON.parse(readFileSync(new URL("./vq-scenes.json", import.meta.url), "utf8"));
@@ -50,6 +52,22 @@ test("validate rejects a bad closeClip", () => {
   const d = copy();
   d.scenes.find((s) => s.kind === "player").closeClip = [0.8, 0, 0.4, 0.5];
   assert.ok(validate(d).some((p) => p.includes("bad closeClip")));
+});
+
+test("--baseline with an alternate scenes file requires --out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vq-scenes-file-"));
+  const scenesFile = join(dir, "vq-scenes.json");
+  const d = copy();
+  d.scenes = d.scenes.filter((s) => s.set !== "extra");
+  writeFileSync(scenesFile, JSON.stringify(d));
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./vq.mjs", import.meta.url)), "capture", "--baseline", "--scenes-file", scenesFile], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /--baseline with --scenes-file needs --out DIR: the stored baseline is the standard vq-scenes\.json set/);
+  assert.doesNotMatch(result.stdout, /HEADLESS/);
 });
 
 test("difference and luminance measure images", async (t) => {

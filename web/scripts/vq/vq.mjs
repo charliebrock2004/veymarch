@@ -26,7 +26,8 @@ const cmd = process.argv[2];
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const flag = (k) => process.argv.includes("--" + k);
 const read = (f) => JSON.parse(readFileSync(f, "utf8"));
-const SCENES_FILE = resolve(arg("scenes-file", join(HERE, "vq-scenes.json")));
+const DEFAULT_SCENES_FILE = resolve(HERE, "vq-scenes.json");
+const SCENES_FILE = resolve(arg("scenes-file", DEFAULT_SCENES_FILE));
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const doc = read(SCENES_FILE);
 const problems = validate(doc);
@@ -45,6 +46,9 @@ async function sheet(dir) {
 
 // ------------------------------------------------------------------ capture
 async function capture() {
+  if (flag("baseline") && SCENES_FILE !== DEFAULT_SCENES_FILE && !process.argv.includes("--out")) {
+    throw new Error("--baseline with --scenes-file needs --out DIR: the stored baseline is the standard vq-scenes.json set");
+  }
   const url = arg("url", "http://127.0.0.1:4173/");
   const tier = arg("quality", "low");
   const format = arg("format", "jpg");
