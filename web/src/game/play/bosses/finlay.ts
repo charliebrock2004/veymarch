@@ -1,6 +1,7 @@
 import { rng } from "../../engine/rng";
 import * as THREE from "three";
 import { ADV, ADV_ANIMS, ModelActor, loadModel } from "../../engine/models";
+import { selectDisposable, type DisposeLater } from "../../engine/dispose";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Decal } from "../../engine/fx";
 import { Poser, buildHuman, characterMaterial, rimmed, poseHuman, type HumanAction, type HumanLook, type Rig } from "../../engine/rig";
@@ -260,6 +261,7 @@ export class Finlay implements Boss {
   /** time each remote player has spent pressing into his guard */
   private press = new Map<PlayerState, number>();
   private recentHits: number[] = [];
+  private disposed = false;
 
   /** Finlay's body and fight, reused by later bosses with their own def, blade and phase names. */
   private greeting: string;
@@ -323,6 +325,40 @@ export class Finlay implements Boss {
     this.lastHit.clear();
     this.recentHits = [];
     this.ripTarget = null;
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearFight();
+    for (const mob of this.adds) mob.dispose(defer);
+    this.adds.length = 0;
+    const actor = this.actor;
+    actor?.dispose(defer);
+    this.actor = null;
+    const actorObjects = new Set<THREE.Object3D>();
+    actor?.root.traverse((o) => actorObjects.add(o));
+    const geometries = new Set<THREE.BufferGeometry>();
+    const helmetMaterials = new Set<THREE.Material>();
+    this.helm.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) helmetMaterials.add(material);
+    });
+    this.rig.group.traverse((o) => {
+      if (actorObjects.has(o)) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) geometries.add(mesh.geometry);
+    });
+    this.helm.parent?.remove(this.helm);
+    this.rig.group.parent?.remove(this.rig.group);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    for (const geometry of selectDisposable(geometries, new Set())) dispose(geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+    dispose(this.plateMat);
+    for (const material of selectDisposable(helmetMaterials, new Set())) dispose(material);
   }
 
   reset() {
@@ -509,6 +545,7 @@ export class Finlay implements Boss {
   /** Swap the code-built body for a modelled one once it has loaded; the rig stays as the fallback. */
   wear(url: string, anim: string, height: number, tint: number, dress?: (a: ModelActor) => void) {
     Promise.all([loadModel(url), loadModel(anim)]).then(([tpl, clips]) => {
+      if (this.disposed) return;
       const g = this.rig.group;
       for (const c of g.children) c.visible = false;
       const a = new ModelActor(tpl, height / 1.72, 0.62, tint, clips).emptyHands();
@@ -516,6 +553,7 @@ export class Finlay implements Boss {
       if (a.handR) {
         this.holder.scale.multiplyScalar(1.72 / height);
         a.handR.add(this.holder);
+        a.ownGeometry(this.holder);
       }
       g.add(a.root);
       this.actor = a;

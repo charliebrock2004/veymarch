@@ -86,11 +86,17 @@ export function aoTint(geo: THREE.BufferGeometry, base: THREE.ColorRepresentatio
 
 /** Inject a wind sway into a Lambert material. Vertices above `from` metres sway more with height. */
 export function windy<T extends THREE.Material>(mat: T, strength: number, from: number, scale = 10): T {
+  const uniforms = {
+    uWindStrength: { value: Number(strength.toFixed(3)) },
+    uWindFrom: { value: Number(from.toFixed(2)) },
+    uWindScale: { value: Number(scale.toFixed(2)) },
+  };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.time;
     shader.uniforms.uWind = shared.wind;
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindStrength; uniform float uWindFrom; uniform float uWindScale;")
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
@@ -99,37 +105,39 @@ export function windy<T extends THREE.Material>(mat: T, strength: number, from: 
           #ifdef USE_INSTANCING
             wp = (instanceMatrix * vec4(position, 1.0)).xyz;
           #endif
-          float k = max(0.0, position.y - ${from.toFixed(2)}) / ${scale.toFixed(2)};
+          float k = max(0.0, position.y - uWindFrom) / uWindScale;
           float ph = uTime * 1.4 + wp.x * 0.21 + wp.z * 0.17;
-          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * ${strength.toFixed(3)} * k * uWind;
+          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * uWindStrength * k * uWind;
           transformed.x += sw;
           transformed.z += sw * 0.6;
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `windy${strength}_${from}_${scale}`;
+  mat.customProgramCacheKey = () => "windy";
   return mat;
 }
 
 /** Wind for baked (merged) geometry: the sway weight is a per-vertex attribute, not local height. */
 export function windyBaked<T extends THREE.Material>(mat: T, strength: number): T {
+  const uniforms = { uWindBakedStrength: { value: Number(strength.toFixed(3)) } };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.time;
     shader.uniforms.uWind = shared.wind;
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; attribute float aSway;")
+      .replace("#include <common>", "#include <common>\nuniform float uTime; uniform float uWind; uniform float uWindBakedStrength; attribute float aSway;")
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         {
           float ph = uTime * 1.4 + position.x * 0.21 + position.z * 0.17;
-          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * ${strength.toFixed(3)} * aSway * uWind;
+          float sw = (sin(ph) * 0.7 + sin(ph * 2.3 + 1.7) * 0.3) * uWindBakedStrength * aSway * uWind;
           transformed.x += sw;
           transformed.z += sw * 0.6;
         }`,
       );
   };
-  mat.customProgramCacheKey = () => `windyBaked${strength}`;
+  mat.customProgramCacheKey = () => "windyBaked";
   return mat;
 }
 
@@ -141,8 +149,11 @@ export function windyBaked<T extends THREE.Material>(mat: T, strength: number): 
 export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
+  const uniforms = { uPaintAmount: { value: Number(amount.toFixed(2)) } };
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
+    shader.uniforms.uPaintAmount = uniforms.uPaintAmount;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaintAmount;");
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPaintW;")
       .replace(
@@ -179,7 +190,7 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
           float n2 = pNoise(pu * vec2(2.3, 0.9) + 17.0);
           float n3 = pNoise(pu * 7.0 + 51.0);
           float m = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
-          float k = ${amount.toFixed(2)};
+          float k = uPaintAmount;
           diffuseColor.rgb *= 1.0 + (m - 0.5) * 0.3 * k;
           diffuseColor.rgb += (n1 - 0.5) * vec3(0.018, 0.004, -0.022) * k;
         }`,
@@ -193,7 +204,7 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
         #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|paint${amount}`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|paint`;
   return mat;
 }
 
@@ -761,11 +772,15 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
   const prev = mat.onBeforeCompile;
   const prevKey = mat.customProgramCacheKey;
   const flow = o.flow ?? [0.05, 0.35];
-  const sc = (o.scale ?? 1).toFixed(3);
-  const murk = (o.murk ?? 0).toFixed(3);
+  const uniforms = {
+    uWFlow: { value: new THREE.Vector2(Number(flow[0].toFixed(3)), Number(flow[1].toFixed(3))) },
+    uWScale: { value: Number((o.scale ?? 1).toFixed(3)) },
+    uWMurk: { value: Number((o.murk ?? 0).toFixed(3)) },
+  };
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
     Object.assign(shader.uniforms, WATER);
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec2 vWUv;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWUv = uv;");
@@ -778,13 +793,16 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         uniform float uWTime;
         uniform vec3 uWSun;
         uniform vec3 uWSunCol;
-        uniform vec3 uWZenith;`,
+        uniform vec3 uWZenith;
+        uniform vec2 uWFlow;
+        uniform float uWScale;
+        uniform float uWMurk;`,
       )
       .replace(
         "#include <opaque_fragment>",
         `{
-        vec2 wp = vWPos.xz * ${sc};
-        vec2 fl = vec2(${flow[0].toFixed(3)}, ${flow[1].toFixed(3)}) * uWTime;
+        vec2 wp = vWPos.xz * uWScale;
+        vec2 fl = uWFlow * uWTime;
         #ifdef USE_NORMALMAP
           vec3 n1 = texture2D(normalMap, wp * 0.11 + fl * 0.11).xyz * 2.0 - 1.0;
           vec3 n2 = texture2D(normalMap, wp.yx * 0.047 - fl.yx * 0.03 + 0.37).xyz * 2.0 - 1.0;
@@ -809,7 +827,7 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         vec3 glit = uWSunCol * (pow(sd, 420.0) * 3.0 + pow(sd, 36.0) * 0.22) * sunUp;
         // looking down: the lit body colour, a little greener where the ripples face you
         vec3 body = outgoingLight * (0.75 + 0.5 * cosV) + diffuseColor.rgb * hor * 0.18;
-        outgoingLight = mix(body, skyC, wf * (1.0 - ${murk})) + glit;
+        outgoingLight = mix(body, skyC, wf * (1.0 - uWMurk)) + glit;
         float al = mix(diffuseColor.a, 1.0, clamp(wf * 1.4 + dot(glit, vec3(0.3)), 0.0, 1.0));
         ${o.bank ? "float bk = smoothstep(0.0, 0.16, vWUv.x) * smoothstep(1.0, 0.84, vWUv.x); float foam = (1.0 - smoothstep(0.0, 0.3, bk)) * smoothstep(0.1, 0.6, rip.x + rip.y + 0.5); outgoingLight = mix(outgoingLight, hor * 1.1 + 0.08, foam * 0.35); al *= smoothstep(0.0, 0.5, bk);" : ""}
         diffuseColor.a = al;
@@ -817,6 +835,6 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
       #include <opaque_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|water2|${flow}|${sc}|${murk}|${o.bank ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ""}|water2|bank${o.bank ? 1 : 0}`;
   return mat;
 }

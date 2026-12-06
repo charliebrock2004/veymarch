@@ -4,12 +4,16 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { ktx2Plugin } from "./ktx2";
+import type { DisposeLater } from "./dispose";
+import { foldBind, usedBones } from "./skin.ts";
+import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
 
 const cache = new Map<string, ModelTemplate>();
 const pending = new Map<string, Promise<ModelTemplate>>();
+const users = new Map<ModelTemplate, number>();
 let loader: GLTFLoader | null = null;
 
 export function loadModel(url: string): Promise<ModelTemplate> {
@@ -44,6 +48,49 @@ export const modelReady = (url: string) => cache.get(url);
 /** models asked for and not yet arrived (or failed) */
 export const modelsLoading = () => pending.size - cache.size;
 
+function collectTextures(value: unknown, out: Set<THREE.Texture>, seen: Set<object>) {
+  if (!value || typeof value !== "object") return;
+  const candidate = value as { isTexture?: boolean };
+  if (candidate.isTexture) {
+    out.add(value as THREE.Texture);
+    return;
+  }
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (value instanceof Map || value instanceof Set) {
+    for (const item of value.values()) collectTextures(item, out, seen);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectTextures(item, out, seen);
+  } else {
+    for (const item of Object.values(value)) collectTextures(item, out, seen);
+  }
+}
+
+export function evictUnusedModels(defer: DisposeLater) {
+  for (const [url, tpl] of cache) {
+    if (!zeroAfterUse(users, tpl)) continue;
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    const seen = new Set<object>();
+    tpl.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        materials.add(material);
+        collectTextures(material, textures, seen);
+      }
+    });
+    for (const resource of geometries) defer(resource);
+    for (const resource of materials) defer(resource);
+    for (const resource of textures) defer(resource);
+    cache.delete(url);
+    pending.delete(url);
+    users.delete(tpl);
+  }
+}
+
 /**
  * One on-screen instance of a model. `pose` names the clip that should be showing; the actor
  * cross-fades to it. Looping clips run on their own clock, scrubbed clips are placed at `at` (0..1).
@@ -55,6 +102,12 @@ export class ModelActor {
   private current = "";
   private mats: THREE.MeshStandardMaterial[] = [];
   private allMats: THREE.MeshStandardMaterial[] = [];
+  private skeletons = new Set<THREE.Skeleton>();
+  private ownedTextures = new Set<THREE.Texture>();
+  private ownedGeometries = new Set<THREE.BufferGeometry>();
+  private ownedMaterials = new Set<THREE.Material>();
+  private disposed = false;
+  private templateRefs: ModelTemplate[];
   /** Materials of grafted armour, which keep their own cloth colours. */
   private worn = new Set<THREE.MeshStandardMaterial>();
 
@@ -64,9 +117,34 @@ export class ModelActor {
 
   /** `headScale` shrinks a stock model's oversized head toward the game's own proportions; `tint` mutes its colours. */
   constructor(private tpl: ModelTemplate, scale: number, private headScale = 1, tint = 0xffffff, anim?: ModelTemplate) {
+    this.templateRefs = [tpl, ...(anim ? [anim] : [])];
+    for (const template of this.templateRefs) acquireRef(users, template);
     if (anim) this.tpl = { scene: tpl.scene, clips: anim.clips };
     this.root = tag(cloneSkinned(tpl.scene), "actor");
     this.root.scale.setScalar(scale);
+    const skinned: THREE.SkinnedMesh[] = [];
+    this.root.traverse((o) => {
+      const sm = o as THREE.SkinnedMesh;
+      if (sm.isSkinnedMesh) skinned.push(sm);
+    });
+    for (const sm of skinned) {
+      let shared: THREE.Skeleton | undefined;
+      let bind: THREE.Matrix4 | undefined;
+      const used = usedBones(sm.geometry);
+      for (const skeleton of this.skeletons) {
+        if (!sameBones(sm.skeleton.bones, skeleton.bones)) continue;
+        const folded = foldBind(skeleton.boneInverses, sm.skeleton.boneInverses, sm.bindMatrix, used);
+        if (!folded) continue;
+        shared = skeleton;
+        bind = folded;
+        break;
+      }
+      if (shared && bind) {
+        const cloned = sm.skeleton;
+        sm.bind(shared, bind);
+        if (cloned !== shared) cloned.dispose();
+      } else this.skeletons.add(sm.skeleton);
+    }
     this.mixer = new THREE.AnimationMixer(this.root);
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     this.root.traverse((o) => {
@@ -94,6 +172,7 @@ export class ModelActor {
    * The atlas is an 8 x 4 grid of gradient swatches; each keeps its shading and takes the new hue.
    */
   recolour(c: { skin?: number; hair?: number; coat?: number }) {
+    if (this.disposed) return this;
     const jobs: [number, number, number][] = [];
     if (c.skin !== undefined) jobs.push([0, 0, c.skin]);
     if (c.hair !== undefined) jobs.push([1, 0, c.hair]);
@@ -102,6 +181,7 @@ export class ModelActor {
     const packed = new Set(this.allMats.map((m) => m.map).filter((t): t is THREE.Texture => !!t?.userData.embedded));
     if (packed.size) {
       Promise.all([...packed].map((t) => (t.userData.embedded as () => Promise<THREE.Texture>)().then((e) => [t, e] as const))).then((pairs) => {
+        if (this.disposed) return;
         const plain = new Map(pairs);
         for (const m of this.allMats) {
           const e = m.map && plain.get(m.map);
@@ -152,6 +232,7 @@ export class ModelActor {
           return this;
         }
         tex = new THREE.CanvasTexture(cv);
+        this.ownedTextures.add(tex);
         tex.flipY = src.flipY;
         tex.colorSpace = src.colorSpace;
         tex.wrapS = src.wrapS;
@@ -173,6 +254,9 @@ export class ModelActor {
    * bound to this skeleton (the adventurers share one). Hats and helmets ride the head bone.
    */
   graft(donor: ModelTemplate, part: RegExp, tint = 0xffffff) {
+    if (this.disposed) return this;
+    this.templateRefs.push(donor);
+    acquireRef(users, donor);
     const bones = new Map<string, THREE.Bone>();
     let host: THREE.Object3D | undefined;
     this.root.traverse((o) => {
@@ -182,6 +266,11 @@ export class ModelActor {
       if (m.isMesh && part.test(o.name)) o.visible = false;
     });
     const src = cloneSkinned(donor.scene);
+    const sourceSkeletons = new Set<THREE.Skeleton>();
+    src.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (mesh.isSkinnedMesh) sourceSkeletons.add(mesh.skeleton);
+    });
     src.updateMatrixWorld(true);
     const take: THREE.Mesh[] = [];
     src.traverse((o) => {
@@ -194,7 +283,19 @@ export class ModelActor {
         const mine = sm.skeleton.bones.map((b) => bones.get(b.name));
         if (mine.some((b) => !b) || !host) continue;
         host.add(sm);
-        sm.bind(new THREE.Skeleton(mine as THREE.Bone[], sm.skeleton.boneInverses), sm.bindMatrix);
+        let shared: THREE.Skeleton | undefined;
+        let bind: THREE.Matrix4 | undefined;
+        for (const skeleton of this.skeletons) {
+          if (!sameBones(mine as THREE.Bone[], skeleton.bones)) continue;
+          const folded = foldBind(skeleton.boneInverses, sm.skeleton.boneInverses, sm.bindMatrix, usedBones(sm.geometry));
+          if (!folded) continue;
+          shared = skeleton;
+          bind = folded;
+          break;
+        }
+        const skeleton = shared ?? new THREE.Skeleton(mine as THREE.Bone[], sm.skeleton.boneInverses);
+        if (!shared) this.skeletons.add(skeleton);
+        sm.bind(skeleton, bind ?? sm.bindMatrix);
       } else {
         const to = m.parent && bones.get(m.parent.name);
         if (!to) continue;
@@ -214,6 +315,7 @@ export class ModelActor {
       m.material = mat;
       m.visible = true;
     }
+    for (const skeleton of sourceSkeletons) skeleton.dispose();
     return this;
   }
 
@@ -254,6 +356,7 @@ export class ModelActor {
     for (const side of [-1, 1]) {
       if (ears !== undefined) {
         const ear = new THREE.Mesh(new THREE.ConeGeometry(d.x * 0.11, d.y * 0.6, 5), new THREE.MeshStandardMaterial({ color: ears, roughness: 0.9 }));
+        this.ownMesh(ear);
         ear.position.set(c.x + side * d.x * 0.52, c.y + d.y * 0.02, c.z);
         ear.rotation.z = -side * 1.15;
         ear.scale.z = 0.45;
@@ -262,6 +365,7 @@ export class ModelActor {
       }
       if (eyes !== undefined) {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(d.x * 0.07, 8, 6), new THREE.MeshBasicMaterial({ color: eyes }));
+        this.ownMesh(eye);
         eye.position.set(c.x + side * d.x * 0.2, c.y - d.y * 0.02, c.z + d.z * 0.47);
         fix(eye);
       }
@@ -285,11 +389,13 @@ export class ModelActor {
     const g = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({ color, emissive: glow, emissiveIntensity: 0.6, metalness: 0.3, roughness: 0.4 });
     const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.94, d.y * 0.16, 12, 1, true), mat);
+    this.ownMesh(band);
     mat.side = THREE.DoubleSide;
     g.add(band);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.16, d.y * (i % 2 ? 0.22 : 0.36), 4), mat);
+      this.ownedGeometries.add(spike.geometry);
       spike.position.set(Math.sin(a) * r, d.y * (i % 2 ? 0.17 : 0.24), Math.cos(a) * r);
       g.add(spike);
     }
@@ -371,6 +477,42 @@ export class ModelActor {
       m.emissiveIntensity = on ? 0.9 : 0;
     }
   }
+
+  private ownMesh(mesh: THREE.Mesh) {
+    this.ownedGeometries.add(mesh.geometry);
+    this.ownedMaterials.add(mesh.material as THREE.Material);
+  }
+
+  ownGeometry(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) this.ownedGeometries.add(mesh.geometry);
+    });
+    return this;
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.root);
+    for (const skeleton of this.skeletons) dispose(skeleton);
+    for (const material of new Set([...this.allMats, ...this.ownedMaterials])) dispose(material);
+    for (const texture of this.ownedTextures) dispose(texture);
+    for (const geometry of this.ownedGeometries) dispose(geometry);
+    for (const template of this.templateRefs) releaseRef(users, template);
+    this.templateRefs = [];
+    this.actions.clear();
+    this.skeletons.clear();
+    this.ownedMaterials.clear();
+    this.ownedTextures.clear();
+    this.ownedGeometries.clear();
+  }
+}
+
+function sameBones(a: THREE.Bone[], b: THREE.Bone[]) {
+  return a.length === b.length && a.every((bone, i) => bone === b[i]);
 }
 
 /** The adventurer bodies share one rig; the knight file carries the clips for all of them. */
