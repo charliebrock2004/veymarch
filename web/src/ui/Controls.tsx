@@ -1,3 +1,4 @@
+import { HEAL_CAP, isHeal } from "../game/rules";
 import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { GameApi, Hud, Press } from "../game/Game";
 import { Glyph } from "./icons";
@@ -100,7 +101,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
-  const bandages = hud.items.filter((i) => i.id === "cons_bandage").reduce((n, i) => n + i.count, 0);
+  const bandages = hud.items.filter((i) => isHeal(i.id)).reduce((n, i) => n + i.count, 0);
   const promptIcon = hud.prompt.startsWith("Talk") ? "speak" : hud.prompt.startsWith("Gather") ? "gather" : /Enter|Leave|Out|door|Gate/i.test(hud.prompt) ? "door" : "hand";
 
   return (
@@ -142,9 +143,9 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
         <button className={`vm-btn vm-lock ${hud.locked ? "is-on" : ""}`} {...btn("lock")} aria-label="Hold a foe in view" aria-pressed={hud.locked}>
           <Glyph name="target" size={22} />
         </button>
-        <button className={`vm-btn vm-heal ${bandages ? "" : "is-dim"}`} {...btn("heal")} aria-label="Bandage">
+        <button className={`vm-btn vm-heal ${bandages ? "" : "is-dim"}`} {...btn("heal")} aria-label={`Heal: ${bandages} of ${HEAL_CAP} healing items`}>
           <Glyph name="heal" size={22} />
-          {bandages > 0 && <b>{bandages}</b>}
+          {bandages > 0 && <b>{bandages}/{HEAL_CAP}</b>}
         </button>
       </div>
     </>

@@ -2,14 +2,14 @@ import { createPerfHud } from "./engine/perfhud";
 import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
-import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
+import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, item, recipeHint, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HEAL_FULL, addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -1530,6 +1530,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   function takeFind(f: Find) {
     if (found(f.id)) return;
+    // found once, so it waits until all of its healing items fit
+    if (f.kind === "cache" && cacheFull(f.loot)) return;
     (codex.fd ??= []).push(f.id);
     if (f.kind === "cache") {
       if (f.loot) grant(f.loot);
@@ -1705,6 +1707,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({
         x: w.x, z: w.z, r: 2.0, zone: c.zone, label: () => (cacheFlags.has(c.id) ? null : "Search"),
         act: () => {
+          if (cacheFull(c.items)) return;
           cacheFlags.add(c.id);
           foundPlace(c.id);
           audio.pickup();
@@ -1749,6 +1752,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.chest.x, z: a.chest.z, r: 1.8, zone: "over", label: () => (flags.chest ? null : "Open your chest"),
       act: () => {
+        if (cacheFull(CACHES.chest)) return;
         flags.chest = true;
         if (online) memberFlag("chest");
         else loot([["cons_bandage", 2], ["mat_fibre", 2], ["mat_wood", 1]]);
@@ -1781,6 +1785,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.hollow.x, z: a.hollow.z, r: 2.0, zone: "over", label: () => (flags.hollow ? null : "Search the hollow"),
       act: () => {
+        if (cacheFull(CACHES.hollow)) return;
         foundPlace("hollow");
         flags.hollow = true;
         if (online) memberFlag("hollow");
@@ -1894,10 +1899,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function loot(list: [string, number][]) {
+    let left = 0;
     for (const [id, n] of list) {
-      items = addItem(items, id, n, uid);
-      floater(`+${n} ${item(id).name}`, P.x, P.y + 2.1, P.z, "heal");
+      const got = Math.min(n, roomFor(items, id));
+      left += n - got;
+      if (got <= 0) continue;
+      items = addItem(items, id, got, uid);
+      floater(`+${got} ${item(id).name}`, P.x, P.y + 2.1, P.z, "heal");
     }
+    healLeft(left);
     push();
   }
 
@@ -2867,6 +2877,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
     if (online) {
+      if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
         audio.block();
@@ -2897,7 +2908,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid);
     if (!res.ok) {
-      say(res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
+      say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.block();
       return;
     }
@@ -2921,7 +2932,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function doTrade(id: string) {
     const t = TRADES.find((x) => x.id === id);
-    if (!t) return;
+    if (!t || healFull(t.get.id, t.get.n, t.give)) return;
     if (online) {
       if (!t.give.every((g) => countOf(items, g.id) >= g.n)) {
         say("You don't have enough.");
@@ -2983,9 +2994,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function quickHeal() {
-    const s = items.find((x) => x.def === "cons_bandage");
+    // a bandage first; without one, the weakest thing carried that heals
+    const s = items.find((x) => x.def === "cons_bandage")
+      ?? items.filter((x) => isHeal(x.def)).sort((a, b) => item(a.def).heal - item(b.def).heal)[0];
     if (s) useItem(s.uid);
-    else say("No bandages. Craft them from fibre.");
+    else say("Nothing to heal with. Craft bandages from fibre.");
   }
 
   // ------------------------------------------------------------ camera
@@ -4149,6 +4162,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  /** Healing items that did not fit under the limit stay where they were. */
+  function healLeft(n: number | undefined) {
+    if (n && n > 0) say(`${HEAL_FULL}. ${n} left behind.`);
+  }
+  /** A cache is opened once, so it stays shut (and says why) until all of its healing items fit. */
+  function cacheFull(list: readonly [string, number][] | undefined) {
+    const n = (list ?? []).filter(([id]) => isHeal(id)).reduce((a, [, k]) => a + k, 0);
+    return n > 0 && healFull("cons_bandage", n);
+  }
+  /** Before paying for something: true (and says so) when it is a healing item that will not fit. */
+  function healFull(def: string, n: number, spend: readonly { id: string; n: number }[] = []) {
+    // what is handed over first makes room: a draught brewed from a draught fits
+    let after: Stack[] = items;
+    for (const g of spend) after = consume(after, g.id, g.n) ?? after;
+    if (roomFor(after, def) >= n) return false;
+    say(HEAL_FULL + ".");
+    audio.block();
+    return true;
+  }
   function lootDrops(drops: { item: string; n: number }[]) {
     drops.forEach((d, i) => floater(`+${d.n} ${item(d.item).name}`, P.x, P.y + 2.1 + i * 0.32, P.z, "heal"));
   }
@@ -4158,10 +4190,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function memberFlag(f: string) {
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[] }>("vm_member_flag", { p_flag: f })
+    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number }>("vm_member_flag", { p_flag: f })
       .then((r) => {
         setItems(r.items);
         lootDrops(r.drops);
+        healLeft(r.full);
       })
       .catch(netError);
   }
@@ -4211,11 +4244,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; dup: boolean; xp_gained?: number; level?: number; xp?: number }>("vm_loot", { p_mob: key })
+    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
         if (r.dup) return;
         lootDrops(r.drops);
+        healLeft(r.full);
         const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
         if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
         if (r.xp_gained) {
@@ -4944,7 +4978,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function buy(itemId: string, n: number) {
-    if (!shopId) return;
+    if (!shopId || healFull(itemId, n)) return;
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
