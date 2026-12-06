@@ -146,6 +146,19 @@ test("MP-06 saves bedroll healing both alone and when the shared clock does not 
   assert.equal(guest.hp, 61);
 });
 
+test("MP-06 a saved bedroll position does not permit healing after leaving", async () => {
+  const s = await setup("LeftBedroll");
+  const beat = () => call("vm_heartbeat", { ...hpBeatArgs(s, 31), p_x: -7.4, p_z: -11.9 });
+  assert.equal((await beat()).ok, true);
+  assert.equal((await me(s)).hp, 31);
+  await call("vm_leave", s.args);
+  await assert.rejects(call("vm_rest", s.args), /not active/i);
+  assert.equal((await me(s)).hp, 31);
+  assert.equal((await beat()).ok, true);
+  await call("vm_rest", s.args);
+  assert.equal((await me(s)).hp, s.c.max_hp);
+});
+
 test("MP-06 saves a full heal on level-up but not on XP within the same level", async () => {
   const s = await setup("LevelHeal");
   await call("vm_heartbeat", hpBeatArgs(s, 45));

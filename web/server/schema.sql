@@ -925,7 +925,10 @@ declare v_m vm_members; v_w vm_worlds; v_h real;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_w from vm_worlds where id = p_world for update;
-  v_m := vm_member(p_world, p_char);
+  select * into v_m from vm_members
+    where world_id = p_world and character_id = p_char and left_at is null
+      and last_seen > now() - interval '40 seconds' for update;
+  if not found then raise exception 'Not active in this world'; end if;
   if v_m.zone <> 'over' or v_m.x is null or vm_dist(v_m.x, v_m.z, -7.4, -11.9) > 16 then raise exception 'Your bedroll is in Hearthfen'; end if;
   perform vm_tick(p_world);
   select * into v_w from vm_worlds where id = p_world;
