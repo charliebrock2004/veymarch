@@ -1,11 +1,12 @@
-# Rights evidence: the two ElevenLabs music tracks
+# Rights evidence: the four ElevenLabs music tracks
 
-This is the `rights_evidence` file for the four delivery files under `web/public/audio/music/` (rows in `Docs/art/ASSET_REGISTER.csv`), made from `Docs/audio/source/Veyrmarch Chronicle.mp3` and `Docs/audio/source/The Forgotten Kingdom.mp3`.
+This is the `rights_evidence` file for the eight delivery files under `web/public/audio/music/` (rows in `Docs/art/ASSET_REGISTER.csv`), made from `Docs/audio/source/Veyrmarch Chronicle.mp3`, `Docs/audio/source/The Forgotten Kingdom.mp3`, `Docs/audio/source/War of the Veyrmarch.mp3` and `Docs/audio/source/The Grave King's Awakening.mp3`.
 
 ## What the owner supplied
 
 - A screenshot of a Stripe receipt email from "Eleven Labs Inc.", receipt #2740-3155-4327, paid 18 October 2026: "Starter (per subscription)", period "Oct 18–Nov 18, 2026", $6.00 less a first-month promotion, total $1.20 including UK VAT.
 - The owner's statement in the lead Devin session on 2026-11-29, answering "When were the two tracks generated on ElevenLabs?": "Between 18 Oct and 18 Nov, while Starter was active".
+- For the two later tracks (War of the Veyrmarch, The Grave King's Awakening), attached by the owner on 2026-11-29 and described as "two new original ElevenLabs music tracks": the owner's statement in Devin session https://app.devin.ai/sessions/41d8e339fd3544c7acf0de2cd7046e78 on 2026-11-29, answering "When were [they] generated, and on which ElevenLabs plan?": "The music was made between they dates also". The question had named the dates 18 October to 18 November 2026 and the Starter plan. The answer gives the dates; it does not name the plan in words, and is read here as the same Starter subscription the receipt covers.
 
 The screenshot is not in this repository, which is public. It is held in the lead Devin session: https://app.devin.ai/sessions/aa4141ffcb204b39bb58b41603df16cb
 
@@ -47,8 +48,8 @@ Section 1.5:
 
 - The receipt shows a paid Starter subscription for 18 October to 18 November 2026.
 - The terms permit commercial use of music made on Starter in a browser game while Veyrmarch is an Indie Game as defined above (or is not commercialised). The right continues after the subscription ends (section 1.5).
-- That the two tracks were generated in that period is the owner's statement only. The files carry no generation timestamp: their only metadata tag is `encoder=Lavf63.1.102`.
+- That the four tracks were generated in that period is the owner's statement only. The files carry no generation timestamp: their only metadata tag is `encoder=Lavf63.1.102` (all four).
 - Not checked against the terms, and for the owner to confirm: that the account is for individual use; that the tracks came from ElevenLabs' Music Service and from this account; that the prompts kept to section 2.1 of the terms.
 - One thing does not fit and is unexplained: the supplied MP3s are 192 kbps, and Exhibit A lists "192 kbps mp3" downloads as not available on Starter. The files may have been re-encoded after download (the encoder tag is ffmpeg's), so this proves nothing either way.
 - Conditions that follow from the terms: the tracks must not be put on a music streaming service or offered as a music library, and if the game stops being an Indie Game the owner has 60 days to move to a plan that covers Studio Games.
-- This file quotes terms published by ElevenLabs. It is not a letter from ElevenLabs about these two tracks, and it is not legal advice.
+- This file quotes terms published by ElevenLabs. It is not a letter from ElevenLabs about these tracks, and it is not legal advice.

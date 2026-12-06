@@ -66,7 +66,21 @@ try {
   }
   check(await inPlay(), "reaches the world");
   await h.settle(4);
-  await until(() => window.__veyr.music().cue === "world", null, 60000);
+  // a new character wakes to a fight, which has its own music (scripts/music-fight.mjs); the rest of this run is away from any foe
+  await V("god", true);
+  {
+    const CALM = new Set(["deer", "horse", "mouse"]);
+    const p0 = await V("state");
+    const foes = (await V("mobs")).filter((m) => !CALM.has(m.k));
+    const far = (x, z) => Math.min(...foes.map((m) => Math.hypot(m.x - x, m.z - z)));
+    let calm = null;
+    for (let x = p0.x - 120; x <= p0.x + 120; x += 12) for (let z = p0.z - 120; z <= p0.z + 120; z += 12) if (!calm || far(x, z) > far(calm.x, calm.z)) calm = { x, z };
+    await V("teleport", calm.x, calm.z, p0.zone);
+  }
+  await until(() => { const m = window.__veyr.music(); return m.cue === "world" && m.decks.filter((d) => !d.paused).length === 1; }, null, 60000);
+  // the menu piece is taken up again after the fight: from here on nothing may start
+  starts = total(await music());
+  last = null;
   const mw = await steady("title to world");
   check(mw.cue === "world", `the world cue has the scene (${mw.cue})`);
 
@@ -107,7 +121,7 @@ try {
   check(parked && (await V("theme")) !== "none", `indoors the recorded piece is paused and the synthesised theme plays (${await V("theme")}; ${md.decks.map((d) => `${d.id} paused @ ${d.time.toFixed(1)}s`).join(", ")})`);
   await h.view("over", 0, 20);
   await until(() => window.__veyr.music().decks.some((d) => !d.paused));
-  starts = 2; // taken up again, once
+  starts += 1; // taken up again, once
   const mo = await steady("out of the dungeon");
   check(sounding(mo)[0]?.time >= (md.decks[0]?.time ?? Infinity) - 0.5, "it resumes from where it was paused, not from the start");
 
@@ -120,7 +134,7 @@ try {
   const mt = await steady("return to title");
   check(mt.cue === "menu", `the menu cue has the scene again (${mt.cue})`);
   const files = [...new Set(requested)];
-  check(files.length === 1, `one audio file fetched in the whole run (${files.join(", ")})`);
+  check(files.length <= 2 && files.every((f) => /veyrmarch-chronicle|war-of-the-veyrmarch/.test(f)), `only the menu and world piece and the opening fight's piece are fetched in the whole run (${files.join(", ")})`);
 
   // preferences: set through the settings panel, reload, read back
   await page.reload();

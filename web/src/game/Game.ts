@@ -16,6 +16,7 @@ import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { ModelActor, dressAdventurer, poseAdventurer } from "./engine/models";
+import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
@@ -308,6 +309,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const post = createPost(renderer, scene, camera);
   post.enabled = quality !== "low";
   const perfHud = createPerfHud(renderer, () => quality);
+  initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -475,6 +477,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const id = audio.soundtrackState?.track;
     return id ? TRACKS[id as TrackId].title : null;
   };
+  /** AUD: a boss still making his entrance; the recorded soundtrack may begin with him (the synthesised themes wait) */
+  function musicIntroBoss(): string | null {
+    const b = zoneBoss();
+    return b && b.fighting && b.st === "intro" && Math.hypot(P.x - b.x, P.z - b.z) < b.def.r + 20 ? b.def.id : null;
+  }
   /** Which theme the moment wants, and how hard the fighting is. */
   const CALM_KINDS = new Set<string>(["deer", "horse", "mouse"]);
   function musicNow(): { theme: ThemeId; intensity: number; boss?: string } {
@@ -3844,7 +3851,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         boxRate: cookie ? cookie.boxRate : 1,
         indoor: ZONES[P.zone].indoor && !(P.zone === "castle" && P.z >= DUN.galleryZ1 + 4),
         ...(music = musicNow()),
-        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? null }, // AUD
+        scene: { mode, zone: P.zone, region: region ?? "", indoor: ZONES[P.zone].indoor, boss: music.boss ?? musicIntroBoss() }, // AUD
       });
       if (nowPlaying() !== playingWas) {
         playingWas = nowPlaying();
@@ -5239,6 +5246,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
     combatLog: () => combatLog.slice(),
+    sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;

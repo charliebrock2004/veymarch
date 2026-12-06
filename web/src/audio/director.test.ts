@@ -87,7 +87,7 @@ test("zone and region changes, menus over play, death and respawn never restart 
   d.unlock();
   run(scene(), 10);
   assert.equal(tape.log.length, 1);
-  for (const s of [scene({ region: "forest" }), scene({ zone: "kingdom", region: "harrenvale" }), scene({ zone: "mire", region: "" }), scene({ combat: 1 })]) run(s, 5);
+  for (const s of [scene({ region: "forest" }), scene({ zone: "kingdom", region: "harrenvale" }), scene({ zone: "mire", region: "" }), scene({ combat: 0.4 })]) run(s, 5);
   for (const mode of WORLD_MODES) run(scene({ mode }), 3);
   assert.deepEqual(tape.log, ["play the_forgotten_kingdom @0 fade 0"]);
 });
@@ -213,4 +213,91 @@ test("a piece resumed after its fade-out goes on from where the deck stopped, no
   tape.pos.the_forgotten_kingdom = 42; // it played on through the fade
   d.update(scene(), 60, true);
   assert.equal(tape.log.at(-1), "play the_forgotten_kingdom @42 fade 2");
+});
+
+const WAR = "war_of_the_veyrmarch";
+const KING = "the_grave_kings_awakening";
+
+test("fighting brings in War of the Veyrmarch once, crossfaded, and more foes do not restart it", () => {
+  const { tape, d, run } = rig();
+  d.unlock();
+  run(scene(), 10);
+  // under the settle time nothing changes
+  assert.equal(run(scene({ combat: 0.5 }), 1).track, "the_forgotten_kingdom");
+  assert.deepEqual(run(scene({ combat: 0.5 }), 2), { cue: "combat", track: WAR, synth: false });
+  assert.equal(tape.log.at(-1), `play ${WAR} @0 fade 2`);
+  for (const c of [1, 0.5, 1, 0.5, 1]) run(scene({ combat: c }), 4);
+  for (const mode of ["bag", "dead", "play"]) run(scene({ mode, combat: 1 }), 3);
+  assert.equal(tape.plays(WAR), 1);
+  assert.ok(tape.playing.size === 1 && tape.playing.has(WAR));
+});
+
+test("a lull shorter than the hold keeps the battle music; a longer one returns the world piece where it left off", () => {
+  const { tape, d, run } = rig();
+  d.unlock();
+  run(scene(), 10);
+  run(scene({ combat: 1 }), 10);
+  assert.equal(run(scene({ combat: 0 }), 6).track, WAR);
+  assert.equal(run(scene({ combat: 1 }), 5).track, WAR);
+  assert.equal(tape.plays(WAR), 1);
+  const st = run(scene({ combat: 0 }), 12);
+  assert.deepEqual(st, { cue: "world", track: "the_forgotten_kingdom", synth: false });
+  assert.match(tape.log.at(-1)!, /^play the_forgotten_kingdom @1\d(\.\d+)? fade 2$/);
+  assert.ok(tape.playing.size === 1);
+  // a second fight soon after takes the battle piece up again from where it stopped
+  run(scene({ combat: 1 }), 5);
+  assert.match(tape.log.at(-1)!, new RegExp(`^play ${WAR} @[1-9]`));
+});
+
+test("battle music is heard indoors too, and gives the scene back to the synthesised theme there", () => {
+  const { d, run } = rig();
+  d.unlock();
+  run(scene({ indoor: true, zone: "castle" }), 5);
+  assert.equal(run(scene({ indoor: true, zone: "castle", combat: 1 }), 3).track, WAR);
+  assert.deepEqual(run(scene({ indoor: true, zone: "castle" }), 12), { cue: null, track: null, synth: true });
+});
+
+test("a brush with a foe under a synthesised theme does not start the battle piece", () => {
+  const { d, run } = rig();
+  d.unlock();
+  run(scene({ indoor: true, zone: "castle" }), 5);
+  assert.deepEqual(run(scene({ indoor: true, zone: "castle", combat: 1 }), 1), { cue: null, track: null, synth: true });
+  assert.deepEqual(run(scene({ indoor: true, zone: "castle" }), 12), { cue: null, track: null, synth: true });
+  assert.equal(d.starts[WAR] ?? 0, 0);
+});
+
+test("the Grave King's piece is his alone: at once on his introduction, held through phases and death, gone when he falls", () => {
+  const { tape, d, run } = rig();
+  d.unlock();
+  run(scene(), 10);
+  const fight = (o: Partial<Scene> = {}) => scene({ zone: "citadel", indoor: true, boss: "grave_king", combat: 0.2, ...o });
+  assert.equal(run(fight(), 0.2).track, KING);
+  for (const c of [0.5, 0.9, 1]) run(fight({ combat: c }), 20);
+  run(fight({ mode: "dead" }), 5);
+  run(fight(), 5);
+  assert.equal(tape.plays(KING), 1);
+  assert.ok(tape.playing.size === 1 && tape.playing.has(KING));
+  // he falls: no boss, no fighting
+  assert.deepEqual(run(scene({ zone: "citadel", indoor: true }), 3), { cue: null, track: null, synth: true });
+  assert.equal(tape.playing.size, 0);
+  for (const boss of ["cookie", "boe", "finlay"]) {
+    const st = run(scene({ zone: "castle", indoor: true, boss, combat: 1 }), 30);
+    assert.deepEqual(st, { cue: null, track: null, synth: true }, boss);
+  }
+  assert.equal(tape.plays(KING), 1);
+  assert.equal(tape.plays(WAR), 0);
+});
+
+test("the Grave King's piece comes round again without a gap; muting silences it and unmuting resumes it", () => {
+  const { tape, d, run, end } = rig();
+  d.unlock();
+  const fight = scene({ zone: "citadel", indoor: true, boss: "grave_king" });
+  run(fight, 30);
+  run(fight, 3, false);
+  assert.equal(tape.playing.size, 0);
+  run(fight, 1);
+  assert.match(tape.log.at(-1)!, new RegExp(`^play ${KING} @3\\d`));
+  end(KING);
+  assert.equal(run(fight, 0.3).track, KING);
+  assert.equal(tape.log.at(-1), `play ${KING} @0 fade 0`);
 });
