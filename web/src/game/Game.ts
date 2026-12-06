@@ -3089,55 +3089,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     });
   }
 
+  let waking = false;
   function wake() {
-    if (!world || !dun) return;
-    if (!zoneUnloadEnabled || !soloSession()) {
-      fadeThen(() => {
-        P.dead = false;
-        P.hp = P.maxHp;
-        P.stam = P.maxStam;
-        P.mana = P.maxMana;
-        P.action = "none";
-        P.kx = P.kz = 0;
-        if (online) rpc("vm_died").catch(() => {});
-        const died = P.zone;
-        // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
-        const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
-        const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
-        if (door) {
-          setZone(door.from);
-          const w = toWorld(door.from, door.x, door.z);
-          P.x = w.x;
-          P.z = w.z - 2.5;
-          P.yaw = 0;
-        } else if (!atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" && zones.has(SHRINES.find((x) => x.id === lastShrine)!.zone)) {
-          const sh = SHRINES.find((x) => x.id === lastShrine)!;
-          setZone(sh.zone);
-          const w = toWorld(sh.zone, sh.x, sh.z);
-          P.x = w.x;
-          P.z = w.z + 1.4;
-          P.yaw = Math.PI;
-        } else {
-          setZone("over");
-          const at = atDoor ? world!.anchors.castleDoor : respawnShrine && flags.shrine ? world!.anchors.shrine : world!.anchors.bed;
-          P.x = at.x;
-          P.z = at.z + (atDoor ? -3 : respawnShrine ? 1.2 : 0.6);
-          P.yaw = atDoor ? 0 : respawnShrine ? Math.PI : 0.4;
-        }
-        camYaw = P.yaw;
-        snapCam();
-        mode = "play";
-        say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
-      });
-      return;
-    }
+    if (!world || !dun || mode !== "dead" || waking) return;
+    waking = true;
     const died = P.zone;
+    // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
     const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
     const atDoor = died === "castle" ? flags.entered && !flags.cookie : !!door;
     const sh = !door && !atDoor && lastShrine && lastShrine !== "forest" && lastShrine !== "hearthfen" ? SHRINES.find((x) => x.id === lastShrine) : undefined;
-    const useShrine = !!sh && (zoneUnloadEnabled || zones.has(sh.zone));
+    const useShrine = !!sh && ((zoneUnloadEnabled && soloSession()) || zones.has(sh.zone));
     const destination = door?.from ?? (useShrine ? sh!.zone : "over");
     const finish = (landAtShrine = useShrine, landAtDoor = !!door) => fadeThen(() => {
+      waking = false;
       P.dead = false;
       P.hp = P.maxHp;
       P.stam = P.maxStam;
@@ -3165,12 +3129,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.yaw = atDoor ? 0 : respawnShrine ? Math.PI : 0.4;
       }
       camYaw = P.yaw;
+      P.y = groundAt(P.x, P.z);
       snapCam();
       mode = "play";
       say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
     });
-    if (zoneUnloadEnabled && !zones.has(destination)) {
-      void ensureZone(destination).then((ok) => finish(ok && useShrine, ok && !!door));
+    if (!zones.has(destination)) {
+      void ensureZone(destination).then((ok) => {
+        if (!disposed) finish(ok && useShrine, ok && !!door);
+      });
     } else finish();
   }
 

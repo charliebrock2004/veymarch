@@ -101,6 +101,15 @@ try {
     `${file}: saved progression restored`);
     await shot(file.replace(/\.veyrsave$/, ""));
   }
+  // A directly loaded dungeon has no loaded outdoor entrance yet, unlike one entered from outside.
+  check(await V("loadZone", "kennel"), "the Royal Kennels load directly");
+  check((await V("zoneMobs", "hunt")).length === 0, "the Hunting Grounds are not loaded before waking");
+  await V("teleport", 7000, 4, "kennel");
+  check((await V("takeBlow", 10000)).dead, "the player dies in the Royal Kennels");
+  await V("press", "wake");
+  await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
+  const wake = await V("state");
+  check(wake.zone === "hunt" && (await V("zoneMobs", "hunt")).length > 0, "waking at the Royal Kennels entrance loads the Hunting Grounds");
 } catch (e) { fails.push("harness: " + e.message); console.log("FAIL harness: " + e.message); }
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
 check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
