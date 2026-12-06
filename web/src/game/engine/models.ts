@@ -5,6 +5,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { ktx2Plugin } from "./ktx2";
 import type { DisposeLater } from "./dispose";
+import { foldBind, usedBones } from "./skin.ts";
 
 /** A loaded glTF character: the scene to clone per actor and its animation clips by name. */
 export type ModelTemplate = { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip> };
@@ -73,16 +74,48 @@ export class ModelActor {
     if (anim) this.tpl = { scene: tpl.scene, clips: anim.clips };
     this.root = tag(cloneSkinned(tpl.scene), "actor");
     this.root.scale.setScalar(scale);
+    const skinned: THREE.SkinnedMesh[] = [];
     this.root.traverse((o) => {
       const sm = o as THREE.SkinnedMesh;
-      if (!sm.isSkinnedMesh) return;
-      const shared = [...this.skeletons].find((s) => sameSkeleton(sm.skeleton, s));
-      if (shared) {
+      if (sm.isSkinnedMesh) skinned.push(sm);
+    });
+    this.root.userData.skinBeforeShareSkeletons = new Set(skinned.map((sm) => sm.skeleton)).size;
+    const orderMismatches: { a: string; aParent: string; b: string; bParent: string }[] = [];
+    const boneSetMismatches: { a: string; aParent: string; b: string; bParent: string; aBones: number; bBones: number }[] = [];
+    for (let i = 0; i < skinned.length; i++) {
+      for (let j = i + 1; j < skinned.length; j++) {
+        const a = skinned[i], b = skinned[j];
+        if (sameBones(a.skeleton.bones, b.skeleton.bones)) continue;
+        const pair = {
+          a: a.name || "<unnamed>",
+          aParent: a.parent?.name || "<unnamed>",
+          b: b.name || "<unnamed>",
+          bParent: b.parent?.name || "<unnamed>",
+        };
+        if (sameBoneSet(a.skeleton.bones, b.skeleton.bones)) orderMismatches.push(pair);
+        else boneSetMismatches.push({ ...pair, aBones: a.skeleton.bones.length, bBones: b.skeleton.bones.length });
+      }
+    }
+    this.root.userData.skinBoneOrderMismatches = orderMismatches;
+    this.root.userData.skinBoneSetMismatches = boneSetMismatches;
+    for (const sm of skinned) {
+      let shared: THREE.Skeleton | undefined;
+      let bind: THREE.Matrix4 | undefined;
+      const used = usedBones(sm.geometry);
+      for (const skeleton of this.skeletons) {
+        if (!sameBones(sm.skeleton.bones, skeleton.bones)) continue;
+        const folded = foldBind(skeleton.boneInverses, sm.skeleton.boneInverses, sm.bindMatrix, used);
+        if (!folded) continue;
+        shared = skeleton;
+        bind = folded;
+        break;
+      }
+      if (shared && bind) {
         const cloned = sm.skeleton;
-        sm.bind(shared, sm.bindMatrix);
+        sm.bind(shared, bind);
         if (cloned !== shared) cloned.dispose();
       } else this.skeletons.add(sm.skeleton);
-    });
+    }
     this.mixer = new THREE.AnimationMixer(this.root);
     const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     this.root.traverse((o) => {
@@ -219,10 +252,27 @@ export class ModelActor {
         const mine = sm.skeleton.bones.map((b) => bones.get(b.name));
         if (mine.some((b) => !b) || !host) continue;
         host.add(sm);
-        const shared = [...this.skeletons].find((s) => sameSkeletonParts(mine as THREE.Bone[], sm.skeleton.boneInverses, s.bones, s.boneInverses));
+        let shared: THREE.Skeleton | undefined;
+        let bind: THREE.Matrix4 | undefined;
+        for (const skeleton of this.skeletons) {
+          if (!sameBones(mine as THREE.Bone[], skeleton.bones)) continue;
+          const folded = foldBind(skeleton.boneInverses, sm.skeleton.boneInverses, sm.bindMatrix, usedBones(sm.geometry));
+          if (!folded) continue;
+          shared = skeleton;
+          bind = folded;
+          break;
+        }
+        if (!shared && [...this.skeletons].some((s) => sameBoneSet(mine as THREE.Bone[], s.bones) && !sameBones(mine as THREE.Bone[], s.bones))) {
+          const orderMismatches = (this.root.userData.skinGraftOrderMismatches ??= []) as string[];
+          orderMismatches.push(sm.name || "<unnamed>");
+        }
+        if (!shared && this.skeletons.size && ![...this.skeletons].some((s) => sameBoneSet(mine as THREE.Bone[], s.bones))) {
+          const setMismatches = (this.root.userData.skinGraftBoneSetMismatches ??= []) as string[];
+          setMismatches.push(sm.name || "<unnamed>");
+        }
         const skeleton = shared ?? new THREE.Skeleton(mine as THREE.Bone[], sm.skeleton.boneInverses);
         if (!shared) this.skeletons.add(skeleton);
-        sm.bind(skeleton, sm.bindMatrix);
+        sm.bind(skeleton, bind ?? sm.bindMatrix);
       } else {
         const to = m.parent && bones.get(m.parent.name);
         if (!to) continue;
@@ -436,14 +486,12 @@ export class ModelActor {
   }
 }
 
-function sameSkeleton(a: THREE.Skeleton, b: THREE.Skeleton) {
-  return sameSkeletonParts(a.bones, a.boneInverses, b.bones, b.boneInverses);
+function sameBones(a: THREE.Bone[], b: THREE.Bone[]) {
+  return a.length === b.length && a.every((bone, i) => bone === b[i]);
 }
 
-function sameSkeletonParts(a: THREE.Bone[], ai: THREE.Matrix4[], b: THREE.Bone[], bi: THREE.Matrix4[]) {
-  return a.length === b.length && a.length === ai.length && b.length === bi.length && a.every((bone, i) =>
-    bone === b[i] && ai[i].elements.every((value, j) => value === bi[i].elements[j]),
-  );
+function sameBoneSet(a: THREE.Bone[], b: THREE.Bone[]) {
+  return a.length === b.length && new Set(a).size === a.length && a.every((bone) => b.includes(bone));
 }
 
 /** The adventurer bodies share one rig; the knight file carries the clips for all of them. */
