@@ -1718,11 +1718,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   function saySharedName(m: Mob) {
     const o = online;
-    if (!o || o.realm.solo || !o.room.isRunner || m.puppet || !m.alive || !canName(m.kind) || !mobByKey.has(m.key)) return false;
-    const g = GRAVES.find((x) => x.id === o.naming?.carried);
+    const naming = o?.naming;
+    if (!o || !naming || o.realm.solo || !o.room.isRunner || m.puppet || !m.alive || !canName(m.kind) || !mobByKey.has(m.key)) return false;
+    const g = GRAVES.find((x) => x.id === naming.carried);
     if (!g) return false;
     const x = r2(m.x), z = r2(m.z);
     if (Math.hypot(x - r2(P.x), z - r2(P.z)) > 6) return false;
+    if (namesLeft(naming.laid) === 1 && cacheFull(NAME_ALL)) return false;
     if (o.namingBusy) return true;
     const zone = P.zone;
     const target = { p_grave: g.id, p_cid: o.room.cid, p_mob: m.key, p_x: x, p_z: z };

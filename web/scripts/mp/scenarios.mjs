@@ -3,6 +3,8 @@
 // code gives no way to observe (a lease, n_locked, a revive pool) is a failed check that says so: nothing is
 // marked passed that the script did not see pass. Failures are reported, not fixed (task MP-T1).
 import { newPlayer, OX, sleep, until } from "./driver.mjs";
+import { GRAVES } from "../../src/game/data/naming.ts";
+import { MOB_SPAWNS } from "../../src/game/data/world.ts";
 
 const BOSS = {
   cookie: { zone: "castle", x: 0, z: 104, r: 15, reach: 34, hp: 380, scale: 0.6, out: [0, 40] },
@@ -977,5 +979,31 @@ export const SCENARIOS = [
       p_grave: id, p_mob: foe.key, p_cid: (await runner.online()).cid, p_x: foe.x, p_z: foe.z,
     });
     S.check("repeating the naming RPC pays nothing", replay.named === false && same(replay.items, after.items));
+
+    const cid = (await runner.online()).cid;
+    for (const [i, stone] of GRAVES.slice(1, -1).entries()) {
+      const [key, , x, z] = MOB_SPAWNS.find(([key]) => key === `ws${i + 2}`);
+      await runner.place("waste", stone.x, stone.z);
+      await runner.rpc("vm_take_name", { p_grave: stone.id });
+      await runner.place("waste", x, z);
+      await runner.rpc("vm_name_dead", { p_grave: stone.id, p_mob: key, p_cid: cid, p_x: OX.waste + x, p_z: z });
+    }
+    const last = GRAVES.at(-1);
+    await runner.place("waste", last.x, last.z);
+    await runner.rpc("vm_take_name", { p_grave: last.id });
+    await S.stack.dev("give", { char: runner.char, def: "cons_bandage", n: 3 });
+    await runner.V("refresh");
+    const full = await until(async () => (await runner.state()).items.includes("cons_bandage:3"), { timeout: 5000 });
+    const finalFoe = (await runner.V("zoneMobs", "waste")).find((m) => m.key === "ws9" && m.alive);
+    S.check("the runner carries the final name with only one free healing slot", full.ok && !!finalFoe);
+    if (!full.ok || !finalFoe) return;
+    await runner.teleport("waste", finalFoe.x - OX.waste, finalFoe.z - 1);
+    const lastGrave = async () => (await runner.V("graves")).find((g) => g.id === last.id);
+    const close = dist(finalFoe, await runner.state()) < 6 && (await runner.online()).runner && (await lastGrave()).carried;
+    const struck = await runner.V("hitMob", "skeleton", 1);
+    await runner.V("beat");
+    const pending = await lastGrave();
+    S.check("a close hit still damages the foe when the final draughts do not fit",
+      close && pending.carried && !pending.laid && struck?.dealt > 0);
   }],
 ];
