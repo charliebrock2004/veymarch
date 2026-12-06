@@ -3,7 +3,7 @@
 #   partial  code exists; the note says what is still missing against the card
 # Each entry: (state, where it lives, what was verified / what is missing)
 STATUS = {
- 'GP-base-stations': ('partial', 'feature/GP-base-stations', 'Station and tier gating, chest consumption/rollback and old/updated save fixtures pass. Campaign simulation equals baseline. Realm support is tracked in issue #57.'),
+ 'GP-base-stations': ('done', 'feature/GP-base-stations', 'Headless SwiftShader: placed a Forge and chest in the build UI and crafted a Hearthforged Blade using stored copper. Unit and save fixture tests cover station, tier, online lock, chest consumption and rollback. Campaign simulation equals baseline. Realm support is tracked in issue #57.'),
  'GP-building': ('partial', '`feature/GP-building`', 'Fenced Single Player plot, snap-grid construction, functional props and additive per-character save. 232 tests and scripted building/chest transfers at 1280×720 and 390×844 passed. Headless SwiftShader Low: the plot goes from 1 to 3 calls with 200 pieces; the whole view goes from 130 calls / 399,008 triangles to 132 / 419,408 and remains above GX-A06. Physical pad and device frame times not checked.'),
  'P0-02': ('done', 'PR #2', '`DECISIONS.md` D1–D21 all open; `check-decisions.mjs` runs in CI'),
  'P0-07': ('done', 'PR #2', 'CI ran on the `feature/` push'),
