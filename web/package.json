@@ -13,7 +13,6 @@
     "bench": "node scripts/bench.mjs",
     "sim": "node --experimental-strip-types scripts/sim/campaign.mjs",
     "e2e:bot": "node scripts/e2e/bot.mjs --act I --quality low --w 960 --h 540",
-    "e2e:bot": "node scripts/e2e/bot.mjs --act I --quality low --w 960 --h 540",
     "fixtures": "node --experimental-strip-types scripts/e2e/capture.mjs",
     "seed": "node --experimental-strip-types server/gen-seed.mjs",
     "realm": "node --experimental-strip-types server/dev-server.mjs",
