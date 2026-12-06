@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test server/rpc.test.mjs
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
@@ -1575,6 +1575,19 @@ test("GP-heal: the owner's migration is the schema's own functions and runs twic
   await db.pg.exec(sql);
   const s = await setup("After");
   assert.equal((await db.pg.query("select vm_add_item($1::uuid, 'cons_bandage', 9) as n", [s.c.id])).rows[0].n, 4);
+});
+
+test("migration API arrays match schema.sql", () => {
+  const readApi = (sql) => {
+    const match = sql.match(/api text\[\]\s*:=\s*array\[([\s\S]*?)\]/);
+    return match && [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  };
+  const api = readApi(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  assert.ok(api);
+  for (const name of readdirSync(new URL("./migrations/", import.meta.url)).filter((n) => n.endsWith(".sql"))) {
+    const migration = readApi(readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8"));
+    if (migration) assert.deepEqual(migration, api, `${name} API list differs from schema.sql`);
+  }
 });
 
 // ---- MP-03: the runner lease
