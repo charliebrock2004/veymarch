@@ -1756,6 +1756,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
+  function deferInstancedMeshes(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const mesh = o as THREE.InstancedMesh;
+      if (mesh.isInstancedMesh && tagOf(mesh).owner !== "shared") deferDispose(mesh);
+    });
+  }
+
   function unloadZone(z: ZoneId) {
     const build = zones.get(z);
     if (!build) return;
@@ -1792,10 +1799,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const f of [...FINDS, ...GRAVES, ...VEINS]) {
       if (f.zone !== z) continue;
       const find = findMeshes.get(f.id);
-      if (find) collectResources(find.root, resources);
+      if (find) {
+        deferInstancedMeshes(find.root);
+        collectResources(find.root, resources);
+      }
       find?.root.parent?.remove(find.root);
       findMeshes.delete(f.id);
     }
+    deferInstancedMeshes(build.root);
     collectResources(build.root, resources);
     world!.col.drop(z);
     scene.remove(build.root);
