@@ -58,6 +58,8 @@ create table if not exists vm_characters (
   updated_at timestamptz not null default now()
 );
 create index if not exists vm_characters_player on vm_characters (player_id);
+alter table vm_characters add column if not exists last_hp_at timestamptz not null default now();
+alter table vm_characters add column if not exists hp_heal_overflow double precision not null default 0;
 create table if not exists vm_items (
   character_id uuid not null references vm_characters on delete cascade,
   uid text not null,
@@ -809,6 +811,28 @@ begin
   return jsonb_build_object('granted', true, 'lease', vm_lease_of(p_world, p_zone));
 end $$;
 
+create or replace function vm_save_health(p_char uuid, p_hp real, p_play int) returns void
+language plpgsql set search_path = public as $$
+declare v_c vm_characters; v_at timestamptz; v_cap double precision; v_hp real;
+begin
+  select * into strict v_c from vm_characters where id = p_char for update;
+  v_at := greatest(v_c.last_hp_at, clock_timestamp());
+  v_hp := least(v_c.hp, v_c.max_hp);
+  if p_hp is not null then
+    -- Passive heal is at most 2 HP/sec (Game.ts); vm_use already credits its heal to hp.
+    v_cap := least(v_c.max_hp, v_c.hp + v_c.hp_heal_overflow + 2 * extract(epoch from v_at - v_c.last_hp_at));
+    v_hp := least(greatest(p_hp, 0), v_cap);
+    if p_hp > v_cap then
+      raise log 'MP-06 HP clamped for character %: reported %, allowed %', p_char, p_hp, v_cap;
+    end if;
+  end if;
+  update vm_characters set hp = v_hp,
+    last_hp_at = case when p_hp is null then last_hp_at else v_at end,
+    hp_heal_overflow = case when p_hp is null then hp_heal_overflow else 0 end,
+    play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
+    where id = p_char;
+end $$;
+
 create or replace function vm_heartbeat(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real, p_yaw real,
                                         p_dungeon boolean default null, p_hp real default null, p_play int default 0,
                                         p_zone text default null) returns jsonb
@@ -860,9 +884,7 @@ begin
   else
     update vm_members set last_seen = now() where world_id = p_world and character_id = p_char;
   end if;
-  update vm_characters set hp = least(greatest(coalesce(p_hp, hp), 0), max_hp),
-                           play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
-    where id = p_char;
+  perform vm_save_health(p_char, p_hp, p_play);
   -- MP-03: a lease on a zone this member has left is given up. The heartbeat does not renew a lease: it does
   -- not know which connection is calling, and a second tab would keep a closed tab's lease alive.
   if v_m.run_zone is not null and v_m.run_zone is distinct from (case when v_ok then v_zone else v_m.zone end) then
@@ -1040,7 +1062,7 @@ end $$;
 
 create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_d vm_item_defs; v_hp real;
+declare v_d vm_item_defs;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   perform vm_lock_char(p_char);
@@ -1048,7 +1070,10 @@ begin
   if not found then raise exception 'You do not have that'; end if;
   if v_d.kind = 'consumable' and v_d.heal > 0 then
     if not vm_take_item(p_char, v_d.id, 1) then raise exception 'You do not have that'; end if;
-    update vm_characters set hp = least(max_hp, hp + v_d.heal) where id = p_char returning hp into v_hp;
+    -- Keep the RPC's immediate save; any heal clipped here still counts once toward the next heartbeat.
+    update vm_characters set hp = least(max_hp, hp + v_d.heal),
+      hp_heal_overflow = hp_heal_overflow + greatest(0, hp + v_d.heal - max_hp)
+      where id = p_char;
   elsif v_d.slot <> 'none' then
     perform vm_equip_uid(p_char, p_uid);
   end if;
@@ -1342,7 +1367,8 @@ begin
   -- Member before character (lock order).
   update vm_members set x = null, z = null where world_id = p_world and character_id = p_char and left_at is null;
   perform vm_lock_char(p_char);
-  update vm_characters set deaths = deaths + 1, hp = max_hp, updated_at = now() where id = p_char;
+  update vm_characters set deaths = deaths + 1, hp = max_hp, last_hp_at = clock_timestamp(),
+    hp_heal_overflow = 0, updated_at = now() where id = p_char;
   return vm_char_json(p_char);
 end $$;
 

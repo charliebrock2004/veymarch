@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — MP-06: bounded shared-realm HP saves
+
+- Heartbeats accept damage and cap healing at server-timed passive regen plus consumed healing items, up to max HP. Overshoots are logged; old RPC signatures are unchanged.
+- SEC-10 and migration coverage live in `web/server/rpc.test.mjs`. The additive `web/server/migrations/MP-06_hp_bounds.sql` leaves existing HP in place and was not applied to production.
