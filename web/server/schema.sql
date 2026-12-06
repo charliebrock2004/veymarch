@@ -122,6 +122,10 @@ create table if not exists vm_grants (
 -- ------------------------------------------------------------------ migrations for existing databases (idempotent)
 -- a member who left (or was removed) keeps their history but frees the seat
 alter table vm_members add column if not exists left_at timestamptz;
+-- MP-03: the zone this member's client simulates (its runner lease), the connection that holds it, and when it lapses
+alter table vm_members add column if not exists run_zone text;
+alter table vm_members add column if not exists run_cid text;
+alter table vm_members add column if not exists run_until timestamptz;
 alter table vm_players add column if not exists imports int not null default 0;
 alter table vm_boss_hits add column if not exists fire boolean not null default false;
 -- a deleted world keeps its rows (members' history) but is gone from every list and code lookup
@@ -379,7 +383,40 @@ create or replace function vm_clean_name(p_name text) returns text language sql 
   select coalesce(nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]<>]', '', 'g')), 18), ''), 'Walker')
 $$;
 
+-- GP-heal: a character carries at most four healing items in all (anything eaten, drunk or bound
+-- on for health: bandages, draughts, tonics, food), counted together across every stack.
+create or replace function vm_heal_cap() returns int language sql immutable as $$ select 4 $$;
+create or replace function vm_is_heal(p_def text) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from vm_item_defs where id = p_def and kind = 'consumable' and heal > 0)
+$$;
+create or replace function vm_heal_count(p_char uuid) returns int language sql stable security definer set search_path = public as $$
+  select coalesce(sum(i.count), 0)::int from vm_items i join vm_item_defs d on d.id = i.def
+   where i.character_id = p_char and d.kind = 'consumable' and d.heal > 0
+$$;
+-- How many more of p_def the character can take: no limit (a large number) for anything that is not healing.
+create or replace function vm_room_for(p_char uuid, p_def text) returns int language sql stable security definer set search_path = public as $$
+  select case when vm_is_heal(p_def) then greatest(0, vm_heal_cap() - vm_heal_count(p_char)) else 1000000 end
+$$;
+-- For anything paid for (bought, traded, crafted): refuse before the price is taken.
+create or replace function vm_need_room(p_char uuid, p_def text, p_n int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if vm_room_for(p_char, p_def) < p_n then
+    raise exception 'You can carry only % healing items', vm_heal_cap();
+  end if;
+end $$;
+
+-- Gives up to p_n and returns how many were taken: healing items stop at the limit of four, so a
+-- character already over it (a save from before the limit) keeps what it has and gains none.
 create or replace function vm_add_item(p_char uuid, p_def text, p_n int) returns int
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_n is null or p_n <= 0 then return 0; end if;
+  return vm_put_item(p_char, p_def, least(p_n, vm_room_for(p_char, p_def)));
+end $$;
+
+-- The same without the healing limit: only for carrying an existing save's items over unchanged.
+create or replace function vm_put_item(p_char uuid, p_def text, p_n int) returns int
 language plpgsql security definer set search_path = public as $$
 declare v_d vm_item_defs; v_left int := p_n; v_r record; v_take int; v_seq int;
 begin
@@ -629,7 +666,7 @@ begin
     -- only what a first-release save could hold, and one of each piece of gear
     continue when not found or not (v_def.id = any (array['mat_wood','mat_flint','mat_fibre','mat_stone','mat_bone','mat_leather',
       'mat_copper','wpn_stone_knife','wpn_stone_pick','wpn_copper_pick','wpn_copper_sword','arm_stump_shield','cons_bandage']));
-    perform vm_add_item(v_id, v_def.id, least((v_it->>'count')::int, case when v_def.stack = 1 then 1 else 20 end));
+    perform vm_put_item(v_id, v_def.id, least((v_it->>'count')::int, case when v_def.stack = 1 then 1 else 20 end));
   end loop;
   perform vm_add_item(v_id, 'arm_cloth', 1);
   update vm_items set equipped = true where character_id = v_id and def = 'arm_cloth';
@@ -720,6 +757,58 @@ end $$;
 -- a portal from your old zone to the new one, near where you last stood, and open (its world
 -- flag set). After death or on first entry (no saved position) you may wake anywhere. Clients
 -- that only know "castle or not" leave p_zone out and send p_dungeon.
+-- MP-03 runner lease. One client simulates a zone's foes; the others show what it sends. The server
+-- says which: a lease on (world, zone) held by one member's connection for vm_lease_ms(), renewed by
+-- that connection claiming again. When it lapses the next claimant gets it.
+create or replace function vm_lease_ms() returns int language sql immutable set search_path = pg_catalog as $$ select 6000 $$;
+
+-- Who holds the lease on a zone now (null when nobody does): the connection, its character, and the time left.
+create or replace function vm_lease_of(p_world uuid, p_zone text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('zone', m.run_zone, 'cid', m.run_cid, 'ch', m.character_id,
+                            'ms', ceil(extract(epoch from m.run_until - now()) * 1000)::int)
+    from vm_members m
+   where m.world_id = p_world and m.run_zone = p_zone and m.run_until > now() and m.left_at is null
+   order by m.run_until desc limit 1
+$$;
+
+-- Ask to run a zone (or keep running it). Answers who holds the lease either way, so a client that is
+-- refused learns whom to follow. p_release gives the lease up (walking out of the zone).
+create or replace function vm_claim_runner(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_zone text, p_cid text,
+                                           p_release boolean default false) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_held jsonb;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  if p_cid is null or length(p_cid) < 4 or length(p_cid) > 40 then raise exception 'Bad connection id'; end if;
+  -- one claim at a time per world, so two claimants cannot both be granted
+  perform 1 from vm_worlds where id = p_world for update;
+  select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
+  if not found then raise exception 'Not in this world'; end if;
+  if p_release then
+    update vm_members set run_zone = null, run_cid = null, run_until = null
+      where world_id = p_world and character_id = p_char and run_zone = p_zone and run_cid = p_cid;
+    return jsonb_build_object('granted', false, 'lease', vm_lease_of(p_world, p_zone));
+  end if;
+  -- only a zone the server has this member standing in (the heartbeat's position check decides that)
+  if v_m.zone is distinct from p_zone then
+    return jsonb_build_object('granted', false, 'why', 'zone', 'lease', vm_lease_of(p_world, p_zone));
+  end if;
+  select vm_lease_of(p_world, p_zone) into v_held;
+  if v_held is not null and (v_held->>'ch')::uuid <> p_char then
+    return jsonb_build_object('granted', false, 'lease', v_held);
+  end if;
+  -- the same character on another connection: a reopened tab takes its own lease over once the old
+  -- connection has stopped renewing (it renews every 2 s); two live tabs do not take it from each other
+  if v_held is not null and v_held->>'cid' <> p_cid and (v_held->>'ms')::int > vm_lease_ms() - 2500 then
+    return jsonb_build_object('granted', false, 'lease', v_held);
+  end if;
+  -- free, lapsed, or mine
+  update vm_members set run_zone = p_zone, run_cid = p_cid, run_until = now() + vm_lease_ms() * interval '1 millisecond'
+    where world_id = p_world and character_id = p_char;
+  return jsonb_build_object('granted', true, 'lease', vm_lease_of(p_world, p_zone));
+end $$;
+
 create or replace function vm_heartbeat(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real, p_yaw real,
                                         p_dungeon boolean default null, p_hp real default null, p_play int default 0,
                                         p_zone text default null) returns jsonb
@@ -774,9 +863,15 @@ begin
   update vm_characters set hp = least(greatest(coalesce(p_hp, hp), 0), max_hp),
                            play_seconds = play_seconds + least(greatest(coalesce(p_play, 0), 0), 60), updated_at = now()
     where id = p_char;
+  -- MP-03: a lease on a zone this member has left is given up. The heartbeat does not renew a lease: it does
+  -- not know which connection is calling, and a second tab would keep a closed tab's lease alive.
+  if v_m.run_zone is not null and v_m.run_zone is distinct from (case when v_ok then v_zone else v_m.zone end) then
+    update vm_members set run_zone = null, run_cid = null, run_until = null where world_id = p_world and character_id = p_char;
+  end if;
   select * into v_w from vm_worlds where id = p_world;
   return jsonb_build_object('ok', v_ok, 'zone', case when v_ok then v_zone else v_m.zone end,
     'hour', v_w.hour, 'day', v_w.day, 'flags', v_w.flags, 'boss', v_w.boss, 'now', now(),
+    'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),
     'online', (select count(*) from vm_members where world_id = p_world and last_seen > now() - interval '40 seconds'));
 end $$;
 
@@ -792,7 +887,8 @@ create or replace function vm_leave(p_player uuid, p_secret text, p_world uuid, 
 language plpgsql security definer set search_path = public as $$
 begin
   perform vm_own_char(p_player, p_secret, p_char);
-  update vm_members set last_seen = now() - interval '10 minutes' where world_id = p_world and character_id = p_char;
+  update vm_members set last_seen = now() - interval '10 minutes', run_zone = null, run_cid = null, run_until = null
+    where world_id = p_world and character_id = p_char;
 end $$;
 
 -- Sleeping on the bedroll moves the clock on (to morning, or by two hours), but only when nobody
@@ -917,6 +1013,8 @@ begin
     if not vm_take_item(p_char, v_in.item, v_in.n) then raise exception 'materials'; end if;
   end loop;
   v_n := greatest(1, coalesce(v_r.n, 1));
+  -- counted once the inputs are gone: a draught brewed from a draught takes no new room. A refusal undoes the take.
+  perform vm_need_room(p_char, v_r.out_item, v_n);
   perform vm_add_item(p_char, v_r.out_item, v_n);
   select * into v_d from vm_item_defs where id = v_r.out_item;
   -- a smith's or armourer's piece sometimes comes out better than the recipe promised
@@ -972,6 +1070,8 @@ begin
   for v_in in select item, n from vm_trade_inputs where trade = p_trade loop
     if not vm_take_item(p_char, v_in.item, v_in.n) then raise exception 'You do not have enough'; end if;
   end loop;
+  -- counted once what is given is gone; a refusal undoes the take
+  perform vm_need_room(p_char, v_t.get_item, v_t.get_n);
   perform vm_add_item(p_char, v_t.get_item, v_t.get_n);
   return jsonb_build_object('items', vm_items_json(p_char));
 end $$;
@@ -982,7 +1082,7 @@ end $$;
 create or replace function vm_loot(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_s vm_mob_spawns; v_w vm_worlds; v_dead jsonb; v_r record; v_drops jsonb := '[]'::jsonb; v_until timestamptz; v_xp int; v_level int;
-        v_m vm_members; v_share int := 0;
+        v_m vm_members; v_share int := 0; v_got int; v_full int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
@@ -1004,8 +1104,9 @@ begin
   update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object(p_mob, v_until), updated_at = now() where id = p_world;
   for v_r in select item, n, chance from vm_loot where kind = v_s.kind loop
     if random() < v_r.chance then
-      perform vm_add_item(p_char, v_r.item, v_r.n);
-      v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_r.n));
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
     end if;
   end loop;
   v_xp := coalesce((select xp from vm_mob_kinds where kind = v_s.kind), 0);
@@ -1028,7 +1129,7 @@ begin
     for update of c2 skip locked);
   get diagnostics v_share = row_count;
   v_level := vm_add_xp(p_char, v_xp);
-  return jsonb_build_object('shared', v_share) || jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
+  return jsonb_build_object('shared', v_share) || jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
                             'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'));
 end $$;
 
@@ -1081,7 +1182,7 @@ end $$;
 -- ('sh_' || shrine id; stand by them), and the legacy 'shrine' and 'entered' marks.
 create or replace function vm_member_flag(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_flag text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_m vm_members; v_r record; v_drops jsonb := '[]'::jsonb; v_zone text; v_x real; v_z real;
+declare v_m vm_members; v_r record; v_drops jsonb := '[]'::jsonb; v_zone text; v_x real; v_z real; v_got int; v_full int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
@@ -1099,13 +1200,18 @@ begin
     if v_m.zone <> v_zone or v_m.x is null or vm_dist(v_m.x, v_m.z, v_x, v_z) > 6 + 8 then raise exception 'Too far away'; end if;
   end if;
   if not (v_m.flags ? p_flag) then
+    -- a cache is opened once, so it stays shut until all of its healing items fit: nothing in it is lost
+    if (select coalesce(sum(n), 0) from vm_caches where cache = p_flag and vm_is_heal(item)) > vm_room_for(p_char, 'cons_bandage') then
+      raise exception 'You can carry only % healing items', vm_heal_cap();
+    end if;
     for v_r in select item, n from vm_caches where cache = p_flag loop
-      perform vm_add_item(p_char, v_r.item, v_r.n);
-      v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_r.n));
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
     end loop;
     update vm_members set flags = flags || jsonb_build_object(p_flag, true) where world_id = p_world and character_id = p_char;
   end if;
-  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops,
+  return jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full,
                             'flags', (select flags from vm_members where world_id = p_world and character_id = p_char));
 end $$;
 
@@ -1289,6 +1395,7 @@ begin
   if p_n is null or p_n < 1 or p_n > 20 then raise exception 'Buy between 1 and 20'; end if;
   v_cost := v_price * p_n;
   perform vm_lock_char(p_char);
+  perform vm_need_room(p_char, p_item, p_n);
   if vm_count(p_char, 'coin_crown') < v_cost then raise exception 'You cannot afford that'; end if;
   perform vm_take_item(p_char, 'coin_crown', v_cost);
   perform vm_add_item(p_char, p_item, p_n);
@@ -1540,7 +1647,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_claim_runner'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

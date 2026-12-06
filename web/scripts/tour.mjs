@@ -44,7 +44,7 @@ try {
   await settle(4);
   await page.screenshot({ path: join(out, `${tag}-hud.png`), timeout: 180000 });
   await V("god", true);
-  if (arg("nohud", "1") === "1") await page.addStyleTag({ content: ".vm-toast,.vm-region,.vm-hint{opacity:0!important}" });
+  if (arg("nohud", "1") === "1") await page.addStyleTag({ content: ".vm-toast,.vm-region,.vm-place,.vm-hint{opacity:0!important}" });
   for (const [name, zone, x, z, yaw, hour] of VIEWS) {
     if (only && !only.split(",").includes(name)) continue;
     await V("setHour", hour);

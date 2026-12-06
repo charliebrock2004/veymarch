@@ -754,10 +754,10 @@ insert into vm_shrines (id, zone, x, z) values
 on conflict (id) do update set zone = excluded.zone, x = excluded.x, z = excluded.z;
 
 insert into vm_bosses (id, name, zone, x, z, r, reach, hp, scale, xp, crowns, rewards, flag) values
-  ('cookie', 'Evil Toy Penguin Caller Cookie', 'castle', 1200, 104, 15, 34, 280, 0.6, 400, 80, '[["wpn_cookie_blade",1],["wpn_cookie_pick",1],["key_cookie_core",1]]'::jsonb, 'cookie'),
-  ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 520, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
-  ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1100, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
-  ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 1800, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1]]'::jsonb, 'grave_king')
+  ('cookie', 'Evil Toy Penguin Caller Cookie', 'castle', 1200, 104, 15, 34, 380, 0.6, 400, 80, '[["wpn_cookie_blade",1],["wpn_cookie_pick",1],["key_cookie_core",1]]'::jsonb, 'cookie'),
+  ('boe', 'Boe, the Collared Hound', 'kennel', 7000, 116, 14, 32, 720, 0.6, 900, 200, '[["wpn_smacko",1],["mat_boe_fang",1],["key_red_collar",1]]'::jsonb, 'boe'),
+  ('finlay', 'Finlay, Captain of the March', 'keep', 11000, 124, 16, 36, 1500, 0.65, 2500, 600, '[["wpn_finlay_longsword",1],["arm_bk_head",1],["arm_bk_chest",1],["arm_bk_hands",1],["arm_bk_legs",1],["arm_bk_feet",1]]'::jsonb, 'finlay'),
+  ('grave_king', 'The Grave King', 'citadel', 15000, 112, 16, 36, 2600, 0.65, 4200, 1000, '[["wpn_grave_blade",1],["wpn_soulbreaker_pick",1],["key_crown_shard",1]]'::jsonb, 'grave_king')
 on conflict (id) do update set name = excluded.name, zone = excluded.zone, x = excluded.x, z = excluded.z, r = excluded.r, reach = excluded.reach, hp = excluded.hp, scale = excluded.scale, xp = excluded.xp, crowns = excluded.crowns, rewards = excluded.rewards, flag = excluded.flag;
 
 insert into vm_shops (id, zone, x, z, keeper, buys) values
@@ -853,7 +853,7 @@ insert into vm_world_flag_rules (flag, needs_mob, needs_flag) values
 on conflict (flag) do update set needs_mob = excluded.needs_mob, needs_flag = excluded.needs_flag;
 
 insert into vm_config (key, value) values
-  ('cookie_hp', '280'::jsonb),
+  ('cookie_hp', '380'::jsonb),
   ('level_xp', '[0,100,260,490,800,1200,1700,2310,3040,3900,4900,6050,7360,8840,10500,12350,14400,16660,19140,21850,24800,28000,31460,35190,39200]'::jsonb),
   ('sell_rate', '0.3'::jsonb)
 on conflict (key) do update set value = excluded.value;

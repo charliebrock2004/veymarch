@@ -91,9 +91,9 @@ test("levels and boss health scale sensibly", () => {
   assert.equal(levelOf(0), 1);
   assert.equal(levelOf(LEVEL_XP[1]), 2);
   assert.equal(levelOf(1e9), LEVEL_CAP);
-  assert.equal(bossHp(BOSSES.cookie, 1), 280);
-  assert.equal(bossHp(BOSSES.cookie, 4), Math.round(280 * 2.8));
-  assert.ok(bossHp(BOSSES.cookie, 4) < 280 * 4, "not four times");
+  assert.equal(bossHp(BOSSES.cookie, 1), 380);
+  assert.equal(bossHp(BOSSES.cookie, 4), Math.round(380 * 2.8));
+  assert.ok(bossHp(BOSSES.cookie, 4) < 380 * 4, "not four times");
 });
 
 // Between quests the HUD used to fall back to the old slice's "Walk the wheat · Harrenvale road,

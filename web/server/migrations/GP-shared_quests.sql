@@ -181,7 +181,7 @@ end $$;
 create or replace function vm_loot(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_mob text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_s vm_mob_spawns; v_w vm_worlds; v_dead jsonb; v_r record; v_drops jsonb := '[]'::jsonb; v_until timestamptz; v_xp int; v_level int;
-        v_m vm_members; v_share int := 0;
+        v_m vm_members; v_share int := 0; v_got int; v_full int := 0;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   v_m := vm_member(p_world, p_char);
@@ -203,8 +203,9 @@ begin
   update vm_worlds set dead_mobs = dead_mobs || jsonb_build_object(p_mob, v_until), updated_at = now() where id = p_world;
   for v_r in select item, n, chance from vm_loot where kind = v_s.kind loop
     if random() < v_r.chance then
-      perform vm_add_item(p_char, v_r.item, v_r.n);
-      v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_r.n));
+      v_got := vm_add_item(p_char, v_r.item, v_r.n);
+      v_full := v_full + v_r.n - v_got;
+      if v_got > 0 then v_drops := v_drops || jsonb_build_array(jsonb_build_object('item', v_r.item, 'n', v_got)); end if;
     end if;
   end loop;
   v_xp := coalesce((select xp from vm_mob_kinds where kind = v_s.kind), 0);
@@ -227,7 +228,7 @@ begin
     for update of c2 skip locked);
   get diagnostics v_share = row_count;
   v_level := vm_add_xp(p_char, v_xp);
-  return jsonb_build_object('shared', v_share) || jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
+  return jsonb_build_object('shared', v_share) || jsonb_build_object('items', vm_items_json(p_char), 'drops', v_drops, 'full', v_full, 'dup', false, 'xp_gained', v_xp, 'level', v_level,
                             'xp', (select xp from vm_characters where id = p_char), 'crowns', vm_count(p_char, 'coin_crown'));
 end $$;
 

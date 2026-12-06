@@ -577,7 +577,7 @@ function generic(id: string) {
   );
 }
 
-export function Glyph({ name, size = 26 }: { name: "sword" | "dodge" | "shield" | "flame" | "hand" | "bag" | "menu" | "heal" | "close" | "speak" | "gather" | "door" | "book" | "target"; size?: number }) {
+export function Glyph({ name, size = 26 }: { name: "sword" | "dodge" | "shield" | "flame" | "hand" | "bag" | "menu" | "heal" | "close" | "speak" | "gather" | "door" | "book" | "target" | "map"; size?: number }) {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden>
@@ -592,6 +592,12 @@ export function Glyph({ name, size = 26 }: { name: "sword" | "dodge" | "shield" 
           <path d="M6 22 C10 10 20 8 26 12" />
           <path d="M22 8 L26 12 L21 15" />
           <circle cx="9" cy="25" r="2" />
+        </g>
+      )}
+      {name === "map" && (
+        <g {...p}>
+          <path d="M4 8 L12 5 L20 8 L28 5 V24 L20 27 L12 24 L4 27 Z" />
+          <path d="M12 5 V24 M20 8 V27" />
         </g>
       )}
       {name === "target" && (

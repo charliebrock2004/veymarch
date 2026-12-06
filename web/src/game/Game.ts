@@ -2,14 +2,14 @@ import { createPerfHud } from "./engine/perfhud";
 import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
-import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
+import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, item, recipeHint, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HEAL_FULL, addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -25,6 +25,7 @@ import { buildSky } from "./engine/sky";
 import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
+import { chartOf, type Chart } from "./data/chart";
 import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -41,6 +42,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import { Room, type Bundle, type Ev } from "../net/room";
+import { StageA } from "./systems/net";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { VEINS, broken, veinRefusal, type Vein } from "./data/mining";
@@ -108,6 +110,8 @@ export type Hud = {
   place: string;
   placeSub: string;
   placeAt: number;
+  /** the title belongs to a boss's entrance (shown large); otherwise it is a quiet location notice */
+  placeBoss: boolean;
   toast: string;
   toastId: number;
   talk: { name: string; role: string; text: string; more: boolean; trades: { id: string; label: string; ok: boolean }[]; shop: string | null } | null;
@@ -122,7 +126,7 @@ export type Hud = {
   banner: { title: string; sub: string; at: number } | null;
   journal: JournalEntry[];
   /** shrines for fast travel: open while resting at one */
-  map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[] } | null;
+  map: { here: string | null; shrines: { id: string; name: string; zone: string; zoneName: string; known: boolean; here: boolean }[]; chart: Chart } | null;
   shop: { id: string; name: string; buys: boolean; stock: { id: string; name: string; price: number; ok: boolean }[]; sell: { uid: string; id: string; name: string; count: number; price: number }[] } | null;
   boss: { id: string; name: string; hp: number; max: number; phase: number; phaseName: string } | null;
   /** the boss line on screen (Finlay speaks) */
@@ -185,6 +189,8 @@ export type GameApi = {
   buy: (item: string, n: number) => void;
   sell: (uid: string, n: number) => void;
   journal: () => void;
+  /** opens the map from play (travel still needs a shrine) */
+  map: () => void;
   learn: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
@@ -566,6 +572,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let placeName = "";
   let placeSub = "";
   let placeAt = 0;
+  let placeBoss = false;
+  /** when each region's notice was last shown: stepping back and forth over a boundary does not repeat it */
+  const placeShown = new Map<string, number>();
+  const PLACE_AGAIN_MS = 90000;
   let region: string | null = null;
   let talk: Hud["talk"] = null;
   let talkQueue: string[] = [];
@@ -624,6 +634,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     runner: boolean;
     lastBeat: number;
     names: Set<string>;
+    /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
+    sa: StageA | null;
   };
   let online: Online | null = null;
   /** changes with every new action, so other screens restart a repeated swing */
@@ -1039,6 +1051,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const nodeState = new Map<string, { left: number; regrow: number }>();
 
   // ------------------------------------------------------------ objective
+  /** A point wayTo() gave is a door, not the place itself: this is the land it leads toward, for the map to name. */
+  const wayLand = new WeakMap<THREE.Vector3, ZoneId>();
   /** The first portal on the way from this zone toward another (doors form a small graph). */
   function wayTo(target: ZoneId): THREE.Vector3 | null {
     if (target === P.zone) return null;
@@ -1058,7 +1072,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!step) return null;
     while (step.from !== P.zone) step = prev.get(step.from)!;
     const w = toWorld(step.from, step.x, step.z);
-    return new THREE.Vector3(w.x, 0, w.z);
+    const at = new THREE.Vector3(w.x, 0, w.z);
+    wayLand.set(at, target);
+    return at;
   }
 
   /** Where a quest step points: its NPC, place, foe, boss arena or the door toward its zone. */
@@ -1203,7 +1219,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
       prompt, objective: obj.text, objectiveSub: obj.sub, bearing, dist, camYaw,
-      place: placeName, placeSub, placeAt, toast, toastId, talk,
+      place: placeName, placeSub, placeAt, placeBoss, toast, toastId, talk,
       boss: bossOn ? { id: zb.def.id, name: zb.def.name, hp: zb.hp, max: zb.max, phase: zb.phaseN, phaseName: zb.phaseNames[zb.phaseN] ?? "" } : null,
       bossLine, rewardText: reward ? REWARD_TEXT[rewardBoss] ?? null : null,
       items: items.filter((s) => ITEMS[s.def] && ITEMS[s.def].kind !== "coin").map((s) => {
@@ -1512,6 +1528,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   function takeFind(f: Find) {
     if (found(f.id)) return;
+    // found once, so it waits until all of its healing items fit
+    if (f.kind === "cache" && cacheFull(f.loot)) return;
     (codex.fd ??= []).push(f.id);
     if (f.kind === "cache") {
       if (f.loot) grant(f.loot);
@@ -1687,6 +1705,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       interacts.push({
         x: w.x, z: w.z, r: 2.0, zone: c.zone, label: () => (cacheFlags.has(c.id) ? null : "Search"),
         act: () => {
+          if (cacheFull(c.items)) return;
           cacheFlags.add(c.id);
           foundPlace(c.id);
           audio.pickup();
@@ -1731,6 +1750,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.chest.x, z: a.chest.z, r: 1.8, zone: "over", label: () => (flags.chest ? null : "Open your chest"),
       act: () => {
+        if (cacheFull(CACHES.chest)) return;
         flags.chest = true;
         if (online) memberFlag("chest");
         else loot([["cons_bandage", 2], ["mat_fibre", 2], ["mat_wood", 1]]);
@@ -1763,6 +1783,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     interacts.push({
       x: a.hollow.x, z: a.hollow.z, r: 2.0, zone: "over", label: () => (flags.hollow ? null : "Search the hollow"),
       act: () => {
+        if (cacheFull(CACHES.hollow)) return;
         foundPlace("hollow");
         flags.hollow = true;
         if (online) memberFlag("hollow");
@@ -1876,10 +1897,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function loot(list: [string, number][]) {
+    let left = 0;
     for (const [id, n] of list) {
-      items = addItem(items, id, n, uid);
-      floater(`+${n} ${item(id).name}`, P.x, P.y + 2.1, P.z, "heal");
+      const got = Math.min(n, roomFor(items, id));
+      left += n - got;
+      if (got <= 0) continue;
+      items = addItem(items, id, got, uid);
+      floater(`+${got} ${item(id).name}`, P.x, P.y + 2.1, P.z, "heal");
     }
+    healLeft(left);
     push();
   }
 
@@ -2111,7 +2137,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     return {
       here: mapHere,
       shrines: SHRINES.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: discovered.has(sh.id), here: sh.id === mapHere })),
+      chart: chart(),
     };
+  }
+
+  function chart(): Chart {
+    const obj = objective();
+    const land = obj.at ? wayLand.get(obj.at) : undefined;
+    const now = performance.now();
+    const allies = online ? [...online.remotes.values()].filter((r) => r.live(now)).map((r) => ({ name: r.name, zone: r.state.zone, x: r.state.x, z: r.state.z })) : [];
+    return chartOf({
+      zone: P.zone,
+      me: { x: P.x, z: P.z, yaw: P.yaw },
+      shrines: discovered,
+      visited: codex.z,
+      objective: obj.at ? { x: obj.at.x, z: obj.at.z, text: obj.text, land } : null,
+      allies,
+    });
   }
 
   /** Fast travel: the server checks you stand at a shrine you know and moves you to another. */
@@ -2150,6 +2192,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of bolts) p.life = 0;
     if (online) {
       online.room.setZone(z);
+      if (online.sa) {
+        // the lease is for the zone the server has us in: tell it first
+        online.sa.lease.setZone(z, Date.now());
+        void heartbeat();
+      }
       applyRole(true);
     }
   }
@@ -2633,7 +2680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function hurtPlayer(dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
     // a shared world does not stop for menus
-    const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause"));
+    const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
@@ -2828,6 +2875,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
     if (online) {
+      if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
         audio.block();
@@ -2858,7 +2906,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid);
     if (!res.ok) {
-      say(res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
+      say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.block();
       return;
     }
@@ -2882,7 +2930,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function doTrade(id: string) {
     const t = TRADES.find((x) => x.id === id);
-    if (!t) return;
+    if (!t || healFull(t.get.id, t.get.n, t.give)) return;
     if (online) {
       if (!t.give.every((g) => countOf(items, g.id) >= g.n)) {
         say("You don't have enough.");
@@ -2944,9 +2992,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function quickHeal() {
-    const s = items.find((x) => x.def === "cons_bandage");
+    // a bandage first; without one, the weakest thing carried that heals
+    const s = items.find((x) => x.def === "cons_bandage")
+      ?? items.filter((x) => isHeal(x.def)).sort((a, b) => item(a.def).heal - item(b.def).heal)[0];
     if (s) useItem(s.uid);
-    else say("No bandages. Craft them from fibre.");
+    else say("Nothing to heal with. Craft bandages from fibre.");
   }
 
   // ------------------------------------------------------------ camera
@@ -3547,6 +3597,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         introBoss = zb;
         audio.bell(0.2, 523);
         placeAt = performance.now();
+        placeBoss = true;
         placeName = zb.def.name;
         placeSub = zb.def.title;
       }
@@ -3811,8 +3862,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             revealT = 3.2;
           }
           region = reg;
-          [placeName, placeSub] = regionTitle(reg);
-          placeAt = performance.now();
+          const shown = placeShown.get(reg);
+          if (shown === undefined || performance.now() - shown > PLACE_AGAIN_MS) {
+            [placeName, placeSub] = regionTitle(reg);
+            placeAt = performance.now();
+            placeBoss = false;
+          }
+          placeShown.set(reg, performance.now());
           push();
         }
         if (P.zone === "over" && world && Math.hypot(P.x - GATE.x, P.z) < 15 && gateOpen(seals) && !flags.gate && !gateOpening) startGate();
@@ -3898,6 +3954,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (e.code === "KeyI" || e.code === "Tab") {
       e.preventDefault();
       press("bag");
+    }
+    if (e.code === "KeyM") {
+      if (mode === "play") openMap(null);
+      else if (mode === "map") press("close");
     }
     if (e.code === "KeyH") press("heal");
     if (e.code === "KeyT" || e.code === "KeyR") press("lock");
@@ -4069,6 +4129,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function netHurt(q: PlayerState, dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
     if (!online || !q.cid) return false;
     online.room.event({ k: "hurt", to: q.cid, d: dmg, sx: r2(sx), sz: r2(sz), kn: o.knock ?? 1, pa: o.parryable ? 1 : 0, ub: o.unblockable ? 1 : 0, src: o.src ?? "" }, true);
+    if (o.parryable) online.sa?.sentHurt(q.cid, o.src ?? "", Date.now());
     return true;
   }
 
@@ -4096,6 +4157,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  /** Healing items that did not fit under the limit stay where they were. */
+  function healLeft(n: number | undefined) {
+    if (n && n > 0) say(`${HEAL_FULL}. ${n} left behind.`);
+  }
+  /** A cache is opened once, so it stays shut (and says why) until all of its healing items fit. */
+  function cacheFull(list: readonly [string, number][] | undefined) {
+    const n = (list ?? []).filter(([id]) => isHeal(id)).reduce((a, [, k]) => a + k, 0);
+    return n > 0 && healFull("cons_bandage", n);
+  }
+  /** Before paying for something: true (and says so) when it is a healing item that will not fit. */
+  function healFull(def: string, n: number, spend: readonly { id: string; n: number }[] = []) {
+    // what is handed over first makes room: a draught brewed from a draught fits
+    let after: Stack[] = items;
+    for (const g of spend) after = consume(after, g.id, g.n) ?? after;
+    if (roomFor(after, def) >= n) return false;
+    say(HEAL_FULL + ".");
+    audio.block();
+    return true;
+  }
   function lootDrops(drops: { item: string; n: number }[]) {
     drops.forEach((d, i) => floater(`+${d.n} ${item(d.item).name}`, P.x, P.y + 2.1 + i * 0.32, P.z, "heal"));
   }
@@ -4105,10 +4185,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function memberFlag(f: string) {
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[] }>("vm_member_flag", { p_flag: f })
+    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number }>("vm_member_flag", { p_flag: f })
       .then((r) => {
         setItems(r.items);
         lootDrops(r.drops);
+        healLeft(r.full);
       })
       .catch(netError);
   }
@@ -4158,12 +4239,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       deadLeft.set("dh", Infinity);
     }
     if (!online || !mobByKey.has(key)) return;
-    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
+    rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; full?: number; dup: boolean; xp_gained?: number; level?: number; xp?: number; shared?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
         if (r.dup) return;
         if (r.shared) questHint();
         lootDrops(r.drops);
+        healLeft(r.full);
         const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
         if (kind) killCounts[kind] = (killCounts[kind] ?? 0) + 1;
         if (r.xp_gained) {
@@ -4277,6 +4359,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (r) {
         const wasDead = r.state.dead;
         r.apply(b.s as NetPlayer, now);
+        if (o.sa) {
+          const t = Date.now();
+          o.sa.sawState(b.c, (b.s as NetPlayer).a, (b.s as NetPlayer).ac, t);
+          for (const ev of o.sa.retry(b.c, t)) onEvent(ev as Ev, b.c, true);
+        }
         if (r.state.dead && !wasDead && r.state.zone === P.zone && Math.hypot(r.state.x - P.x, r.state.z - P.z) < 40) say(r.name + " is down. Reach them to pull them up.");
       }
     }
@@ -4292,10 +4379,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (b.ev) for (const ev of b.ev) onEvent(ev, b.c);
   }
 
-  function onEvent(ev: Ev, from: string) {
+  function onEvent(ev: Ev, from: string, again = false) {
     const o = online;
     if (!o) return;
     const me = o.room.cid;
+    if (o.sa && !o.sa.allow(ev, from, Date.now(), {
+      self: { x: P.x, z: P.z, zone: P.zone },
+      at: (cid) => o.remotes.get(cid)?.state ?? null,
+      foe: (key) => { const m = findMob(key); return m ? { x: m.x, z: m.z, r: m.cfg.radius } : null; },
+      beat: () => void heartbeat(),
+    }, again)) return;
     const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
     switch (ev.k) {
       case "hurt": {
@@ -4413,6 +4506,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!o.room.peers.has(cid)) {
         r.remove();
         o.remotes.delete(cid);
+        o.sa?.gone(cid, Date.now());
         if (![...o.remotes.values()].some((x) => x.charId === r.charId)) {
           o.names.delete(r.charId);
           say(r.name + " left the world.");
@@ -4429,6 +4523,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     o.lastBeat = performance.now();
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
+    const sent = Date.now();
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
@@ -4448,6 +4543,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!b.puppet && b.fighting && st.hp < b.hp) b.hp = st.hp;
         }
         o.room.aloneHint = h.online <= 1;
+        o.sa?.heard(h.lease, h.zone ?? P.zone, Date.now(), sent);
       })
       .catch(() => {
         /* a missed beat: the next one retries */
@@ -4489,6 +4585,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const now = performance.now();
     // a long gap between frames means the page slept (a locked phone): listen before taking over
     if (rdt >= 1) o.room.resume();
+    o.sa?.frame(Date.now());
     o.room.elect();
     applyRole();
     const runner = o.room.isRunner;
@@ -4925,7 +5022,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function buy(itemId: string, n: number) {
-    if (!shopId) return;
+    if (!shopId || healFull(itemId, n)) return;
     rpc<{ items: StackJson[]; crowns: number }>("vm_buy", { p_shop: shopId, p_item: itemId, p_n: n })
       .then((r) => {
         setItems(r.items);
@@ -5094,6 +5191,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       audio.reward();
       push();
     },
+    map() {
+      if (mode === "play") openMap(null);
+    },
     journal() {
       if (mode === "play" || mode === "pause") {
         mode = "journal";
@@ -5248,7 +5348,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
-        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0,
+        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
       };
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
@@ -5261,6 +5361,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         beginPlay();
         if (coldDue) startCold();
         placeAt = performance.now();
+        placeBoss = false;
         setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);
       });
     },
@@ -5314,6 +5415,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hook: lands a blow on the nearest living foe of a kind in this zone */
     hitMob: (kind: string, dmg = 1) => {
       const m = mobs.filter((x) => x.alive && x.zone === P.zone && x.kind === kind).sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))[0];
+      // Stage A: a runner takes a blow only from a player it has seen swing, so the hook swings (without a second blow)
+      if (m && m.puppet && online?.sa && P.action === "none") {
+        startAction("light1", 0.4, 0.4);
+        P.hitDone = true;
+      }
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
@@ -5399,7 +5505,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     setHour: (h: number) => (hour = h),
     mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })),
-    toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })) : []),
+    toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;
       P.stam = P.maxStam;
@@ -5409,6 +5515,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       (P as { god?: boolean }).god = on;
     },
     prompt: () => prompt,
+    /** read-only, for the campaign bot's report */
+    progress: () => ({ level, xp, deaths, marks: marksView({ c: codex, deaths }).map((m) => ({ id: m.id, rank: m.rank, have: m.have })) }),
     objective: () => {
       const s = snapshot();
       return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level };
@@ -5483,8 +5591,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!o) return null;
       const now = Date.now();
       return {
-        cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: null, stale: null, snapAge: null,
-        peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: null })),
+        cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: o.sa?.lease.view(now) ?? null, stale: o.sa ? o.room.seq.stale : null, dup: o.sa ? o.room.seq.dup : null, refused: o.sa ? { ...o.sa.refused } : null, snapAge: null,
+        peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: o.sa ? o.room.seq.q(p.cid) : null })),
         world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags },
       };
     },
