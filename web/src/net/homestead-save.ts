@@ -1,5 +1,8 @@
 import type { Transaction } from "@electric-sql/pglite";
-import { type BuildAction, type Homestead, PLOT, pieceKey, piecePoint, placementIssue, pointInPlot, price, readHomestead, removalIssue } from "../game/systems/homestead.ts";
+import { type BuildAction, type Homestead, PLOT, pieceKey, piecePoint, pieceTier, placementIssue, pointInPlot, price, readHomestead, removalIssue } from "../game/systems/homestead.ts";
+import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
+import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
+import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
 import type { StackJson } from "./realm.ts";
 
 type Query = Pick<Transaction, "query">;
@@ -14,6 +17,47 @@ async function writePlot(db: Query, char: string, plot: Homestead) {
   await db.query("insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [field(char), JSON.stringify(plot)]);
 }
 
+export async function craftAtHomestead(db: Transaction, char: string, world: string, id: string) {
+  const recipe = BASE_RECIPES.find((r) => r.id === id);
+  if (!recipe) throw new Error("Unknown homestead recipe");
+  await db.query("select vm_lock_char($1)", [char]);
+  const { rows: [actor] } = await db.query<{ x: number | null; z: number | null; zone: string; level: number }>(
+    "select m.x, m.z, m.zone, vm_level_of(c.xp) as level from vm_members m join vm_characters c on c.id = m.character_id where c.id = $1 and m.world_id = $2 and m.left_at is null", [char, world]);
+  if (!actor || actor.x === null || actor.z === null) throw new Error("Move to your homestead station.");
+  const plot = await loadHomestead(db, char);
+  const locked = baseCraftLock(recipe, plot, { ...actor, x: actor.x, z: actor.z }, true);
+  if (locked) throw new Error(locked);
+  const { rows: [bag] } = await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char]);
+  for (const { id, n } of recipe.inputs) {
+    const carried = Math.min(n, bag.items.reduce((sum, s) => sum + (s.def === id ? s.count : 0), 0));
+    let remaining = n - carried;
+    if (storedCount(plot, id) < remaining) throw new Error("Missing materials.");
+    if (carried) await db.query("select vm_take_item($1, $2, $3)", [char, id, carried]);
+    for (const key of Object.keys(plot.chests).sort()) {
+      if (!remaining) break;
+      const stock = plot.chests[key];
+      const stack = stock.find((s) => s.id === id);
+      if (!stack) continue;
+      const used = Math.min(stack.n, remaining);
+      stack.n -= used;
+      remaining -= used;
+      if (!stack.n) plot.chests[key] = stock.filter((s) => s !== stack);
+    }
+  }
+  const d = PLAY_ITEMS[recipe.out];
+  await db.query(
+    "insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, heal, soulbound, defence, rarity, value, family) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) on conflict (id) do nothing",
+    [d.id, d.name, d.kind, d.stack, d.damage, d.tier, d.slot, d.moveset, d.heal, d.soulbound, d.defence, d.rarity, d.value, d.family]);
+  const n = recipe.n ?? 1;
+  await db.query("select vm_need_room($1, $2, $3)", [char, recipe.out, n]);
+  const { rows: [added] } = await db.query<{ n: number }>("select vm_add_item($1, $2, $3) as n", [char, recipe.out, n]);
+  if (added.n !== n) throw new Error("Could not add the crafted item.");
+  if (d.slot !== "none") await db.query("select vm_equip_def($1, $2)", [char, recipe.out]);
+  await writePlot(db, char, plot);
+  const { rows: [after] } = await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char]);
+  return { plot, items: after.items, made: recipe.out };
+}
+
 export async function changeHomestead(db: Transaction, char: string, actor: { x: number; z: number }, action: BuildAction) {
   const plot = await loadHomestead(db, char);
   const { rows } = await db.query<{ items: StackJson[] }>("select vm_items_json($1) as items", [char]);
@@ -23,7 +67,7 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
   const key = pieceKey(target);
   const at = piecePoint(target);
   const distance = Math.hypot(actor.x - at.x, actor.z - at.z);
-  if (!pointInPlot(actor.x, actor.z, 2) || distance > (action.type === "place" || action.type === "remove" ? PLOT.reach : 2.8))
+  if (!pointInPlot(actor.x, actor.z, 2) || distance > (action.type === "place" || action.type === "remove" ? PLOT.reach : BASE_STATION_REACH))
     throw new Error("Move closer to that piece.");
   const count = (id: string) => bag.reduce((n, s) => n + (s.def === id ? s.count : 0), 0);
 
@@ -31,7 +75,15 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     const issue = placementIssue(plot, target, count);
     if (issue) throw new Error(issue);
     for (const { id, n } of price(target.kind)) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
-    plot.pieces.push(target);
+    const { kind, i, j, turn } = target;
+    plot.pieces.push({ kind, i, j, turn });
+  } else if (action.type === "upgrade") {
+    const station = baseStationForPiece(target.kind);
+    if (!station) throw new Error("That piece can't be upgraded.");
+    if (pieceTier(target) >= 2) throw new Error("This station is already at tier 2.");
+    if (station.upgrade.some(([id, n]) => count(id) < n)) throw new Error("Not enough upgrade materials.");
+    for (const [id, n] of station.upgrade) await db.query("select vm_take_item($1, $2, $3)", [char, id, n]);
+    target.tier = 2;
   } else if (action.type === "remove") {
     const issue = removalIssue(plot, target);
     if (issue) throw new Error(issue);

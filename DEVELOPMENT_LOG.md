@@ -355,6 +355,15 @@
 - Where available, realm-issued presence IDs replace client-chosen IDs. Stage A receivers drop bundles unless the sender has matching presence and a current realm session. Realms without session support keep the legacy path.
 - `web/server/migrations/MP-05_peer_sessions.sql` is additive, repeatable, and has not been applied to the live realm. Session IDs are public labels, not authenticated broadcast senders.
 
+## 2026-12-06 — GP-base-stations: crafting at home
+
+- Added a Workbench, Forge, Anvil, Alchemy Table and Tanning Rack with gathered-material build and upgrade costs. New optional solo recipes require the matching station and tier and can draw from plot chests. Existing town recipes, main-quest requirements and backup framing are unchanged.
+- Base stations are single-player only; online recipes explain the lock. No realm changes. Realm ownership, proximity and atomic chest crafting are tracked in [#57](https://github.com/charliebrock2004/veymarch/issues/57).
+
+## 2026-12-06 — GP-building: Hearthfen homestead
+
+- Added a fenced Single Player plot south-east of Hearthfen: snap-grid building, partial salvage, chest storage, bedroll respawn, campfire and crafting bench. Plot and inventory changes are saved together per character. The existing village, shared realm and quest rules retain their own systems.
+
 ## 2026-12-06 — P0-13: The game loads faster
 
 - Task: P0-13

@@ -1336,6 +1336,9 @@ input {
   border-color: rgba(var(--gold-rgb), 0.45);
   background: rgba(var(--gold-rgb), 0.08);
 }
+.vm-craft.locked {
+  opacity: 0.65;
+}
 .vm-craft-text {
   display: grid;
   line-height: 1.25;

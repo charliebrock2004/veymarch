@@ -1,4 +1,6 @@
-import type { BufferGeometry } from "three";
+import { BoxGeometry, CylinderGeometry, type BufferGeometry } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { BASE_STATIONS, type BaseStation } from "../data/base-stations.ts";
 
 export const PLOT = { x: 6, z: -53, cells: 10, step: 2, height: 2.4, reach: 7 } as const;
 export const BUILD_LIMIT = 240;
@@ -22,12 +24,34 @@ export const BUILD: Record<string, PieceDef> = Object.assign(Object.create(null)
   chest: { name: "Chest", footprint: "prop", cost: [["mat_wood", 4], ["mat_iron", 1]], collision: [[0, 0, 1.1, 0.65]], interaction: { label: "Open storage chest", run: (c: PieceInteraction) => c.openChest() } },
   campfire: { name: "Campfire", footprint: "prop", cost: [["mat_stone", 4], ["mat_wood", 2]], collision: [[0, 0, 0.75, 0.75]], interaction: { label: "Warm up at the campfire", run: (c: PieceInteraction) => c.warmUp() } },
   bed: { name: "Bedroll", footprint: "prop", cost: [["mat_wood", 2], ["mat_fibre", 2]], interaction: { label: "Set home respawn at this bedroll", run: (c: PieceInteraction) => c.rest() } },
-  bench: { name: "Crafting bench", footprint: "prop", cost: [["mat_wood", 4], ["mat_copper", 1]], collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
+  bench: { name: BASE_STATIONS.base_workbench.name, footprint: "prop", cost: BASE_STATIONS.base_workbench.cost, collision: [[0, 0, 1.48, 0.62]], interaction: { label: "Craft at your bench", run: (c: PieceInteraction) => c.openCraft() } },
 });
 
 export function registerPiece(kind: PieceKind, def: PieceDef & { geometry: () => BufferGeometry }) {
   if (BUILD[kind]) throw new Error("Duplicate homestead piece: " + kind);
   BUILD[kind] = def;
+}
+
+const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => new BoxGeometry(w, h, d).translate(x, y, z);
+const geometry: Record<Exclude<BaseStation, "base_workbench">, () => BufferGeometry[]> = {
+  base_forge: () => [box(1.35, 0.3, 1.15, 0, 0.15), box(1.15, 0.4, 0.95, 0, 0.49), box(0.58, 0.65, 0.48, 0, 0.92, -0.22)],
+  base_anvil: () => [box(0.7, 0.54, 0.56, 0, 0.27), box(0.46, 0.2, 0.38, 0, 0.64), box(1.2, 0.16, 0.49, 0, 0.78)],
+  base_alchemy: () => [box(1.34, 0.12, 0.7, 0, 0.78), box(0.17, 0.72, 0.59, -0.52, 0.36), box(0.17, 0.72, 0.59, 0.52, 0.36), new CylinderGeometry(0.18, 0.26, 0.32, 10).translate(0.25, 1, 0)],
+  base_rack: () => [box(0.12, 1.45, 0.58, -0.54, 0.72), box(0.12, 1.45, 0.58, 0.54, 0.72), box(1.2, 0.12, 0.12, 0, 1.36), box(0.8, 0.75, 0.12, 0, 0.92)],
+};
+
+for (const id of Object.keys(geometry) as (keyof typeof geometry)[]) {
+  const { kind, name, cost } = BASE_STATIONS[id];
+  registerPiece(kind, {
+    name, cost, footprint: "prop", collision: [[0, 0, 1.35, 0.85]],
+    interaction: { label: "Craft at " + name, run: (c) => c.openCraft() },
+    geometry: () => {
+      const parts = geometry[id]();
+      const merged = mergeGeometries(parts);
+      for (const part of parts) part.dispose();
+      return merged;
+    },
+  });
 }
 
 export const pieceKinds = () => Object.keys(BUILD);
@@ -37,7 +61,7 @@ export type Stock = { id: string; n: number };
 export type Homestead = { pieces: Piece[]; chests: Record<string, Stock[]>; bed: string | null };
 export type BuildAction =
   | { type: "place"; piece: Piece }
-  | { type: "remove" | "rest"; key: string }
+  | { type: "remove" | "rest" | "upgrade"; key: string }
   | { type: "deposit" | "withdraw"; key: string; id: string };
 export const emptyHomestead = (): Homestead => ({ pieces: [], chests: {}, bed: null });
 export const edgePiece = (kind: PieceKind) => BUILD[kind]?.footprint === "edge";

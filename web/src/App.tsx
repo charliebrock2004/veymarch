@@ -816,29 +816,26 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
           </div>
         ) : (
           <div className="vm-crafts vm-scroll">
-            {hud.crafts.map((c) =>
-              c.locked ? (
-                <div key={c.id} className="vm-craft locked" aria-disabled="true">
-                  <ItemIcon id={c.out} size={40} />
-                  <div className="vm-craft-text">
-                    <b>{c.name}</b>
-                    <em className="need">Unlocks at level {c.level}</em>
-                  </div>
+            {hud.stationUpgrades.map((station) => (
+              <div key={station.key} className="vm-craft">
+                <div className="vm-craft-text"><b>{station.name} · Tier 1</b><span>{station.cost}</span></div>
+                <button className="vm-mbtn small" disabled={!station.ok} onClick={() => api.upgradeStation(station.key)}>Upgrade to Tier 2</button>
+              </div>
+            ))}
+            {hud.crafts.map((c) => (
+              <div key={c.id} className={`vm-craft ${c.locked ? "locked" : c.ok ? "ok" : ""}`}>
+                <ItemIcon id={c.out} size={40} />
+                <div className="vm-craft-text">
+                  <b>{c.name}</b>
+                  <span>{c.have}</span>
+                  <em className={c.can ? "" : "need"}>{c.stationNeed ?? STATION_NAME[c.station]}</em>
+                  {(c.stationLock || c.locked) && <em className="need">{c.stationLock ?? `Unlocks at level ${c.level}`}</em>}
                 </div>
-              ) : (
-                <div key={c.id} className={`vm-craft ${c.ok ? "ok" : ""}`}>
-                  <ItemIcon id={c.out} size={40} />
-                  <div className="vm-craft-text">
-                    <b>{c.name}</b>
-                    <span>{c.have}</span>
-                    <em className={c.can ? "" : "need"}>{STATION_NAME[c.station]}</em>
-                  </div>
-                  <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
-                    Craft
-                  </button>
-                </div>
-              ),
-            )}
+                {!c.locked && <button className="vm-mbtn small primary" disabled={!c.ok} onClick={() => api.craft(c.id)}>
+                  Craft
+                </button>}
+              </div>
+            ))}
           </div>
         )}
       </div>

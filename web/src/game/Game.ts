@@ -6,7 +6,7 @@ import { hitWindow } from "./engine/anim/markers";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
-import { MODIFIERS, moddedName } from "./data/items.ts";
+import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
@@ -59,7 +59,9 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
-import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, placementIssue, pointInPlot, price, removalIssue, snapPiece, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BUILD, BUILD_LIMIT, PLOT, emptyHomestead, homesteadBed, pieceKey, pieceKinds, piecePoint, piecesNear, pieceTier, placementIssue, pointInPlot, price, removalIssue, snapPiece, type BuildAction, type Piece, type PieceKind } from "./systems/homestead";
+import { BASE_STATION_REACH, baseStationForPiece } from "./data/base-stations";
+import { baseCraftLock, baseStationNeed, storedCount } from "./systems/base-craft";
 import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
@@ -148,8 +150,8 @@ export type Hud = {
   /** the boss line on screen (Finlay speaks) */
   bossLine: { text: string; at: number } | null;
   items: { uid: string; id: string; name: string; count: number; equipped: boolean; kind: string; slot: string; desc: string; dmg: number; def: number; rarity: string; tier: number; passive: string; set: string; mod: string; modText: string; enchants: { id: string; name: string; text: string; cost: string; ok: boolean }[] }[];
-  /** recipes unlocked at the character's level, then the next few still locked (`locked`, unlocking at `level`) */
-  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean }[];
+  crafts: { id: string; name: string; out: string; ok: boolean; have: string; station: string; can: boolean; level: number; locked: boolean; stationNeed?: string; stationLock?: string }[];
+  stationUpgrades: { key: string; name: string; cost: string; ok: boolean }[];
   station: Station;
   hour: number;
   night: boolean;
@@ -228,6 +230,7 @@ export type GameApi = {
   travel: (shrine: string) => void;
   recall: () => void;
   piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
+  upgradeStation: (key: string) => void;
   build: (command: "toggle" | "rotate" | "place" | "removal" | "next" | "previous" | "select" | "closeChest", kind?: PieceKind) => void;
   aimBuild: (x: number, y: number) => void;
   chest: (type: "deposit" | "withdraw", id: string) => void;
@@ -1348,15 +1351,34 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
-      crafts: (() => {
+      crafts: [...(() => {
         const list = craftList(RECIPES, level);
         return [...list.open, ...list.next].map((r) => {
-          const locked = recipeLevel(r) > level;
           const have = r.inputs.every((i) => countOf(items, i.id) >= i.n);
           const can = r.station === "hand" || r.station === stationNear;
-          return { id: r.id, name: r.name, out: r.out, ok: have && can && !locked, have: recipeHint(r, items), station: r.station, can, level: recipeLevel(r), locked };
+          const required = recipeLevel(r);
+          const locked = required > level;
+          return { id: r.id, name: r.name, out: r.out, ok: !locked && have && can, have: recipeHint(r, items), station: r.station, can, level: required, locked };
         });
-      })(),
+      })(), ...homesteadCraftList().map((r) => {
+        const lock = baseCraftLock(r, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!online?.realm.solo);
+        const counts = r.inputs.map(({ id, n }) => ({ id, n, have: countOf(items, id) + (lock ? 0 : storedCount(homestead, id)) }));
+        return {
+          id: r.id, name: r.name, out: r.out, station: r.station, can: !lock, stationNeed: baseStationNeed(r), stationLock: lock ?? undefined,
+          level: recipeLevel(r), locked: !!online?.realm.solo && recipeLevel(r) > level,
+          ok: !lock && counts.every(({ have, n }) => have >= n),
+          have: counts.map(({ id, n, have }) => `${item(id).name} ${have}/${n}`).join(" · "),
+        };
+      })],
+      stationUpgrades: mode === "bag" && homeReady && P.zone === "over" ? piecesNear(homestead, null, P, BASE_STATION_REACH).flatMap((piece) => {
+        const station = baseStationForPiece(piece.kind);
+        if (!station || pieceTier(piece) >= 2) return [];
+        return [{
+          key: pieceKey(piece), name: station.name,
+          cost: station.upgrade.map(([id, n]) => `${item(id).name} ${countOf(items, id)}/${n}`).join(" · "),
+          ok: !homeBusy && station.upgrade.every(([id, n]) => countOf(items, id) >= n),
+        }];
+      }) : [],
       station: stationNear,
       hour, night: hour >= 20.5 || hour < 5.5,
       reward, fade, stats: { time: playTime, deaths, kills }, hurtAt, quality, muted: audio.muted, musicMuted: audio.musicMuted, nowPlaying: nowPlaying(), perfHud: perfHud.on, vol: audio.volume,
@@ -2391,7 +2413,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   async function changePlot(action: BuildAction, message?: string) {
     const o = online;
-    if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== "play") return;
+    if (!o?.realm.solo || !homeReady || homeBusy || P.zone !== "over" || mode !== (action.type === "upgrade" ? "bag" : "play")) return;
     homeBusy = true;
     push();
     try {
@@ -3603,6 +3625,29 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function doCraft(id: string) {
+    const base = BASE_RECIPES.find((r) => r.id === id);
+    if (base) {
+      const o = online;
+      const lock = baseCraftLock(base, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!o?.realm.solo);
+      if (lock || !o) {
+        if (lock) say(lock);
+        audio.block();
+        return;
+      }
+      void heartbeat()
+        .then(() => (o.realm.backend as SoloBackend).craftAtHomestead(o.charId, o.worldId, id))
+        .then((res) => {
+          if (online !== o) return;
+          homestead = res.plot;
+          setItems(res.items);
+          audio.craft();
+          codex.crafts++;
+          checkDeeds();
+          say(item(res.made).name + " crafted at home.");
+          push();
+        }).catch(netError);
+      return;
+    }
     const r = RECIPES.find((x) => x.id === id);
     if (!r) return;
     if (level < recipeLevel(r)) {
@@ -3662,6 +3707,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       setTimeout(() => say("Show Tanic your knife."), 1800);
     }
     push();
+  }
+
+  function homesteadCraftList() {
+    if (!online?.realm.solo) return BASE_RECIPES;
+    const { open, next } = craftList(BASE_RECIPES, level);
+    return [...open, ...next];
   }
 
   function doTrade(id: string) {
@@ -6076,6 +6127,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     use: useItem,
     recall: recallHome,
     craft: doCraft,
+    upgradeStation(key) {
+      void changePlot({ type: "upgrade", key }, "Station upgraded to tier 2.");
+    },
     enchant(uid: string, mod: string) {
       if (!online || stationNear !== "enchanter") return;
       const o = online;
@@ -6572,6 +6626,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // test builds only (`vite` dev, or a build with VITE_MP_TEST=1): the production bundle must not carry it (web/scripts/mp/forge.test.mjs)
     ...(import.meta.env.DEV || import.meta.env.VITE_MP_TEST === "1"
       ? {
+          homesteadTestFund: async (materials: [string, number][]) => {
+            const o = online;
+            if (!o?.realm.solo || P.zone !== "over") throw new Error("Solo homestead required");
+            const backend = o.realm.backend as SoloBackend;
+            for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
+            setItems((await o.realm.character(o.charId)).items);
+          },
           /** injects a raw event, or with `{ raw: bundle }` a raw bundle, as this client: for the security scenarios */
           forge: (ev: Ev | { raw: Record<string, unknown> }) => {
             if (!online) return "mp-forge: offline";

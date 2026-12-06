@@ -1,4 +1,4 @@
-import { ITEMS } from "../game/data/items";
+import { PLAY_ITEMS as ITEMS } from "../game/data/items";
 /** Hand-drawn item icons in the art bible's palette. */
 
 const S = { fill: "none", stroke: "#17110c", strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };

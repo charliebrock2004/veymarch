@@ -176,12 +176,12 @@ export function canMine(nodeTier: number, needSeal: string | null, toolTier: num
   return "";
 }
 
-export function recipeLevel(recipe: RecipeDef): number {
+export function recipeLevel(recipe: Pick<RecipeDef, "level">): number {
   return recipe.level ?? 1;
 }
 
 /** What the craft list shows at this level: every recipe unlocked by it, in book order, and the next `peek` still locked (lowest level first). */
-export function craftList(recipes: readonly RecipeDef[], level: number, peek = 2): { open: RecipeDef[]; next: RecipeDef[] } {
+export function craftList<R extends Pick<RecipeDef, "level">>(recipes: readonly R[], level: number, peek = 2): { open: R[]; next: R[] } {
   const open = recipes.filter((r) => recipeLevel(r) <= level);
   const next = recipes
     .filter((r) => recipeLevel(r) > level)

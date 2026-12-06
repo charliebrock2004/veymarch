@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { flatten } from "../engine/kit";
-import { ITEMS } from "../data/items.ts";
+import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
 const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
 

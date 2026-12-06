@@ -58,6 +58,7 @@ test("bench recipe rejects an empty hand", () => {
   items = addItem(items, "mat_fibre", 1, uid);
   const hand = tryCraft(items, "recipe_stone_pick", "hand", uid);
   assert.equal(hand.reason, "station");
+  assert.equal(tryCraft(items, "recipe_stone_pick", "hand", uid, 0).reason, "level");
   const bench = tryCraft(items, "recipe_stone_pick", "bench", uid);
   assert.equal(bench.ok, true);
 });

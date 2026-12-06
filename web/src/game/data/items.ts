@@ -1,4 +1,5 @@
 import type { Station } from "./zones.ts";
+import type { BaseStation } from "./base-stations.ts";
 
 /**
  * Every item in the slice. Shared with the server (server/gen-seed.mjs writes vm_item_defs and
@@ -40,12 +41,12 @@ export type ItemDef = {
   passive?: string;
 };
 
-export type RecipeDef = {
+export type RecipeDef<S extends string = Station> = {
   id: string;
   name: string;
   out: string;
   n?: number;
-  station: Station;
+  station: S;
   inputs: { id: string; n: number }[];
   /** the character level the recipe unlocks at (1 when absent); the craft list hides it until then and the realm refuses it */
   level?: number;
@@ -193,6 +194,35 @@ const LIST: ItemDef[] = [
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
+
+export const BASE_ITEMS = [
+  armour("arm_home_buckler", "Oak Buckler", "off", 6, 2, 8, { moveset: "shield" }),
+  weapon("wpn_home_forged_blade", "Hearthforged Blade", "sword", 21, 2.4, 12, 23, 4, 24),
+  weapon("wpn_home_forged_axe", "Riveted War Axe", "axe", 29, 2.5, 15, 27, 5, 38, { rarity: "uncommon" }),
+  food("cons_home_salve", "Hearth Salve", 32, 6),
+  armour("arm_home_hardened_vest", "Hardened Hide Vest", "chest", 8, 3, 16),
+  armour("arm_home_band_shield", "Ironband Shield", "off", 14, 4, 24, { moveset: "shield" }),
+  weapon("wpn_home_tongspear", "Ember-Tip Spear", "spear", 30, 3.3, 14, 25, 5, 40, { rarity: "uncommon" }),
+  armour("arm_home_rivet_legs", "Riveted Greaves", "legs", 11, 4, 25),
+  food("cons_home_balm", "Ember Balm", 65, 18, { rarity: "uncommon" }),
+  armour("arm_home_hound_boots", "Trailrunner Boots", "feet", 11, 5, 29, { rarity: "uncommon" }),
+];
+
+export const PLAY_ITEMS = { ...ITEMS, ...Object.fromEntries(BASE_ITEMS.map((d) => [d.id, d])) };
+
+export type BaseRecipe = RecipeDef<BaseStation> & { stationTier: 1 | 2 };
+export const BASE_RECIPES: readonly BaseRecipe[] = [
+  { id: "recipe_home_oak_buckler", name: "Oak Buckler", out: "arm_home_buckler", station: "base_workbench", stationTier: 1, inputs: [{ id: "mat_wood", n: 5 }, { id: "mat_fibre", n: 2 }] },
+  { id: "recipe_home_blade", name: "Hearthforged Blade", out: "wpn_home_forged_blade", station: "base_forge", stationTier: 1, inputs: [{ id: "mat_copper", n: 4 }, { id: "mat_coal", n: 1 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_axe", name: "Riveted War Axe", out: "wpn_home_forged_axe", station: "base_anvil", stationTier: 2, level: 8, inputs: [{ id: "mat_iron", n: 5 }, { id: "mat_coal", n: 3 }, { id: "mat_wood", n: 2 }] },
+  { id: "recipe_home_salve", name: "Hearth Salve", out: "cons_home_salve", station: "base_alchemy", stationTier: 1, inputs: [{ id: "herb_marigold", n: 3 }, { id: "mat_fibre", n: 1 }] },
+  { id: "recipe_home_vest", name: "Hardened Hide Vest", out: "arm_home_hardened_vest", station: "base_rack", stationTier: 1, inputs: [{ id: "mat_leather", n: 4 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_home_ember_spear", name: "Ember-Tip Spear", out: "wpn_home_tongspear", station: "base_forge", stationTier: 2, level: 8, inputs: [{ id: "mat_iron", n: 4 }, { id: "mat_coal", n: 3 }, { id: "mat_wood", n: 3 }] },
+  { id: "recipe_home_balm", name: "Ember Balm", out: "cons_home_balm", station: "base_alchemy", stationTier: 2, level: 5, inputs: [{ id: "cons_home_salve", n: 1 }, { id: "herb_widowsveil", n: 2 }] },
+  { id: "recipe_home_trail_boots", name: "Trailrunner Boots", out: "arm_home_hound_boots", station: "base_rack", stationTier: 2, level: 6, inputs: [{ id: "mat_hound_hide", n: 2 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_home_ironband", name: "Ironband Shield", out: "arm_home_band_shield", station: "base_workbench", stationTier: 2, level: 5, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_home_rivet_iron", name: "Riveted Greaves", out: "arm_home_rivet_legs", station: "base_anvil", stationTier: 1, inputs: [{ id: "mat_iron", n: 3 }, { id: "mat_leather", n: 1 }] },
+];
 
 export const RECIPES: RecipeDef[] = [
   { id: "recipe_graveiron_sword", name: "Grave Iron Sword", out: "wpn_graveiron_sword", station: "blacksmith", level: 14, inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 2 }, { id: "mat_leather", n: 1 }] },

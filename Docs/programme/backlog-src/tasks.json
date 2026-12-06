@@ -3866,6 +3866,36 @@
    "done": "A.1",
    "supersedes": ""
   },
+  "GP-base-stations": {
+   "pri": "P2",
+   "stage": 4,
+   "lane": "GP",
+   "outcome": "Return to your homestead to craft optional gear and supplies",
+   "problem": "",
+   "behaviour": "Five buildable solo stations, each with two tiers. Personal chests supply base recipes; town recipes and the main road stay available as before.",
+   "approach": "",
+   "files": [
+    "web/src/game/Game.ts",
+    "web/src/game/systems/homestead.ts",
+    "web/src/net/homestead-save.ts"
+   ],
+   "new": [],
+   "assets": "",
+   "deps": [
+    "P0-11"
+   ],
+   "decisions": [],
+   "accept": "Build a forge from gathered materials and craft with chest stock; show station, tier and online lock in the recipe book; verify old saves and rollback; compare campaign simulation before and after.",
+   "tests": "npm test; npm run sim; node scripts/homestead-forge.mjs",
+   "visual": "HEADLESS/SwiftShader forge-to-craft screenshots; no real-device evidence",
+   "device": "",
+   "perf": "",
+   "saves": "Additive homestead piece tier, default 1; no backup version change",
+   "security": "Solo only; no realm schema or migration changes",
+   "flag": "",
+   "done": "",
+   "supersedes": ""
+  },
   "CP-09": {
    "pri": "P1",
    "stage": 4,
@@ -7147,6 +7177,7 @@
   "MP-15",
   "MP-33",
   "MP-34",
+  "GP-base-stations",
   "CP-09",
   "CP-10",
   "CP-03",
@@ -7299,6 +7330,11 @@
    "done",
    "feature/MP-06-hp-bounds",
    "SEC-10 and legacy RPC coverage in rpc.test.mjs: decreases, timed regen, consumed heals, max HP, and re-applying schema and the additive MP-06 migration without changing saved health. Migration not applied to production"
+  ],
+  "GP-base-stations": [
+   "done",
+   "feature/GP-base-stations",
+   "Headless SwiftShader: placed a Forge and chest in the build UI and crafted a Hearthforged Blade using stored copper. Unit and save fixture tests cover station, tier, online lock, chest consumption and rollback. Campaign simulation equals baseline. Realm support is tracked in issue #57."
   ],
   "GP-building": [
    "partial",

@@ -1,7 +1,7 @@
 // `?ui=sheet`: every interface component on one page, drawn with the real classes and tokens.
 // Used for screen tests and for checking a token change in one place. The game does not start here.
 import { Glyph, IconDefs, ItemIcon } from "./icons";
-import { ITEMS as ITEM_DEFS } from "../game/data/items";
+import { PLAY_ITEMS as ITEM_DEFS } from "../game/data/items";
 
 const COLOURS = ["--bg", "--ink", "--parch", "--bone", "--muted", "--gold", "--copper", "--red", "--moss", "--c-focus"];
 const TYPE = ["micro", "caption", "small", "body-s", "body", "body-l", "lead", "h4", "h3-s", "h3", "h2", "h1"];

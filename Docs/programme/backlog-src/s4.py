@@ -1,4 +1,15 @@
 from model import T
+
+T('GP-base-stations', pri='P2', stage=4, lane='GP',
+  outcome='Return to your homestead to craft optional gear and supplies',
+  behaviour='Five buildable solo stations, each with two tiers. Personal chests supply base recipes; town recipes and the main road stay available as before.',
+  files=['web/src/game/Game.ts', 'web/src/game/systems/homestead.ts', 'web/src/net/homestead-save.ts'],
+  deps=['P0-11'],
+  accept='Build a forge from gathered materials and craft with chest stock; show station, tier and online lock in the recipe book; verify old saves and rollback; compare campaign simulation before and after.',
+  tests='npm test; npm run sim; node scripts/homestead-forge.mjs',
+  visual='HEADLESS/SwiftShader forge-to-craft screenshots; no real-device evidence',
+  saves='Additive homestead piece tier, default 1; no backup version change',
+  security='Solo only; no realm schema or migration changes')
 W = 'web/src/game/'
 QM = 'Quest map'
 GD = 'Gameplay design'
