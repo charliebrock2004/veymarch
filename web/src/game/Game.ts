@@ -684,6 +684,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let camPitch = 0.3;
   let camDist = 5.6;
   let camHold: number | null = null; // GX-A01 close camera (dev hook)
+  let camSnap = false; // GX-A01 close camera (dev hook)
   let lookT = 10;
   let shake = 0;
   let hitStop = 0;
@@ -2986,8 +2987,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const portrait = canvas.clientHeight > canvas.clientWidth;
     const camBoss = zoneBoss();
     const bossOn = camBoss && camBoss.fighting;
+    const camGoal = portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8;
     if (camHold !== null) camDist = camHold;
-    else camDist += ((portrait ? 7.2 : bossOn ? 7.4 : ZONES[P.zone].indoor ? 5.4 : 5.8) - camDist) * Math.min(1, rdt * 2); // GX-A01 close camera (dev hook)
+    else if (camSnap) { camDist = camGoal; camSnap = false; }
+    else camDist += (camGoal - camDist) * Math.min(1, rdt * 2); // GX-A01 close camera (dev hook)
     lookT += rdt;
     const moving = Math.hypot(P.vx, P.vz) > 0.5;
     if (lookT > 1.6 && moving && P.action === "none") {
@@ -5345,7 +5348,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       camYaw = yaw;
       if (pitch !== undefined) camPitch = pitch;
     },
-    camDistance: (d: number | null) => { camHold = d === null ? null : Math.max(1.2, Math.min(12, d)); if (camHold !== null) camDist = camHold; }, // GX-A01 close camera (dev hook)
+    camDistance: (d: number | null) => { camHold = d === null ? null : Math.max(1.2, Math.min(12, d)); if (camHold !== null) camDist = camHold; else camSnap = true; }, // GX-A01 close camera (dev hook)
     aim: (x: number, z: number) => {
       P.yaw = Math.atan2(x - P.x, z - P.z);
       camYaw = P.yaw;
