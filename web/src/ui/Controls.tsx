@@ -33,6 +33,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
     } else looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0, mouse: e.pointerType === "mouse" });
   };
   const move = (e: RPE<HTMLDivElement>) => {
+    if (hud.home?.building && e.pointerType === "mouse") api.aimBuild(e.clientX, e.clientY);
     const s = stick.current;
     if (s && s.id === e.pointerId) {
       let dx = e.clientX - s.ox;
@@ -72,11 +73,16 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
       stick.current = null;
       setKnob(null);
       api.setStick(0, 0);
+      if (hud.home?.building && e.type !== "pointercancel" && Math.hypot(e.clientX - s.ox, e.clientY - s.oy) < 6)
+        api.aimBuild(e.clientX, e.clientY);
     }
     const l = looks.current.get(e.pointerId);
     if (l) {
       looks.current.delete(e.pointerId);
-      if (l.mouse && l.moved < 6) {
+      if (hud.home?.building && l.moved < 6 && e.type !== "pointercancel") {
+        api.aimBuild(e.clientX, e.clientY);
+        if (l.mouse && e.button === 0) api.build("place");
+      } else if (l.mouse && l.moved < 6) {
         api.press("attackDown");
         api.press("attackUp");
       }
@@ -116,7 +122,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <div className="vm-knob" />
         </div>
       )}
-      <div className="vm-cluster">
+      {!hud.home?.building && !hud.home?.chest && <div className="vm-cluster">
         {hud.prompt && (
           <button className="vm-btn vm-prompt" {...btn("interact")}>
             <Glyph name={promptIcon as "hand"} size={22} />
@@ -147,7 +153,7 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
           <Glyph name="heal" size={22} />
           {bandages > 0 && <b>{bandages}/{HEAL_CAP}</b>}
         </button>
-      </div>
+      </div>}
     </>
   );
 }

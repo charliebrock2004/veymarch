@@ -101,6 +101,10 @@ export function piecesNear(plot: Homestead, kind: PieceKind | null, origin: { x:
   });
 }
 
+export function homesteadBed(plot: Homestead) {
+  return plot.pieces.find((p) => p.kind === "bed" && pieceKey(p) === plot.bed);
+}
+
 function supports(wall: Piece, roof: Piece) {
   if (wall.kind !== "wall" && wall.kind !== "doorway") return false;
   return wall.turn % 2
