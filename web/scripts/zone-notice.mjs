@@ -57,6 +57,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
       return { place: box(".vm-place"), big: box(".vm-region"), W: innerWidth, H: innerHeight, others: [".vm-vitals", ".vm-topright", ".vm-minimap", ".vm-objective", ".vm-compass"].map((q) => ({ q, ...box(q) })).filter((o) => o.w) };
     });
     let watchNo = 0;
+    let gapNo = 0;
     const armWatch = async () => {
       const id = `${tag}-${++watchNo}`;
       await page.evaluate((key) => {
@@ -106,13 +107,50 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
       }, id);
       return id;
     };
+    const armFrameGap = async () => {
+      const id = `${tag}-frame-gap-${++gapNo}`;
+      await page.evaluate((key) => {
+        let active = true;
+        let last = performance.now();
+        let max = 0;
+        let frames = 0;
+        let raf = 0;
+        const frame = (now) => {
+          if (!active) return;
+          max = Math.max(max, now - last);
+          last = now;
+          frames++;
+          raf = requestAnimationFrame(frame);
+        };
+        window.__zoneNoticeFrameGaps ??= {};
+        window.__zoneNoticeFrameGaps[key] = {
+          stop: () => {
+            max = Math.max(max, performance.now() - last);
+            active = false;
+            cancelAnimationFrame(raf);
+            return { max, frames };
+          },
+        };
+        raf = requestAnimationFrame(frame);
+      }, id);
+      return id;
+    };
+    const stopFrameGap = (id) => page.evaluate((key) => window.__zoneNoticeFrameGaps?.[key]?.stop() ?? null, id);
     const watchData = (id) => page.evaluate((key) => window.__zoneNoticeWatches?.[key]?.read() ?? null, id);
     const stopWatch = (id) => page.evaluate((key) => window.__zoneNoticeWatches?.[key]?.stop() ?? null, id);
     const awaitNotice = (id, timeout = 120000) => page.waitForFunction((key) => !!window.__zoneNoticeWatches?.[key]?.read().first, id, { timeout, polling: 100 }).then(() => true, () => false);
     const gone = () => page.waitForFunction(() => !document.querySelector(".vm-place"), null, { timeout: 120000, polling: 100 }).then(() => true, () => false);
+    const warmupGapId = await armFrameGap();
+    await h.view("kingdom", 0, 0);
+    const warmupGap = await stopFrameGap(warmupGapId);
+    console.log(`${tag}: market warm-up max rAF gap ${warmupGap.max.toFixed(1)}ms (${warmupGap.frames} frames)`);
     await gone();
+    await h.settle(10);
     const firstWatch = await armWatch();
+    const firstEntryGapId = await armFrameGap();
     await h.view("kingdom", 0, 20);
+    const firstEntryGap = await stopFrameGap(firstEntryGapId);
+    console.log(`${tag}: Harrenvale entry max rAF gap ${firstEntryGap.max.toFixed(1)}ms (${firstEntryGap.frames} frames)`);
     const afterFirstView = await V("state");
     const viewState = { zone: afterFirstView.zone, region: afterFirstView.region, x: afterFirstView.x, z: afterFirstView.z, mode: afterFirstView.mode };
     const up = await awaitNotice(firstWatch);
