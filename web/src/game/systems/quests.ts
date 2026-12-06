@@ -151,7 +151,7 @@ export function nextWork(book: QuestBook, ctx: QuestCtx, giverZone: (npc: string
   return { kind: "talk", quest: q };
 }
 
-export type JournalEntry = { id: string; name: string; main: boolean; done: boolean; step: string; sub: string; progress: string; stepN: number; steps: number };
+export type JournalEntry = { id: string; name: string; main: boolean; /** a party mission */ shared: boolean; done: boolean; step: string; sub: string; progress: string; stepN: number; steps: number };
 
 export function journal(book: QuestBook, ctx: QuestCtx): JournalEntry[] {
   const out: JournalEntry[] = [];
@@ -160,7 +160,7 @@ export function journal(book: QuestBook, ctx: QuestCtx): JournalEntry[] {
     if (!st) continue;
     const step = q.steps[Math.min(st.s, q.steps.length - 1)];
     out.push({
-      id: q.id, name: q.name, main: q.main, done: st.done, stepN: Math.min(st.s + 1, q.steps.length), steps: q.steps.length,
+      id: q.id, name: q.name, main: q.main, shared: !!q.shared, done: st.done, stepN: Math.min(st.s + 1, q.steps.length), steps: q.steps.length,
       step: st.done ? "Done" : step.text, sub: st.done ? "" : step.sub, progress: st.done ? "" : progressText(step, st, ctx),
     });
   }

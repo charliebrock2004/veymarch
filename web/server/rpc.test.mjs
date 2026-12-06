@@ -1260,3 +1260,167 @@ test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could 
   assert.equal(r.ok, false);
   assert.deepEqual(await where(), at);
 });
+
+// ---- GP-quests: shared party missions
+const WOLVES = QUESTS.find((q) => q.id === "q_wolves");
+const bellDone = (s) => db.exec(`update vm_characters set quests = quests || '{"q_bell":{"s":3,"b":0,"done":true}}'::jsonb where id = '${s.c.id}'`);
+const questOf = async (s, id) => (await me(s)).quests?.[id];
+const q = (s, id, op) => call("vm_quest", { ...s.args, p_quest: id, p_op: op });
+const seen = (s, w) => place(s.c.id, w.id, "over", 0, 0);
+async function duo(name) {
+  const a = await setup(name + "A");
+  const b = { ...(await joiner(a.w, name + "B")), w: a.w };
+  await bellDone(a);
+  await bellDone(b);
+  await seen(a, a.w);
+  await seen(b, a.w);
+  return { a, b };
+}
+
+test("GP-quests: the data marks party missions, and none of them asks anything personal", () => {
+  const shared = QUESTS.filter((x) => x.shared);
+  assert.ok(shared.length >= 5);
+  for (const x of shared) {
+    assert.equal(x.main, false, x.id + ": the main road stays each player's own");
+    assert.ok(x.steps.every((st) => !["give", "have", "cflag"].includes(st.k)), x.id);
+  }
+});
+
+test("GP-quests: one player takes a party mission and the eligible party has it; a second take is refused", async () => {
+  const { a, b } = await duo("Take");
+  const r = await q(a, "q_wolves", "start");
+  assert.equal(r.party, 1);
+  assert.deepEqual(await questOf(b, "q_wolves"), { s: 0, b: 0, done: false });
+  await assert.rejects(q(b, "q_wolves", "start"), /already have/);
+  // a personal quest is not handed round
+  const r2 = await q(a, "q_mara", "start").catch(() => null);
+  if (r2) assert.equal(await questOf(b, "q_mara"), undefined);
+});
+
+test("GP-quests: a member who has not earned it, or is away, is not given it", async () => {
+  const a = await setup("EligA");
+  const b = { ...(await joiner(a.w, "EligB")), w: a.w };
+  const c = { ...(await joiner(a.w, "EligC")), w: a.w };
+  await bellDone(a);
+  await bellDone(c);
+  for (const s of [a, b, c]) await seen(s, a.w);
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${c.c.id}'`);
+  const r = await q(a, "q_wolves", "start");
+  assert.equal(r.party, 0);
+  assert.equal(await questOf(b, "q_wolves"), undefined, "the quest before it is not done");
+  assert.equal(await questOf(c, "q_wolves"), undefined, "not here");
+  // back again: the sync gives the mission, once
+  await seen(c, a.w);
+  const s1 = await call("vm_quest_sync", c.args);
+  assert.deepEqual(s1.got, ["q_wolves"]);
+  assert.equal(s1.character.quests.q_wolves.s, 0);
+  assert.deepEqual((await call("vm_quest_sync", c.args)).got, []);
+  assert.deepEqual((await call("vm_quest_sync", b.args)).got, [], "still not eligible");
+});
+
+test("GP-quests: both players' kills count for both, the step passes for both, and each is paid once", async () => {
+  const { a, b } = await duo("Kill");
+  await q(a, "q_wolves", "start");
+  const keys = MOB_SPAWNS.filter((m) => m[1] === "wolf").map((m) => m[0]).slice(0, 5);
+  assert.equal(keys.length, 5);
+  for (let i = 0; i < 5; i++) {
+    const [killer, other] = i % 2 ? [b, a] : [a, b];
+    const m = MOB_SPAWNS.find((x) => x[0] === keys[i]);
+    await place(other.c.id, a.w.id, m[4], m[2], m[3]);
+    const r = await loot({ ...killer, w: a.w }, keys[i]);
+    assert.equal(r.shared, 1, "the other member is credited");
+    assert.equal((await loot({ ...killer, w: a.w }, keys[i])).dup, true, "a second claim of one corpse is a duplicate");
+  }
+  for (const s of [a, b]) assert.equal((await me(s)).kill_counts.wolf, 5);
+  const before = { a: await me(a), b: await me(b) };
+  let r = await q(a, "q_wolves", "step");
+  assert.equal(r.step, 1);
+  assert.equal(r.party, 1);
+  assert.equal((await questOf(b, "q_wolves")).s, 1);
+  await assert.rejects(q(b, "q_wolves", "start"), /already have/);
+  // a request already on its way when the party passed the kill step must not pass the talk unseen
+  await assert.rejects(q(b, "q_wolves", "step"), /not yet/i);
+  assert.equal((await questOf(a, "q_wolves")).done, false);
+  await db.exec(`update vm_characters set quests = jsonb_set(quests, '{q_wolves,at}', '0') where id = '${b.c.id}'`);
+  // both report the talk at once: one passes it for the party, the other finds it done
+  const both = await Promise.allSettled([q(a, "q_wolves", "step"), q(b, "q_wolves", "step")]);
+  assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
+  assert.match(both.find((x) => x.status === "rejected").reason.message, /done/);
+  for (const [k, s] of [["a", a], ["b", b]]) {
+    const now = await me(s);
+    assert.equal(now.quests.q_wolves.done, true);
+    assert.equal(now.xp, before[k].xp + WOLVES.rewards.xp, k + " is paid once");
+    assert.equal(now.crowns, before[k].crowns + WOLVES.rewards.crowns);
+  }
+  await assert.rejects(q(a, "q_wolves", "step"), /done/);
+  assert.equal((await me(b)).xp, before.b.xp + WOLVES.rewards.xp, "no second payment");
+});
+
+test("GP-quests: kills are not credited across lands, to those without the mission, or for personal quests", async () => {
+  const { a, b } = await duo("Far");
+  const key = MOB_SPAWNS.find((m) => m[1] === "wolf")[0];
+  // nobody holds the mission yet
+  const m = MOB_SPAWNS.find((x) => x[0] === key);
+  await place(b.c.id, a.w.id, m[4], m[2], m[3]);
+  assert.equal((await loot(a, key)).shared, 0);
+  await q(a, "q_wolves", "start");
+  await place(b.c.id, a.w.id, "kingdom", 0, 0);
+  const key2 = MOB_SPAWNS.filter((x) => x[1] === "wolf")[1][0];
+  assert.equal((await loot(a, key2)).shared, 0, "another land");
+  // the main road is each player's own: another's claim never counts towards it
+  const mainKill = QUESTS.find((x) => x.main && x.steps.some((st) => st.k === "kill"));
+  const si = mainKill.steps.findIndex((st) => st.k === "kill");
+  const kind = mainKill.steps[si].kind;
+  const mk = MOB_SPAWNS.find((x) => x[1] === kind);
+  await db.exec(`update vm_characters set quests = quests || '{"${mainKill.id}":{"s":${si},"b":0,"done":false}}'::jsonb where id = '${b.c.id}'`);
+  await place(b.c.id, a.w.id, mk[4], mk[2], mk[3]);
+  assert.equal((await loot(a, mk[0])).shared, 0, "main road");
+  assert.equal((await me(b)).kill_counts?.wolf ?? 0, 0);
+});
+
+test("GP-quests: a member who left the party is not carried, and catches up from their own record", async () => {
+  const { a, b } = await duo("Left");
+  await q(a, "q_wolves", "start");
+  await call("vm_leave", b.args).catch(() => db.exec(`update vm_members set left_at = now() where character_id = '${b.c.id}'`));
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${b.c.id}'`);
+  await db.exec(`update vm_characters set kill_counts = '{"wolf": 5}'::jsonb where id = '${a.c.id}'`);
+  const r = await q(a, "q_wolves", "step");
+  assert.equal(r.party, 0);
+  assert.deepEqual(await questOf(b, "q_wolves"), { s: 0, b: 0, done: false }, "kept as it was");
+});
+
+test("GP-quests: a late joiner receives the mission at the party's step", async () => {
+  const a = await setup("LateA");
+  await bellDone(a);
+  await seen(a, a.w);
+  await q(a, "q_wolves", "start");
+  await db.exec(`update vm_characters set kill_counts = '{"wolf": 5}'::jsonb where id = '${a.c.id}'`);
+  await q(a, "q_wolves", "step");
+  const b = { ...(await joiner(a.w, "LateB")), w: a.w };
+  await bellDone(b);
+  await seen(b, a.w);
+  await seen(a, a.w);
+  const s = await call("vm_quest_sync", b.args);
+  assert.deepEqual(s.got, ["q_wolves"]);
+  assert.equal(s.character.quests.q_wolves.s, 1);
+  const pre = await me(b);
+  const r = await q(a, "q_wolves", "step");
+  assert.equal(r.done, true);
+  assert.equal(r.party, 1);
+  assert.equal((await me(b)).xp, pre.xp + WOLVES.rewards.xp);
+  await assert.rejects(call("vm_quest_sync", { ...b.args, p_secret: "wrong-secret-wrong-secret-0000" }));
+});
+
+test("GP-quests: the owner's migration matches schema.sql and can be run twice", async () => {
+  const { readFileSync } = await import("node:fs");
+  const mig = readFileSync(new URL("./migrations/GP-shared_quests.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const fns = mig.match(/create or replace function [\s\S]*?\n(?:end )?\$\$;/g);
+  assert.equal(fns.length, 6);
+  for (const f of fns) assert.ok(schema.includes(f), f.slice(0, 60));
+  await db.exec(`update vm_quests set def = def - 'shared'`);
+  await db.exec(mig);
+  await db.exec(mig);
+  const rows = (await db.pg.query(`select id from vm_quests where (def->>'shared')::boolean order by id`)).rows.map((r) => r.id);
+  assert.deepEqual(rows, QUESTS.filter((x) => x.shared).map((x) => x.id).sort());
+});
