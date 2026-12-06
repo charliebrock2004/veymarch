@@ -78,6 +78,11 @@ jobs:
         run: |
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/ui-layout.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - name: death and respawn screen (U-16 at three sizes)
+        timeout-minutes: 15
+        run: |
+          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
+          node scripts/death-screen.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
         with:

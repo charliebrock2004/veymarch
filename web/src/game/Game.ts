@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
+import { buriedProgress, resolveKillerName, resolveWakeTarget, type BuriedProgress, type WakeKind } from "./data/death.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
@@ -176,6 +177,17 @@ export type Hud = {
   tip: { text: string; at: number } | null;
   /** a gamepad is driving */
   pad: boolean;
+  /** death and respawn details while mode === "dead" */
+  death: {
+    killer: string;
+    fellIn: string;
+    wakePlace: string;
+    wakeRegion: string;
+    wakeKind: WakeKind;
+    falls: number;
+    buried: BuriedProgress;
+    waking: boolean;
+  } | null;
   /** the steed: `has` once it can be called here (level, single player), `riding` in the saddle, `calling` after the whistle */
   steed: { has: boolean; riding: boolean; calling: boolean };
 };
@@ -589,6 +601,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let hour = 6.6;
   let playTime = 0;
   let deaths = 0;
+  let lastKiller = "";
+  let waking = false;
   let kills = 0;
   // progression (the server owns it; these mirror its last answer)
   let xp = 0;
@@ -1327,6 +1341,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       radar: mode === "play" ? radar() : null,
       codex: mode === "journal" ? codexView() : null,
       tip, pad: padOn,
+      death: mode === "dead" ? (() => {
+        const wt = resolveWakeTarget({
+          diedZone: P.zone,
+          flagsEntered: flags.entered,
+          flagsCookie: flags.cookie,
+          flagsShrine: flags.shrine,
+          respawnShrine,
+          lastShrine,
+          hasZone: (z) => zones.has(z),
+          zoneUnloadSolo: zoneUnloadEnabled && soloSession(),
+        });
+        return {
+          killer: lastKiller,
+          fellIn: ZONES[P.zone].name,
+          wakePlace: wt.place,
+          wakeRegion: wt.region,
+          wakeKind: wt.kind,
+          falls: Math.max(deaths, codex.falls),
+          buried: buriedProgress({ c: codex, deaths }),
+          waking,
+        };
+      })() : null,
       steed: { has: level >= STEED_LEVEL && !online, riding, calling: steedCallT > 0 },
     };
   }
@@ -2660,7 +2696,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Through a door or along a road into the next zone. The server checks the doorway too. */
   function travel(p: PortalDef) {
-    if (travelling) return;
+    if (travelling || P.dead || waking) return;
     if (!zones.has(p.to)) {
       if ((ZONE_BUILDERS[p.to] || p.to === "castle") && portalOpen(p) && !(p.id === "over_castle" && !hasEdge())) {
         // the next zone's code and scene are made the first time someone walks this way
@@ -3237,16 +3273,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (P.hp <= 0) {
       if (cold) endCold();
-      else die();
+      else die(resolveKillerName(o.src, (o.source as { kind?: string } | undefined)?.kind ?? (o.src ? findMob(o.src)?.kind : undefined)));
     }
     push();
     return true;
   }
 
-  function die() {
+  function die(killer = "") {
     P.hp = 0;
     P.dead = true;
     P.deadT = 0;
+    lastKiller = killer;
+    waking = false;
     deaths++;
     codex.falls++;
     checkDeeds();
@@ -3312,10 +3350,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     });
   }
 
-  let waking = false;
   function wake() {
     if (!world || mode !== "dead" || waking) return;
     waking = true;
+    push();
     const died = P.zone;
     // a dungeon sends you back out of its front door; out in the open, back to your shrine or bed
     const door = ZONES[died].indoor && died !== "castle" ? PORTALS.find((p) => p.to === died && !ZONES[p.from].indoor) : undefined;
@@ -3325,6 +3363,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const destination = door?.from ?? (useShrine ? sh!.zone : "over");
     const finish = (landAtShrine = useShrine, landAtDoor = !!door) => fadeThen(() => {
       waking = false;
+      if (!P.dead) return;
       P.dead = false;
       P.hp = P.maxHp;
       P.stam = P.maxStam;
@@ -4093,7 +4132,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
               audio.thud();
               flashes.ring(tile.x, 0, tile.z, 1.6, 0xffcf90, 0.35);
               if (Math.abs(P.x - tile.x) < 1.1 && Math.abs(P.z - tile.z) < 1.1) {
-                hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5 });
+                hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5, src: "trap" });
                 say("The floor finished its tell.");
               }
             }
@@ -4520,7 +4559,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if ((e.target as HTMLElement)?.tagName === "INPUT") return;
     keys.add(e.code);
     if (e.code === "KeyJ") press("attackDown");
-    if (e.code === "KeyK" || e.code === "Space") press("dodge");
+    if (e.code === "KeyK" || e.code === "Space") {
+      if (e.code === "Space" && mode === "dead") {
+        e.preventDefault();
+        if (P.deadT >= 0.45) press("wake");
+        return;
+      }
+      press("dodge");
+    }
+    if (e.code === "Enter" && mode === "dead") {
+      e.preventDefault();
+      press("wake");
+      return;
+    }
     if (e.code === "KeyE") press("interact");
     if (e.code === "KeyF") press("blockDown");
     if (e.code === "KeyQ") press("ember");
@@ -4980,7 +5031,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (ev.to !== me) return;
         const src = String(ev.src ?? "");
         env.hurtPlayer(Math.min(60, num(ev.d)), num(ev.sx, P.x), num(ev.sz, P.z), {
-          knock: num(ev.kn, 1), unblockable: !!ev.ub, parryable: !!ev.pa,
+          knock: num(ev.kn, 1), unblockable: !!ev.ub, parryable: !!ev.pa, src,
           source: ev.pa ? { stagger: (t: number) => o.room.event({ k: "parry", src, t }, true) } : undefined,
         });
         return;
@@ -5056,7 +5107,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         if (P.zone === "over") audio.bell(0.22, 330);
         return;
       case "revive":
-        if (ev.to === me && P.dead) {
+        if (ev.to === me && P.dead && !waking) {
           P.dead = false;
           P.hp = Math.round(P.maxHp * 0.4);
           P.action = "none";
@@ -5430,7 +5481,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       if (i === 9) press(mode === "play" ? "pause" : mode === "pause" ? "resume" : "close");
       else if (i === 1) press(mode === "play" ? "dodge" : "close");
-      else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : "interact");
+      else if (i === 0 && mode !== "play") press(mode === "reward" ? "rewardClose" : mode === "end" ? "endClose" : mode === "dead" ? "wake" : "interact");
       else if (PAD_DOWN[i]) press(PAD_DOWN[i]);
     }
     if (any && !padOn) {
