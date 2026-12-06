@@ -5350,7 +5350,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     },
     setHour: (h: number) => (hour = h),
     mobs: () => mobs.filter((m) => m.alive && m.zone === P.zone).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })),
-    toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp })) : []),
+    toys: () => (cookie ? cookie.toys.filter((m) => m.alive).map((m) => ({ k: m.kind, x: m.x, z: m.z, hp: m.hp, st: m.state })) : []),
     heal: () => {
       P.hp = P.maxHp;
       P.stam = P.maxStam;
@@ -5360,6 +5360,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       (P as { god?: boolean }).god = on;
     },
     prompt: () => prompt,
+    /** read-only, for the campaign bot's report */
+    progress: () => ({ level, xp, deaths, marks: marksView({ c: codex, deaths }).map((m) => ({ id: m.id, rank: m.rank, have: m.have })) }),
     objective: () => {
       const s = snapshot();
       return { text: s.objective, sub: s.objectiveSub, bearing: s.bearing, dist: s.dist, quests: { ...quests }, level };
