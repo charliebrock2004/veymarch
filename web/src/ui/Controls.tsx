@@ -143,6 +143,11 @@ export function Controls({ api, hud }: { api: GameApi; hud: Hud }) {
         <button className={`vm-btn vm-lock ${hud.locked ? "is-on" : ""}`} {...btn("lock")} aria-label="Hold a foe in view" aria-pressed={hud.locked}>
           <Glyph name="target" size={22} />
         </button>
+        {hud.steed.has && !hud.inDungeon && (
+          <button className={`vm-btn vm-steed ${hud.steed.riding ? "is-on" : ""} ${hud.combat && !hud.steed.riding ? "is-dim" : ""}`} {...btn("steed")} aria-label={hud.steed.riding ? "Get down from your steed" : "Whistle for your steed"} aria-pressed={hud.steed.riding}>
+            <Glyph name="steed" size={24} />
+          </button>
+        )}
         <button className={`vm-btn vm-heal ${bandages ? "" : "is-dim"}`} {...btn("heal")} aria-label={`Heal: ${bandages} of ${HEAL_CAP} healing items`}>
           <Glyph name="heal" size={22} />
           {bandages > 0 && <b>{bandages}/{HEAL_CAP}</b>}
