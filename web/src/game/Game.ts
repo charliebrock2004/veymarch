@@ -675,6 +675,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** keyed dead foes: seconds until they stand again (Infinity: for good) */
   const deadLeft = new Map<string, number>();
   const unloadedMobKeys = new Set<string>();
+  const reloadedTimers = new Set<string>();
   let pendingRevive: string | null = null;
   let lastBossSt = "";
   /** A reward that arrived while the player was down or in a menu waits for them. */
@@ -1448,7 +1449,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         m.respawnT = left ?? Infinity;
         m.rig.group.visible = false;
       }
-      if (zoneUnloadEnabled && soloSession() && left !== undefined && left !== Infinity) deadLeft.delete(key);
+      if (zoneUnloadEnabled && soloSession() && left !== undefined && left !== Infinity) {
+        deadLeft.delete(key);
+        reloadedTimers.add(key);
+      }
       if (online && !online.room.isRunner) m.puppet = true;
     }
   }
@@ -1777,6 +1781,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (key) {
         mobKey.delete(m);
         mobByKey.delete(key);
+        reloadedTimers.delete(key);
       }
       m.dispose(deferDispose);
     }
@@ -4120,6 +4125,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!localNear) m.rig.group.visible = false;
           else if (m.state !== "dead" || m.deadT < 5) m.rig.group.visible = true;
           m.update(dt);
+          const key = mobKey.get(m);
+          if (m.alive && key) reloadedTimers.delete(key);
         }
         // keep mobs apart
         for (let i = 0; i < mobs.length; i++)
@@ -4840,9 +4847,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (runner === o.runner && !force) return;
     o.runner = runner;
     for (const m of mobs) {
-      const respawnT = zoneUnloadEnabled && soloSession() && !m.alive && Number.isFinite(m.respawnT) ? m.respawnT : undefined;
+      const key = mobKey.get(m);
+      const respawnT = zoneUnloadEnabled && soloSession() && key && reloadedTimers.has(key) && !m.alive && Number.isFinite(m.respawnT) ? m.respawnT : undefined;
       m.setPuppet(!runner);
       if (respawnT !== undefined) m.respawnT = respawnT;
+      if (m.alive && key) reloadedTimers.delete(key);
     }
     for (const b of bosses.values()) b.setPuppet(!runner);
   }
@@ -5487,6 +5496,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       deadMobs.clear();
       deadLeft.clear();
+      reloadedTimers.clear();
       for (const [k, v] of Object.entries(w.dead_mobs ?? {})) {
         if (v === null) deadLeft.set(k, Infinity);
         else {
