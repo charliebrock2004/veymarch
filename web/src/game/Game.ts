@@ -89,6 +89,7 @@ export type Hud = {
   /** which ending the "end" screen shows */
   ending: "finlay" | "graveking";
   loading: number;
+  loadingZone: ZoneId | null;
   name: string;
   hp: number;
   maxHp: number;
@@ -389,6 +390,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let mode: Mode = "loading";
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
+  let loadingZone: ZoneId | null = null;
   let world: Overworld | null = null;
   let dun: Dungeon | null = null;
   let cookie: Cookie | null = null;
@@ -1259,7 +1261,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const zb = zoneBoss();
     const bossOn = zb && zb.fighting;
     return {
-      mode, ending, loading, name,
+      mode, ending, loading, loadingZone, name,
       hp: Math.ceil(P.hp), maxHp: P.maxHp, stam: P.stam, maxStam: P.maxStam, mana: P.mana, maxMana: P.maxMana,
       ember: flags.ember, emberReady: P.mana >= 8 && P.emberCd <= 0, locked: !!lockOn,
       weapon: w.name, weaponId: w.id, shield: P.shield,
@@ -1430,6 +1432,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       });
     }
     return p;
+  }
+
+  function loadTravelZone(z: ZoneId): Promise<boolean> {
+    const load = ensureZone(z);
+    if (zoneLoads.get(z) !== load || loadingZone === z) return load;
+    loadingZone = z;
+    push();
+    void load.then(() => {
+      if (loadingZone !== z) return;
+      loadingZone = null;
+      push();
+    });
+    return load;
   }
 
   const mobKey = new Map<Mob, string>();
@@ -2432,7 +2447,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       .then(() => rpc<{ zone: ZoneId; x: number; z: number }>("vm_travel", { p_shrine: id }))
       .then(async (r) => {
         if (online !== o) return;
-        if (!(await ensureZone(r.zone))) return say("That road is not open yet.");
+        if (!(await loadTravelZone(r.zone))) return say("That road is not open yet.");
         fadeThen(() => {
           const from = P.zone;
           setZone(r.zone);
@@ -2483,7 +2498,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         // the next zone's code and scene are made the first time someone walks this way
         travelling = true;
         say("The road unrolls…");
-        void ensureZone(p.to).then((ok) => {
+        void loadTravelZone(p.to).then((ok) => {
           travelling = false;
           if (ok) travel(p);
           else say("The way is blocked. Try again in a moment.");
@@ -3170,7 +3185,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       say(atDoor ? "You wake at the castle door. The music box is still playing." : respawnShrine ? "You wake at the shrine." : "Hearthfen. Still breathing.");
     });
     if (zoneUnloadEnabled && !zones.has(destination)) {
-      void ensureZone(destination).then((ok) => finish(ok && useShrine, ok && !!door));
+      void loadTravelZone(destination).then((ok) => finish(ok && useShrine, ok && !!door));
     } else finish();
   }
 

@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — U-05: region loading screens
+
+- Startup and pending zone travel now show procedural region art, the existing zone lore line and a progress indicator. Cached zones skip the overlay; the existing transition and location notice are unchanged.
+- `web/scripts/zone-loading.mjs` checks a held lazy request and immediate removal at readiness, and captures 1280×720, 390×844 and 844×390 in headless Chromium. These are viewport checks, not real-device measurements. No assets, save data or multiplayer messages were added.

@@ -205,29 +205,90 @@ input {
   position: absolute;
   inset: 0;
   z-index: 50;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: radial-gradient(ellipse at 50% 40%, #2c241c 0%, #120f0d 70%);
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-content: end;
+  padding: calc(var(--sp-5) + var(--sat)) calc(clamp(24px, 7vw, 104px) + var(--sar))
+    calc(clamp(24px, 10vh, 92px) + var(--sab)) calc(clamp(24px, 7vw, 104px) + var(--sal));
+  color: var(--c-text);
+  background: var(--bg);
 }
-.vm-progress {
-  width: min(320px, 60vw);
-  height: 3px;
-  background: rgba(var(--parch-rgb), 0.15);
-  margin-top: 18px;
-}
-.vm-progress i {
-  display: block;
+.vm-loading-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 80%;
   height: 100%;
-  background: var(--gold);
-  transition: width var(--t-slow);
+  z-index: -2;
 }
-.vm-hint {
-  color: var(--muted);
-  font-size: var(--fs-body-s);
-  font-style: italic;
+.vm-loading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, var(--bg), transparent 65%),
+    linear-gradient(90deg, var(--bg) 17%, transparent 83%);
+}
+.vm-loading-frame {
+  position: absolute;
+  inset: calc(var(--sp-3) + var(--sat)) calc(var(--sp-3) + var(--sar)) calc(var(--sp-3) + var(--sab)) calc(var(--sp-3) + var(--sal));
+  border: 1px solid var(--c-line);
+  pointer-events: none;
+}
+.vm-loading-copy { max-width: 34rem; }
+.vm-loading-copy p, .vm-loading-copy h1 { margin: 0; }
+.vm-loading-kicker {
+  color: var(--c-accent);
+  font: 600 var(--fs-small) var(--font-display);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.vm-loading-kicker span { margin-inline: var(--sp-2); }
+.vm-loading-copy h1 {
+  margin-block: var(--sp-3) var(--sp-2);
+  font: 600 clamp(var(--fs-h3), 4.6vw, 64px) / 1.04 var(--font-display);
+  text-wrap: balance;
+}
+.vm-loading-lore {
+  font: italic var(--fs-h4) var(--font-body);
+  color: var(--c-text);
+}
+.vm-loading-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+  font: 600 var(--fs-small) var(--font-body);
+  color: var(--c-text-dim);
+}
+.vm-loading-meter progress {
+  appearance: none;
+  width: min(220px, 57%);
+  height: 4px;
+  border: 0;
+  border-radius: var(--r-xs);
+  overflow: hidden;
+  background: rgba(var(--parch-rgb), .2);
+  color: var(--c-accent);
+}
+.vm-loading-meter progress::-webkit-progress-bar { background: transparent; }
+.vm-loading-meter progress::-webkit-progress-value { background: var(--c-accent); }
+.vm-loading-meter progress::-moz-progress-bar { background: var(--c-accent); }
+.vm-loading-meter progress:indeterminate {
+  background:
+    linear-gradient(90deg, var(--c-accent), var(--c-focus), var(--c-accent)) left / 35% 100% no-repeat,
+    rgba(var(--parch-rgb), .2);
+}
+.vm-loading-meter progress:indeterminate::-moz-progress-bar { background: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .vm-loading-meter progress:indeterminate { animation: vm-loading-sweep 1.3s ease-in-out infinite alternate; }
+}
+@keyframes vm-loading-sweep { to { background-position: right; } }
+@media (orientation: portrait) {
+  .vm-loading-art { width: 100%; height: 80%; }
+  .vm-loading::before { background: linear-gradient(0deg, var(--bg) 16%, transparent 69%); }
+  .vm-loading-copy h1 { font-size: clamp(var(--fs-h2), 8vw, var(--fs-h1)); }
 }
 
 .vm-title {
@@ -2075,11 +2136,8 @@ input {
   from { transform: scale(1) translate3d(0, 0, 0); }
   to { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
 }
-.vm-title, .vm-loading { isolation: isolate; overflow: hidden; }
+.vm-title { isolation: isolate; overflow: hidden; }
 .vm-title { background: none; }
-.vm-loading { align-items: flex-start; justify-content: flex-end; padding: 0 calc(32px + var(--sar)) calc(34px + var(--sab)) calc(32px + var(--sal)); }
-.vm-loading .vm-progress { width: min(420px, 70vw); height: 4px; border-radius: var(--r-xs); overflow: hidden; background: rgba(var(--parch-rgb), 0.18); }
-.vm-loading .vm-progress i { background: linear-gradient(90deg, #8a5a22, #f2cf7a); box-shadow: 0 0 12px rgba(242, 207, 122, 0.8); }
 .vm-embers { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .vm-embers i {
   position: absolute; bottom: -10px; width: 3px; height: 3px; border-radius: var(--r-round);
