@@ -10,6 +10,7 @@
     "zone-soak": "node scripts/zone-soak.mjs",
     "build:textures": "node scripts/build-textures.mjs",
     "check:assets": "node scripts/check-assets.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "check:decisions": "node scripts/check-decisions.mjs",
     "bench": "node scripts/bench.mjs",
     "bench:validate": "node scripts/bench/validate.mjs",

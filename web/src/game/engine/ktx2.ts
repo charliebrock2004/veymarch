@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { GLTFLoaderPlugin, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { ff } from "../../ui/flags";
 import { KTX2_MANIFEST } from "./ktx2-manifest";
 
@@ -12,16 +12,22 @@ import { KTX2_MANIFEST } from "./ktx2-manifest";
  * if the quality setting changes later. Any failure falls back to the embedded image.
  */
 let ktx2: KTX2Loader | null = null;
+let ktx2Ready: Promise<KTX2Loader | null> | null = null;
 let size = "1k";
 const stats = { enabled: false, size, loaded: [] as string[], failed: [] as string[] };
 
 export function initKtx2(renderer: THREE.WebGLRenderer, quality: string) {
   if (!ff("ktx2")) return;
-  // the transcoder is part of the build (vite.config.ts writes it to /basis/), never fetched from another host
-  ktx2 = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer);
   size = quality === "low" ? "512" : "1k";
   stats.enabled = true;
   stats.size = size;
+  // the transcoder is part of the build (vite.config.ts writes it to /basis/), never fetched from another host
+  ktx2Ready = import("three/examples/jsm/loaders/KTX2Loader.js")
+    .then(({ KTX2Loader }) => {
+      ktx2 = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer);
+      return ktx2;
+    })
+    .catch(() => null);
 }
 
 export const ktx2Stats = () => ({ ...stats, loaded: [...stats.loaded], failed: [...stats.failed] });
@@ -38,8 +44,7 @@ type SamplerDef = { magFilter?: number; minFilter?: number; wrapS?: number; wrap
 /** The GLTFLoader plugin for one model, or undefined when KTX2 is off or the model has no KTX2 textures. */
 export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoaderPlugin) | undefined {
   const entry = KTX2_MANIFEST[modelUrl.replace(/^\//, "")];
-  const loader = ktx2;
-  if (!loader || !entry) return undefined;
+  if ((!ktx2 && !ktx2Ready) || !entry) return undefined;
   return (parser) => ({
     name: "VEYR_ktx2_atlas",
     loadTexture(index: number) {
@@ -49,30 +54,35 @@ export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoade
       const sampler = ((parser.json.samplers ?? [])[def.sampler ?? -1] ?? {}) as SamplerDef;
       const embedded = () => parser.loadTextureImage(index, def.extensions?.EXT_texture_webp?.source ?? def.source ?? 0, parser.textureLoader);
       let plain: Promise<THREE.Texture> | null = null;
-      return loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then(
-        (shared) => {
-          // two models asking for one file at the same moment are handed the same texture: take a copy (same GPU
-          // upload) so each model keeps its own sampler settings and its own image for repainting
-          const tex = shared.clone();
-          tex.needsUpdate = true;
-          tex.name = def.name ?? "";
-          tex.magFilter = (FILTER[sampler.magFilter ?? 9729] ?? THREE.LinearFilter) as THREE.MagnificationTextureFilter;
-          // a compressed texture cannot have mips generated on the GPU: use them only if the file carries them
-          tex.minFilter = tex.mipmaps.length > 1 ? (FILTER[sampler.minFilter ?? 9987] ?? THREE.LinearMipmapLinearFilter) : THREE.LinearFilter;
-          tex.wrapS = WRAP[sampler.wrapS ?? 10497] ?? THREE.RepeatWrapping;
-          tex.wrapT = WRAP[sampler.wrapT ?? 10497] ?? THREE.RepeatWrapping;
-          parser.associations.set(tex, { textures: index });
-          // for code that repaints the atlas on a canvas (ModelActor.recolour): the image in the .glb, decoded on first use
-          // (the loader tags a colour map sRGB after this returns, so the tag is copied when the image is asked for)
-          tex.userData.embedded = () => (plain ??= embedded().then((img) => { img.colorSpace = tex.colorSpace; return img; }));
-          stats.loaded.push(file);
-          return tex as THREE.Texture;
-        },
-        (e) => {
-          console.warn(`KTX2 ${file} failed, using the image in ${modelUrl}:`, e);
-          stats.failed.push(file);
-          return embedded();
-        },
+      const ready = ktx2 ? Promise.resolve(ktx2) : ktx2Ready!;
+      return ready.then((loader) =>
+        loader
+          ? loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then(
+              (shared) => {
+                // two models asking for one file at the same moment are handed the same texture: take a copy (same GPU
+                // upload) so each model keeps its own sampler settings and its own image for repainting
+                const tex = shared.clone();
+                tex.needsUpdate = true;
+                tex.name = def.name ?? "";
+                tex.magFilter = (FILTER[sampler.magFilter ?? 9729] ?? THREE.LinearFilter) as THREE.MagnificationTextureFilter;
+                // a compressed texture cannot have mips generated on the GPU: use them only if the file carries them
+                tex.minFilter = tex.mipmaps.length > 1 ? (FILTER[sampler.minFilter ?? 9987] ?? THREE.LinearMipmapLinearFilter) : THREE.LinearFilter;
+                tex.wrapS = WRAP[sampler.wrapS ?? 10497] ?? THREE.RepeatWrapping;
+                tex.wrapT = WRAP[sampler.wrapT ?? 10497] ?? THREE.RepeatWrapping;
+                parser.associations.set(tex, { textures: index });
+                // for code that repaints the atlas on a canvas (ModelActor.recolour): the image in the .glb, decoded on first use
+                // (the loader tags a colour map sRGB after this returns, so the tag is copied when the image is asked for)
+                tex.userData.embedded = () => (plain ??= embedded().then((img) => { img.colorSpace = tex.colorSpace; return img; }));
+                stats.loaded.push(file);
+                return tex as THREE.Texture;
+              },
+              (e) => {
+                console.warn(`KTX2 ${file} failed, using the image in ${modelUrl}:`, e);
+                stats.failed.push(file);
+                return embedded();
+              },
+            )
+          : embedded(),
       );
     },
   });

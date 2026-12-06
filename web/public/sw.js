@@ -2,6 +2,8 @@
 // the device already; this only covers the files. Shared worlds still need the network.
 // The name stays the same between releases: a new name would drop the kept page before a new one is saved.
 const CACHE = "veyrmarch-v1";
+// Populated at build time by vite.config.ts with built JS/CSS/font chunks for background offline caching.
+const PRECACHE = [];
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
@@ -13,6 +15,23 @@ self.addEventListener("activate", (e) => {
       .then(() => caches.open(CACHE))
       .then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => new URL(r.url).origin !== self.location.origin).map((r) => c.delete(r)))))
       .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("message", (e) => {
+  if (e.data?.type !== "PRECACHE" || !PRECACHE.length) return;
+  e.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      for (const url of ["/", ...PRECACHE]) {
+        if (await c.match(url, { ignoreVary: true })) continue;
+        try {
+          const res = await fetch(url);
+          if (res && res.ok && res.status === 200) await c.put(url, res);
+        } catch {
+          /* offline or transient failure: chunk will be cached on next online visit */
+        }
+      }
+    }),
   );
 });
 
@@ -33,19 +52,19 @@ self.addEventListener("fetch", (e) => {
       fetch(req)
         // the component sheet (`?ui=`) never loads the game's files, so it must not become the kept page
         .then((res) => (url.searchParams.has("ui") ? res : keep("/", res)))
-        .catch(async () => (await caches.match("/")) ?? Response.error()),
+        .catch(async () => (await caches.match("/", { ignoreVary: true })) ?? Response.error()),
     );
     return;
   }
   // built files carry their version in their name and never change: serve the kept copy first
   if (own && url.pathname.startsWith("/assets/")) {
-    e.respondWith(caches.match(req).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
+    e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req).then((res) => keep(req, res))));
     return;
   }
   // art and models keep their names between releases: show the kept copy now, fetch a newer one for next time
   if (own && /^\/(art|models)\//.test(url.pathname)) {
     e.respondWith(
-      caches.match(req).then((hit) => {
+      caches.match(req, { ignoreVary: true }).then((hit) => {
         const fresh = fetch(req).then((res) => keep(req, res));
         if (!hit) return fresh;
         e.waitUntil(fresh.catch(() => undefined));
@@ -58,6 +77,6 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(req)
       .then((res) => keep(req, res))
-      .catch(async () => (await caches.match(req)) ?? Response.error()),
+      .catch(async () => (await caches.match(req, { ignoreVary: true })) ?? Response.error()),
   );
 });
