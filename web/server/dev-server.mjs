@@ -77,6 +77,49 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  // Test harness only: discard healing drops acquired after a baseline snapshot.
+  if (req.method === "POST" && req.url === "/dev/discard-loot") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      try {
+        const { char, kind, before = [] } = JSON.parse(body);
+        const baseline = new Map();
+        for (const entry of Array.isArray(before) ? before : []) {
+          const i = String(entry).lastIndexOf(":");
+          if (i < 1) continue;
+          const def = String(entry).slice(0, i);
+          const n = Number(String(entry).slice(i + 1));
+          if (Number.isFinite(n) && n > 0) baseline.set(def, (baseline.get(def) ?? 0) + n);
+        }
+        const { rows: loot } = await db.pg.query(
+          `select distinct l.item
+             from vm_loot l
+             join vm_item_defs d on d.id = l.item
+            where l.kind = $1 and d.kind = 'consumable' and d.heal > 0`,
+          [kind],
+        );
+        const removed = {};
+        for (const { item } of loot) {
+          const { rows: [current] } = await db.pg.query(
+            "select coalesce(sum(count), 0)::int as count from vm_items where character_id = $1::uuid and def = $2",
+            [char, item],
+          );
+          const n = Number(current.count) - (baseline.get(item) ?? 0);
+          if (n > 0) {
+            await db.pg.query("select vm_take_item($1::uuid, $2, $3)", [char, item, n]);
+            removed[item] = n;
+          }
+        }
+        res.writeHead(200, { ...cors, "content-type": "application/json" });
+        res.end(JSON.stringify({ removed }));
+      } catch (e) {
+        res.writeHead(400, cors);
+        res.end(String(e?.message ?? e));
+      }
+    });
+    return;
+  }
   // Test harness only (this server never runs in production): put a character's saved position
   // somewhere, as if it had walked there, so a test can skip the walk.
   if (req.method === "POST" && req.url === "/dev/place") {

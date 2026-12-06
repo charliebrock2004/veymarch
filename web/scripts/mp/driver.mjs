@@ -74,6 +74,7 @@ export async function startStack({ realmPort = 8787, webPort = 4174, log = () =>
     async dev(path, body) {
       const res = await fetch(`${realm}/dev/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       if (!res.ok) throw new Error(`/dev/${path}: ${await res.text()}`);
+      return res.json();
     },
   };
 }

@@ -841,6 +841,7 @@ export const SCENARIOS = [
     await all(two, (p) => p.reopen());
     await all(two, (p) => p.V("god", true));
     const before = await all(two, async (p) => ({ items: sortItems(await p.character()), keep: await quest(p, "q_keep"), enter: await p.rpc("vm_enter") }));
+    S.note(`A's inventory before Chapter II: ${before[0].items.join(", ") || "none"}`);
     S.check("characters stand at the end of q_keep in a world where Finlay has fallen", before.every((b) => b.keep?.done === true && b.enter.world.flags.finlay === true && !b.enter.character.quests.q_wasteland),
       before.map((b) => `q_keep done ${b.keep?.done}, level ${b.enter.character.level}`).join("; "));
     const caps = await all(two, content);
@@ -879,6 +880,8 @@ export const SCENARIOS = [
     const nc = await slay(A, "waste", "necromancer", 2);
     const s4 = await at(A, 4);
     S.check("step 4 passes: two necromancers silenced", nc === 2 && s4.ok, `${nc} killed; step ${(await quest(A, "q_wasteland"))?.s}`);
+    const discarded = await S.stack.dev("discard-loot", { char: A.char, kind: "necromancer", before: before[0].items });
+    S.note(`A's new necromancer healing drops: ${Object.entries(discarded.removed ?? {}).map(([def, n]) => `${def}:${n}`).join(", ") || "none"}`);
     const shut = await road(B, "waste_citadel");
     const conf = await slay(A, "waste", "grave_confessor", 1, "wgc");
     const opened = await until(async () => (await all(two, (p) => p.net())).every((n) => n.flags.citadel_gate === true), { timeout: 20000, every: 300 });

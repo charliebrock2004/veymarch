@@ -389,8 +389,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const inside = Math.hypot(P.x - hz.h.x, P.z - hz.h.z) < hz.h.r && !P.dead;
       if (inside) {
         // the rite takes you: no block, no parry, a long stagger
-        hurtPlayer(hz.h.dmg, hz.h.x, hz.h.z, { unblockable: true, knock: 2.4, src: "rite" });
-        if (!P.dead) startAction("hurt", 1.2, 2);
+        const hit = env.hurtPlayer(hz.h.dmg, hz.h.x, hz.h.z, { unblockable: true, knock: 2.4, src: "rite" });
+        if (hit && !P.dead) startAction("hurt", 1.2, 2);
         sparks.burst(30, P.x, P.y + 1.2, P.z, 3, 0x7a9a3a, 1.0, 0.2, { up: 2 });
         say("The rite takes you.");
       } else floater("Out of the circle", P.x, P.y + 2.2, P.z, "info");
@@ -1328,7 +1328,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
       say,
       players: () => env.players(),
-      hurt: (d, sx, sz) => void hurtPlayer(d, sx, sz, { knock: 1.2 }),
+      hurt: (d, sx, sz) => void env.hurtPlayer(d, sx, sz, { knock: 1.2 }),
       shake: (a) => (shake = Math.max(shake, a)),
     };
   }
@@ -3568,7 +3568,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             audio.thud();
             flashes.ring(tile.x, 0, tile.z, 1.6, 0xffcf90, 0.35);
             if (Math.abs(P.x - tile.x) < 1.1 && Math.abs(P.z - tile.z) < 1.1) {
-              hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5 });
+              env.hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5 });
               say("The floor finished its tell.");
             }
           }
