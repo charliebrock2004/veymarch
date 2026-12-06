@@ -352,5 +352,5 @@
 
 ## 2026-12-06 — GP-missions-act1: work around Hearthfen
 
-- Added three optional party jobs: Old Mabry's forest landmarks (L2), Edda's goblin stilt camp (L3), and Corrin's Broken Kingsbridge inspection (L2). Existing quests and saves are unchanged; `npm run seed` mirrors the jobs into the realm.
+- Added three optional party jobs: Old Mabry's forest landmarks (L2), Edda's goblin stilt camp (L3), and Captain Bramble's Broken Kingsbridge inspection (L2). Existing quests and saves are unchanged; `npm run seed` mirrors the jobs into the realm.
 - EC-00: main-road and Normal profiles unchanged; all three jobs add 210 XP and 46 crowns to Completionist (Act I ends at L7 instead of L6; campaign end stays L22). See `Docs/design/sim/RESULTS_2026-12-06_act1_missions.md`.

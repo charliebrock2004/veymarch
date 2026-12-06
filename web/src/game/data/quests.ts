@@ -204,8 +204,8 @@ export const QUESTS: QuestDef[] = [
     rewards: { xp: 90, crowns: 20, items: [["cons_bandage", 2]] },
   },
   {
-    id: "q_bridge_timber", shared: true, name: "Timber over Stone", main: false, giver: "corrin", requires: ["q_bell"], level: 2,
-    offer: ["There's timber across the break in the Kingsbridge. I can't see from here if it will take a loaded cart.", "Look at the patch and tell Bramble how it lies. No need to trouble the gate."],
+    id: "q_bridge_timber", shared: true, name: "Timber over Stone", main: false, giver: "bramble", requires: ["q_bell"], level: 2,
+    offer: ["Corrin wants to know if the patch across the Kingsbridge will take a loaded cart. I don't trust it with a boot.", "Go look at the timber and report back. No need to trouble the gate."],
     thanks: ["I'll tell Corrin to unload before he crosses. We can carry sacks. We can't carry a cart out of the river."],
     steps: [
       { k: "reach", zone: "over", x: 82, z: 0, r: 5, text: "Inspect the timber patch", sub: "Take the east road to the middle of the Broken Kingsbridge" },

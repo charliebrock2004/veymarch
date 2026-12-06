@@ -92,7 +92,7 @@ test("the new Hearthfen jobs are offered at their levels after the bell and use 
   for (const [id, giver, level, steps] of [
     ["q_first_hearth", "v3", 2, ["reach", "reach", "talk"]],
     ["q_stilt_camp", "v2", 3, ["reach", "kill", "talk"]],
-    ["q_bridge_timber", "corrin", 2, ["reach", "talk"]],
+    ["q_bridge_timber", "bramble", 2, ["reach", "talk"]],
   ] as const) {
     const q = QUESTS.find((x) => x.id === id)!;
     assert.equal(q.main, false);
@@ -112,6 +112,8 @@ test("the new Hearthfen jobs are offered at their levels after the bell and use 
       if (step.k === "kill") assert.ok(MOB_SPAWNS.filter(([, kind, , , zone]) => kind === step.kind && zone === "over").length >= step.n!);
     }
   }
+  assert.equal(npcBusiness(afterBell, "corrin", 2, ctx()), null, "Corrin's barter remains available");
+  assert.equal(SHOPS.some((shop) => shop.keeper === "bramble"), false);
 });
 
 test("levels and boss health scale sensibly", () => {
