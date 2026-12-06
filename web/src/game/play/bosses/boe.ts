@@ -7,6 +7,7 @@ import { LINES } from "../../content";
 import { Poser, rimmed, type Rig } from "../../engine/rig";
 import type { Decal } from "../../engine/fx";
 import { tag as tagCat } from "../../engine/tag";
+import type { DisposeLater } from "../../engine/dispose";
 import type { Boss, BossEnv } from "../bossapi";
 import { SILENT, type HurtOpts, type PlayerState } from "../env";
 import type { Mob } from "../mobs";
@@ -593,6 +594,7 @@ class Boe implements Boss {
   private stickGeo = buildStickGeo();
   private stickMat = new THREE.MeshLambertMaterial({ color: 0x7a5634 });
   private mouthStick: THREE.Mesh;
+  private disposed = false;
 
   constructor(private env: BossEnv, private parent: THREE.Object3D) {
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.FrontSide });
@@ -1491,6 +1493,26 @@ class Boe implements Boss {
     this.ring.visible = false;
     this.mouthStick.visible = false;
     this.kx = this.kz = 0;
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearFight();
+    for (const mob of this.adds) mob.dispose(defer);
+    this.adds.length = 0;
+    this.rig.group.parent?.remove(this.rig.group);
+    this.ring.parent?.remove(this.ring);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    dispose(this.rig.mesh.geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+    dispose(this.collar.geometry);
+    dispose(this.collarMat);
+    dispose(this.ring.geometry);
+    dispose(this.ringMat);
+    dispose(this.stickGeo);
+    dispose(this.stickMat);
   }
 
   private foes() {

@@ -9,6 +9,7 @@ import { DUN } from "../world/layout";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
 import { MOB_KINDS, Mob, type MobSnap } from "./mobs";
+import type { DisposeLater } from "../engine/dispose";
 
 /**
  * Evil Toy Penguin Caller Cookie (design bible §22.1).
@@ -87,6 +88,7 @@ export class Cookie implements Boss {
   private hitTick = 0;
   private blockGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
   private blockMats: THREE.Material[];
+  private disposed = false;
 
   /** The local player is in the castle, near enough to hear Cookie. */
   get heard() {
@@ -172,6 +174,20 @@ export class Cookie implements Boss {
     this.z = DUN.arena.z + 4;
     this.place();
     poseCookie(this.poser, { t: 0, move: 0, phase: 0, action: "dead", at: 1, coat: 1, armature: 0.4, spin: 0 }, 1);
+  }
+
+  dispose(defer?: DisposeLater) {
+    if (this.disposed) return;
+    this.disposed = true;
+    const toys = [...this.toys];
+    this.clearFight();
+    for (const mob of toys) mob.dispose(defer);
+    this.rig.group.parent?.remove(this.rig.group);
+    const dispose = (resource: { dispose: () => void }) => defer ? defer(resource) : resource.dispose();
+    dispose(this.rig.mesh.geometry);
+    dispose(this.rig.mesh.skeleton);
+    dispose(this.mat);
+    dispose(this.blockGeo);
   }
 
   startIntro() {
