@@ -207,8 +207,10 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
     await page.keyboard.press("KeyM");
     const resumed = await readMap(page);
     const [reloaded] = await stored(page);
-    ok(reloaded.key === preReload.key && reloaded.over === preReload.over && resumed.explored >= explored.explored
-      && pointRevealed(decodeSurvey(reloaded.over), bounds, -7, 78), `the same character retains its survey after page reload (${resumed.explored}%)`);
+    const resumedBits = decodeSurvey(reloaded?.over);
+    const keptSurvey = decodeSurvey(preReload.over).every((byte, i) => (resumedBits[i] & byte) === byte);
+    ok(reloaded?.key === preReload.key && keptSurvey && resumed.explored >= explored.explored
+      && pointRevealed(resumedBits, bounds, -7, 78), `the same character retains its survey after page reload (${resumed.explored}%)`);
     ok(h.errors.length === 0, `no page errors${h.errors.length ? ": " + h.errors.join("; ") : ""}`);
   } catch (error) {
     ok(false, error.stack ?? error.message);
