@@ -444,3 +444,8 @@
 ## 2026-12-06 — GP-building: Hearthfen homestead
 
 - Added a fenced Single Player plot south-east of Hearthfen: snap-grid building, partial salvage, chest storage, bedroll respawn, campfire and crafting bench. Plot and inventory changes are saved together per character. The existing village, shared realm and quest rules retain their own systems.
+## 2026-12-06 — GP-mining: Lanternvein Mine
+
+- Equipped picks crack respawning seams across five zones; deeper ores need stronger picks. Ore and stone land on the breaking blow, and Holt's existing recipe smelts iron and coal into steel. Procedural rocks, rails and props use the existing kit; rock seams are instanced.
+- `vm_mine` keeps per-character progress and applies each accepted strike once. `web/server/migrations/GP-mining.sql` is additive and has not been applied to production. Realms without it keep legacy gathering; the new mine remains available in Single Player.
+- Checks: mining unit and realm tests, save fixtures and `node scripts/mining.mjs --quality low --w 960 --h 540` (screenshots under `web/scripts/mp/.build/GP-mining/`; HEADLESS SwiftShader, not a device measurement).

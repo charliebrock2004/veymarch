@@ -162,6 +162,7 @@ P3 items are deferred (Part D). They are not active.
 | Lane | Tasks (P0 **bold**; arrows give the order within the lane; cross-lane dependencies are on each card) |
 | --- | --- |
 | GP | GP-base-stations → CP-10 → CP-03 → CP-04 → RG-01 → CP-05 → **CP-01** → RG-03 → RG-04 → EC-02 → EC-03 → EC-04 → EC-01 → R-01 → CP-07 → RG-02 → EX-02 → EX-03 → EC-05 → R-02 → R-04 → E-04 → R-05 → E-05 → E-06 → EG-01 → EG-02 → EG-03 → EG-05 → GX-01b |
+| GP | GP-mining → CP-10 → CP-03 → CP-04 → RG-01 → CP-05 → **CP-01** → RG-03 → RG-04 → EC-02 → EC-03 → EC-04 → EC-01 → R-01 → CP-07 → RG-02 → EX-02 → EX-03 → EC-05 → R-02 → R-04 → E-04 → R-05 → E-05 → E-06 → EG-01 → EG-02 → EG-03 → EG-05 → GX-01b |
 | RN | EX-01 |
 | SV | **MP-10f** |
 | UI | CP-09 |
@@ -291,6 +292,7 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | CP-05 | partial | GP-missions-ch2 | Caldus offers three Chapter II party missions at levels 15–17, including The Last Drummer. These use existing places, foes, items and quest steps and are gated with the Chapter II roads. The other regional stories and full RT-10 review are outside this slice. |
 | GP-base-stations | done | feature/GP-base-stations | Headless SwiftShader: placed a Forge and chest in the build UI and crafted a Hearthforged Blade using stored copper. Unit and save fixture tests cover station, tier, online lock, chest consumption and rollback. Campaign simulation equals baseline. Realm support is tracked in issue #57. |
 | GP-building | partial | `feature/GP-building` | Fenced Single Player plot, snap-grid construction, functional props and additive per-character save. 232 tests and scripted building/chest transfers at 1280×720 and 390×844 passed. Headless SwiftShader Low: the plot goes from 1 to 3 calls with 200 pieces; the whole view goes from 130 calls / 399,008 triangles to 132 / 419,408 and remains above GX-A06. Physical pad and device frame times not checked. |
+| GP-mining | partial | feature/GP-mining | Tier-gated instanced seams, Lanternvein Mine, Holt smelting, additive character persistence and idempotent realm strikes. The hosted realm migration and physical-device performance are not verified. |
 | U-01 | partial | feature/U-01-design-tokens | Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280×720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390×844, 844×390, 1280×720 and 1920×1080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD ≤ 1 ms measurement |
 | U-20 | partial | feature/U-20-phone-layout | Behind `veyrmarch.ff.u20` (off). `ui-layout.mjs` (in CI) stands by a cache with the prompt, a hint and the objective up and compares bounding boxes with notch insets: on today's layout it finds 4 overlaps at 390×844 and 4 at 844×390; with the flag on, none, and every box is inside the safe area, at both phone sizes and at 1280×720 and 1920×1080. Missing: a layout grid (these are targeted rules), the zone title and banner still cross the objective in portrait while they show, boss bar and party list not measured, VR-02 pixel diff, a real phone and pad pass, the HUD ≤ 1 ms measurement |
 | U-02 | partial | feature/U-02-living-title | Existing key art, drifting haze and canvas embers on the main menu only; reduced motion and hidden-tab pause checked. Before/after at 1280×720, 390×844 and 844×390; smoke covers solo creation and save/reload. Standalone HEADLESS Chromium/SwiftShader callback p95: 0.200/0.100/0.200 ms in that order; observed max 0.800/0.300/0.300 ms. The benchmark excludes raster/compositing; not device timing. No save-format changes. Pending PR CI and merge; live online play and physical devices not checked. |
@@ -3223,6 +3225,32 @@ From `backlog-src/status.py`. A task that is not listed is open. "Done" means ev
 | A-08 | ART | Grave King model and arena art | Asset #8 (arena route D; King route C; D5) | BS-01 | D5 | As behaviour; boss or combat tests unchanged or improved |
 
 ## Stage 4 — World, campaign, progression and endgame
+
+### GP-mining
+
+| Field | Content |
+| --- | --- |
+| ID / lane / stage | GP-mining / GP / 4 |
+| Status | **partial** (feature/GP-mining): Tier-gated instanced seams, Lanternvein Mine, Holt smelting, additive character persistence and idempotent realm strikes. The hosted realm migration and physical-device performance are not verified. |
+| Priority | P1 |
+| Player-visible outcome | Swing a pick to split open stone and ore seams |
+| Existing problem | Gathering ore gives one item per tap; walls break once and only in solo play. |
+| Intended behaviour | Equipped picks crack and deplete respawning seams across the surface and in Lanternvein Mine. Deeper seams need higher tiers. Holt smelts iron and coal into steel. |
+| Implementation approach | Shared pick and drop catalog, instanced rock meshes and an additive per-character realm RPC. |
+| Files (verified) | `web/src/game/data/mining.ts`, `web/src/game/Game.ts`, `web/src/game/world/nodes.ts`, `web/server/schema.sql`, `web/server/seed.sql` |
+| New files | — |
+| Assets | None |
+| Dependencies | — |
+| Owner decisions | — |
+| Acceptance criteria | Mine with multiple visible hits, harvest tier-gated ore once, smelt it, and reload the same character without losing progress. |
+| Automated tests | Mining unit tests, realm RPC and old-save fixtures, scripts/mining.mjs. |
+| Visual evidence | Scripted entrance, cave, crack stages, ore drop and smelting screenshots. |
+| Device / human testing | Headless browser evidence only; device budget not claimed. |
+| Performance | At most two instanced rock meshes per zone, no per-seam mesh or shadow pass. |
+| Save compatibility | Additive; old characters start with untouched seams. |
+| Security | Realm validates position, equipped pick, rates and server-side rewards; accepted strike IDs cannot replay. |
+| Rollback / flag | The client detects vm_mine; a realm without the migration retains its legacy gathering. |
+| Definition of done | Local checks green; host migration is separate. |
 
 ### CP-09
 

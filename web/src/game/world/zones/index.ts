@@ -11,3 +11,4 @@ registerZone("mire", () => import("./mire").then((m) => m.buildMire));
 registerZone("keep", () => import("./keep").then((m) => m.buildKeep));
 registerZone("waste", () => import("./waste").then((m) => m.buildWaste));
 registerZone("citadel", () => import("./citadel").then((m) => m.buildCitadel));
+registerZone("mine", () => import("./mine").then((m) => m.buildMine));

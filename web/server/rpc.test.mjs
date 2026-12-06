@@ -2,12 +2,14 @@
 //   node --experimental-strip-types --test server/rpc.test.mjs
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { openDb } from "./db.mjs";
 import { BOSSES, bossHp } from "../src/game/data/bosses.ts";
 import { ITEMS, RECIPES } from "../src/game/data/items.ts";
+import { ORES, SEAMS, seamDrops } from "../src/game/data/mining.ts";
 import { LEVEL_CAP, LEVEL_XP, MOB_XP, levelOf, statsFor } from "../src/game/data/progression.ts";
 import { QUESTS } from "../src/game/data/quests.ts";
 import { MOB_SPAWNS, NODE_DEFS, WORLD_FLAGS } from "../src/game/data/world.ts";
@@ -397,6 +399,89 @@ test("an old local save imports once", async () => {
   await call("vm_import_character", { ...a, p_payload: { ...payload, source: "slot2:C" } });
   await call("vm_delete_character", { ...a, p_char: c1.id });
   await assert.rejects(call("vm_import_character", { ...a, p_payload: { ...payload, source: "slot0:Again" } }), /already brought/);
+});
+
+test("GP-mining: equipped picks work in reach, and per-character strikes pay once and regrow", async () => {
+  const a = await setup("Quarrier");
+  const b = await joiner(a.w, "Other Quarrier");
+  const seam = SEAMS.find((s) => s.zone === "over" && s.ore === "copper");
+  const other = SEAMS.find((s) => s.zone === "over" && s.ore === "stone");
+  const ore = ORES[seam.ore];
+  const mine = (s, p_strike = randomUUID(), p_node = seam.id) => call("vm_mine", { ...s.args, p_node, p_strike });
+  const ready = () => db.pg.query("update vm_characters set flags = flags - 'mine_at' where id = $1", [a.c.id]);
+  await assert.rejects(call("vm_gather", { ...a.args, p_node: seam.id }), /Nothing to gather/);
+  assert.deepEqual((await mine(a, null, null)).nodes, []);
+  await assert.rejects(mine(a), /Too far/);
+  await place(a.c.id, a.w.id, seam.zone, seam.x, seam.z, { ago: 20 });
+  await assert.rejects(mine(a), /Too far/);
+  await place(a.c.id, a.w.id, seam.zone, seam.x + 4, seam.z);
+  await assert.rejects(mine(a), /Too far/);
+  await place(a.c.id, a.w.id, seam.zone, seam.x, seam.z);
+  await give(a.c.id, "wpn_stone_pick");
+  await assert.rejects(mine(a), /stronger pick/);
+  await give(a.c.id, "wpn_stone_pick", 1, true);
+  const first = randomUUID();
+  let r = await mine(a, first);
+  assert.equal(r.node.left, ore.hits - 1);
+  assert.equal(r.node.regrow_at, null, "a partial crack persists until the seam is depleted");
+  assert.deepEqual(r.drops, []);
+  assert.equal(count(r.items, ore.item), 0);
+  assert.equal((await mine(a, first)).node.left, ore.hits - 1, "immediate replay is a read, not a second strike");
+  await assert.rejects(mine(a, first, other.id), /already used/);
+  await assert.rejects(mine(a), /too fast/);
+  assert.deepEqual((await mine(b, null, null)).nodes, []);
+  const resumed = await call("vm_enter", { ...a.args });
+  assert.equal(resumed.character.id, a.c.id);
+  assert.equal((await mine(a, null, null)).nodes[0].left, ore.hits - 1);
+
+  await give(a.c.id, "wpn_copper_pick", 1, true);
+  await ready();
+  r = await mine(a);
+  assert.equal(r.node.left, ore.hits - 3, "a stronger pick chips two hits");
+  assert.deepEqual(r.drops, []);
+  await ready();
+  const final = randomUUID();
+  r = await mine(a, final);
+  assert.equal(r.node.left, 0);
+  assert.deepEqual(r.drops, seamDrops(seam.ore, 3));
+  assert.equal(count(r.items, ore.item), ore.yield);
+  const replay = await mine(a, final);
+  assert.deepEqual(replay.drops, []);
+  assert.equal(count(replay.items, ore.item), ore.yield);
+  await ready();
+  const spent = randomUUID();
+  assert.equal((await mine(a, spent)).node.left, 0);
+  await db.pg.query("update vm_mine_state set regrow_at = now() - interval '1 second' where character_id = $1", [a.c.id]);
+  assert.equal((await mine(a, final)).node.left, ore.hits, "a replay after regrowth cannot strike the new seam");
+  assert.equal((await mine(a, spent)).node.left, ore.hits, "a spent response is also idempotent");
+  await ready();
+  assert.equal((await mine(a)).node.left, ore.hits - 2);
+});
+
+test("GP-mining: the migration can be run twice and restores only the mining feature", async () => {
+  const sql = readFileSync(new URL("./migrations/GP-mining.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const block = schema.split("-- GP-mining begin\n")[1].split("\n-- GP-mining end")[0];
+  assert.ok(sql.includes(block));
+  const pg = new PGlite();
+  try {
+    await pg.exec(schema.replace(block, ""));
+    await assert.rejects(pg.query("select vm_mine(null, null, null, null, null, null)"), /does not exist/);
+    await pg.exec(sql);
+    await pg.exec(sql);
+    const { rows } = await pg.query("select id, x, z, tier, hits, drops from vm_mine_defs order by id");
+    assert.equal(rows.length, SEAMS.length);
+    for (const s of SEAMS) {
+      const row = rows.find((r) => r.id === s.id);
+      const d = ORES[s.ore];
+      assert.ok(Math.abs(row.x - (ZONES[s.zone].ox + s.x)) < 0.002);
+      assert.deepEqual([row.z, row.tier, row.hits, row.drops], [s.z, d.tier, d.hits, seamDrops(s.ore, d.tier)]);
+    }
+    assert.equal((await pg.query("select count(*)::int as n from vm_portals")).rows[0].n, 2);
+    assert.equal((await pg.query("select count(*)::int as n from vm_zones where id = 'mine'")).rows[0].n, 1);
+  } finally {
+    await pg.close();
+  }
 });
 
 test("the SQL grants exactly the client API", async () => {

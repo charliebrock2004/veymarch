@@ -14,6 +14,7 @@ const palette: Record<ZoneId, readonly string[]> = {
   keep: ["#6c6870", "#847f6d", "#85745c", "#a37656"],
   waste: ["#876c55", "#8a8068", "#6c6866", "#ad854f"],
   citadel: ["#596d68", "#7b7467", "#536465", "#94805c"],
+  mine: ["#5d4b3e", "#7a6248", "#4d4a46", "#a07848"],
 };
 const cache = new Map<string, HTMLCanvasElement>();
 const TAU = Math.PI * 2;

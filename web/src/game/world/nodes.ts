@@ -6,9 +6,13 @@ import { rng } from "../engine/noise";
 import { ZONES } from "../data/zones.ts";
 import { NODE_DEFS, type NodeData, type NodeKind } from "../data/world.ts";
 import type { Colliders } from "./collide";
+import { seamNodes } from "./mining";
+import type { Ore, Seam } from "../data/mining";
 
 /** A gatherable node in a scene: its data, where it stands, and the mesh that shrinks as it is spent. */
-export type NodeDef = { id: string; kind: NodeKind; item: string; tier: number; seal: string | null; x: number; z: number; y: number; max: number; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void };
+type NodeSpot = { id: string; item: string; tier: number; seal: string | null; x: number; z: number; y: number; max: number };
+export type SeamNode = NodeSpot & { kind: Ore; seam: Seam; showDamage: (left: number) => void; growTree?: undefined };
+export type NodeDef = SeamNode | (NodeSpot & { kind: NodeKind; seam?: undefined; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void });
 
 const nodeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -167,5 +171,5 @@ export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: k
     else out.push(makeNode(M, root, col, d, x, d.z, y));
   }
   out.push(...treeNodes(M, root, col, trees));
-  return out;
+  return [...out, ...seamNodes(root, zone, groundAt, col)];
 }

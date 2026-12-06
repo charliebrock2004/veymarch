@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { VEINS, broken, veinRefusal } from "./mining.ts";
+import { ORES, SEAMS, VEINS, broken, mineCenter, mineWidth, seamDamage, seamDrops, veinRefusal, type Ore } from "./mining.ts";
 import { GRAVES } from "./naming.ts";
 import { FINDS } from "./explore.ts";
 import { ZONES } from "./zones.ts";
 import { ITEMS } from "./items.ts";
+import { tryCraft } from "../rules.ts";
 
 test("every ore wall sits in an outdoor land, clear of other finds, and pays in real items", () => {
   assert.equal(new Set(VEINS.map((v) => v.id)).size, VEINS.length);
@@ -35,4 +36,35 @@ test("a wall refuses a weaker pick and no pick, and old saves have none broken",
   assert.equal(veinRefusal(v, 9), null);
   assert.equal(broken(undefined, v.id), false);
   assert.equal(broken([v.id], v.id), true);
+});
+
+test("ore seams require their pick tier, take several impacts and pay their configured ore and stone", () => {
+  for (const [ore, d] of Object.entries(ORES) as [Ore, typeof ORES[Ore]][]) {
+    assert.ok(d.hits >= 3);
+    assert.ok(ITEMS[d.item]);
+    assert.ok(Object.values(ITEMS).some((pick) => pick.moveset.includes("pick") && pick.tier === d.tier));
+    assert.equal(seamDamage(ore, d.tier - 1), 0);
+    assert.equal(seamDamage(ore, d.tier), 1);
+    assert.equal(seamDamage(ore, d.tier + 1), 2);
+    assert.equal(seamDamage(ore, 20), 2);
+    assert.deepEqual(seamDrops(ore, d.tier - 1), []);
+    assert.deepEqual(seamDrops(ore, d.tier), ore === "stone" ? [[d.item, d.yield]] : [[d.item, d.yield], ["mat_stone", 1]]);
+  }
+});
+
+test("ore seams are unique and the mine's rare deposits are deeper and inside the galleries", () => {
+  assert.equal(new Set(SEAMS.map(({ id }) => id)).size, SEAMS.length);
+  assert.ok(new Set(SEAMS.map(({ zone }) => zone)).size >= 5);
+  const mine = SEAMS.filter(({ zone }) => zone === "mine");
+  for (const seam of mine) assert.ok(Math.abs(seam.x - mineCenter(seam.z)) <= mineWidth(seam.z));
+  assert.ok(Math.min(...mine.filter((s) => s.ore === "graveiron").map((s) => s.z)) >
+    Math.max(...mine.filter((s) => s.ore === "iron").map((s) => s.z)));
+});
+
+test("ore from one iron and one coal seam can be smelted at the smith", () => {
+  const bag = [...seamDrops("iron", 4), ...seamDrops("coal", 4)].map(([def, count], i) => ({ def, count, uid: `ore${i}`, equipped: false }));
+  assert.equal(tryCraft(bag, "recipe_steel", "forge", () => "steel").reason, "station");
+  const crafted = tryCraft(bag, "recipe_steel", "blacksmith", () => "steel");
+  assert.ok(crafted.ok);
+  assert.equal(crafted.made, "mat_steel");
 });

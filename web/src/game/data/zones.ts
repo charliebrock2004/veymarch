@@ -7,7 +7,9 @@
  * into seed rows), so positions here are the truth both sides check against.
  */
 
-export type ZoneId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel";
+import { MINE_ENTRANCE } from "./mining.ts";
+
+export type ZoneId = "over" | "castle" | "kingdom" | "hunt" | "kennel" | "mire" | "keep" | "waste" | "citadel" | "mine";
 
 export type ZoneDef = {
   id: ZoneId;
@@ -35,6 +37,7 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
   keep: { id: "keep", name: "The Black Keep", sub: "The war that never stood down", indoor: true, ox: 11000, bounds: { minX: -44, maxX: 44, minZ: -4, maxZ: 146 }, music: "keep", level: 14 },
   waste: { id: "waste", name: "The Undead Wasteland", sub: "Ash that is not snow. No birds.", indoor: false, ox: 13000, bounds: { minX: -140, maxX: 140, minZ: -160, maxZ: 160 }, music: "waste", level: 16 },
   citadel: { id: "citadel", name: "The Dead Citadel", sub: "The court still kneels. The king never left.", indoor: true, ox: 15000, bounds: { minX: -40, maxX: 40, minZ: -4, maxZ: 140 }, music: "citadel", level: 18 },
+  mine: { id: "mine", name: "The Lanternvein Mine", sub: "Old timber. Deeper seams.", indoor: true, ox: 17000, bounds: { minX: -15, maxX: 15, minZ: 0, maxZ: 87 }, music: "castle", level: 5 },
 };
 
 export const ZONE_IDS = Object.keys(ZONES) as ZoneId[];
@@ -49,7 +52,8 @@ export function zoneAt(x: number): ZoneId {
   if (x < 10000) return "mire";
   if (x < 12000) return "keep";
   if (x < 14000) return "waste";
-  return "citadel";
+  if (x < 16000) return "citadel";
+  return "mine";
 }
 
 export const toWorld = (zone: ZoneId, x: number, z: number) => ({ x: ZONES[zone].ox + x, z });
@@ -103,6 +107,8 @@ export const PORTALS: PortalDef[] = [
   { id: "waste_citadel", from: "waste", x: 0, z: 140, r: 4, to: "citadel", tx: 0, tz: 4, tyaw: 0, label: "Enter the Dead Citadel", flag: "citadel_gate", shut: "The bone gate will not open while the Grave Confessor still chants.", chapter: 2 },
   { id: "citadel_waste", from: "citadel", x: 0, z: 2, r: 2.4, to: "waste", tx: 0, tz: 134, tyaw: Math.PI, label: "Back out to the Wasteland", chapter: 2 },
   { id: "citadel_waste_back", from: "citadel", x: 0, z: 134, r: 3, to: "waste", tx: 0, tz: 134, tyaw: Math.PI, label: "Out through the throne's collapse", flag: "grave_king", chapter: 2 },
+  { id: "kingdom_mine", from: "kingdom", ...MINE_ENTRANCE, r: 3.5, to: "mine", tx: 0, tz: 4, tyaw: 0, label: "Descend into Lanternvein Mine" },
+  { id: "mine_kingdom", from: "mine", x: 0, z: 1.5, r: 2.6, to: "kingdom", tx: MINE_ENTRANCE.x, tz: MINE_ENTRANCE.z - 4, tyaw: Math.PI, label: "Climb out to the quarry" },
 ];
 
 // ------------------------------------------------------------------ shrines (respawn and fast travel)

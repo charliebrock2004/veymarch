@@ -34,6 +34,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
 import type { Cookie } from "./play/boss";
@@ -53,7 +54,7 @@ import { StageA } from "./systems/net";
 import type { PeerSession } from "./systems/net/events";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
-import { VEINS, broken, veinRefusal, type Vein } from "./data/mining";
+import { ORES, SEAM_REACH, VEINS, broken, seamDamage, veinRefusal, type SeamState, type Vein } from "./data/mining";
 import { GRAVES, NAME_ALL, NAME_CROWNS, canName, graveLabel, laid, namesLeft } from "./data/naming";
 import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } from "./data/codex";
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
@@ -287,7 +288,7 @@ function lookToHuman(l: Look, armour?: ArmourLook): HumanLook {
 
 // ------------------------------------------------------------------ the game
 
-type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean };
+type Interact = { x: number; z: number; r: number; zone: ZoneId; label: () => string | null; act: () => void; facing?: boolean; fallback?: () => boolean };
 
 type Projectile = { x: number; y: number; z: number; vx: number; vz: number; life: number; zone: ZoneId };
 
@@ -590,6 +591,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     switch (P.zone) {
       case "over":
         return { theme: r === "hearthfen" ? "hearthfen" : r === "castle" || r === "nursery" ? "castle" : r === "kingdom" ? "kingdom" : "forest", intensity };
+      case "mine":
       case "castle":
         return { theme: "castle", intensity };
       case "kingdom":
@@ -723,6 +725,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lastBeat: number;
     names: Set<string>;
     hostedQuestIds?: ReadonlySet<string>;
+    mining: boolean | null;
     /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
     sa: StageA | null;
     act1Missions: boolean;
@@ -1155,9 +1158,46 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function nodeLeft(n: NodeDef) {
+    if (n.seam) {
+      const st = seamState.get(n.id);
+      if (st && st.resetAt > Date.now()) return st.left;
+      if (st) seamState.delete(n.id);
+      return n.max;
+    }
     return nodeState.get(n.id)?.left ?? n.max;
   }
   const nodeState = new Map<string, { left: number; regrow: number }>();
+  const seamState = new Map<string, SeamState>();
+  const strikeIds = new Map<string, string>();
+  let miningBusy = false;
+  let miningSwing = false;
+
+  type MiningNodeJson = { id: string; left: number; regrow_at: string | null };
+  const miningMissing = (e: Error & { code?: string }) =>
+    e.code === "PGRST202" || e.code === "42883" || /(?:function .*vm_mine.*does not exist|could not find.*vm_mine)/i.test(e.message);
+
+  function loadMining() {
+    const o = online;
+    if (!o || o.mining !== null || miningBusy) return;
+    miningBusy = true;
+    rpc<{ mining: number; nodes: MiningNodeJson[]; now: string }>("vm_mine", { p_node: null, p_strike: null })
+      .then((r) => {
+        if (online !== o || r.mining !== 1) return;
+        o.mining = true;
+        seamState.clear();
+        for (const st of r.nodes) rememberSeam(st, r.now);
+      })
+      .catch((e: Error) => {
+        if (online === o && miningMissing(e)) o.mining = false;
+      })
+      .finally(() => { if (online === o) miningBusy = false; });
+  }
+
+  function rememberSeam(st: MiningNodeJson, now: string) {
+    const leftMs = st.regrow_at === null ? Infinity : Date.parse(st.regrow_at) - Date.parse(now);
+    if (leftMs > 0) seamState.set(st.id, { left: st.left, resetAt: Date.now() + leftMs });
+    else seamState.delete(st.id);
+  }
 
   // ------------------------------------------------------------ objective
   /** A point wayTo() gave is a door, not the place itself: this is the land it leads toward, for the map to name. */
@@ -1223,7 +1263,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       let best: NodeDef | null = null;
       let bd = 1e9;
       for (const n of zones.get(P.zone)?.nodes ?? [])
-        if (want.includes(n.item) && nodeLeft(n) > 0) {
+        if (!n.seam && want.includes(n.item) && nodeLeft(n) > 0) {
           const d = Math.hypot(n.x - P.x, n.z - P.z);
           if (d < bd) {
             bd = d;
@@ -1255,7 +1295,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       let best: NodeDef | null = null;
       let bd = 1e9;
       for (const n of world!.nodes)
-        if (n.kind === kind && nodeLeft(n) > 0) {
+        if (!n.seam && n.kind === kind && nodeLeft(n) > 0) {
           const d = Math.hypot(n.x - P.x, n.z - P.z);
           if (d < bd) {
             bd = d;
@@ -2147,12 +2187,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const [zid, zb] of zones)
       for (const n of zb.nodes) {
         interacts.push({
-          x: n.x, z: n.z, r: 2.2, zone: zid,
+          x: n.x, z: n.z, r: n.seam ? SEAM_REACH : 2.2, zone: zid,
           label: () => {
+            if (n.seam) return seamLabel(n);
             const left = nodeLeft(n);
             return left <= 0 ? null : n.growTree ? `Chop tree · ${left}/${n.max}` : "Gather " + item(n.item).name;
           },
           act: () => gather(n),
+          fallback: n.seam ? () => online?.mining !== true : undefined,
         });
       }
     for (const npc of npcs) {
@@ -2334,6 +2376,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     prompt = "";
     promptAct = null;
     let best = 1e9;
+    let fallback: { score: number; label: string; act: () => void } | undefined;
     for (const it of interacts) {
       if (it.zone !== P.zone) continue;
       let x = it.x;
@@ -2352,6 +2395,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const ang = Math.atan2(x - P.x, z - P.z);
       const front = Math.abs(Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw)));
       const score = d + front * 0.6;
+      if (it.fallback?.()) {
+        if (fallback && score >= fallback.score) continue;
+        const label = it.label();
+        if (label) fallback = { score, label, act: it.act };
+        continue;
+      }
       if (score >= best) continue;
       const label = it.label();
       if (!label) continue;
@@ -2373,6 +2422,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           pendingRevive = r.cid;
         };
       }
+    if (!promptAct && fallback) {
+      prompt = fallback.label;
+      promptAct = fallback.act;
+    }
     stationNear = "hand";
     for (const st of STATIONS)
       if (st.zone === P.zone && Math.hypot(ZONES[st.zone].ox + st.x - P.x, st.z - P.z) < st.r) {
@@ -2506,6 +2559,25 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function gather(n: NodeDef) {
+    if (n.seam) {
+      if (online?.mining !== true) {
+        loadMining();
+        say(online?.mining === false ? "Mining is available in Single Player until this realm is updated." : "Checking whether this realm supports mining.");
+        return;
+      }
+      if (P.action !== "none" || miningBusy || nodeLeft(n) <= 0) return;
+      const pick = mainWeapon();
+      if (!pick.moveset.includes("pick") || !seamDamage(n.kind, pick.tier)) {
+        audio.block();
+        say(`Equip a tier ${n.tier} pick or better to split ${item(n.item).name.toLowerCase()}.`);
+        return;
+      }
+      P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
+      startAction("gather", 0.7, hitWindow("gather.mine").at);
+      miningSwing = true;
+      pendingGather = n;
+      return;
+    }
     if (P.action !== "none" && P.action !== "gather") return;
     if (n.growTree && (P.action !== "none" || chopping)) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
@@ -2524,7 +2596,55 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   let pendingGather: NodeDef | null = null;
   let chopping = false;
 
+  function seamLabel(n: SeamNode) {
+    const label = item(n.item).name;
+    if (online?.mining === false) return `${label} · Single Player mining`;
+    if (online?.mining !== true) return `${label} · Check mining support`;
+    const left = nodeLeft(n);
+    if (!left) return null;
+    const w = mainWeapon();
+    if (!w.moveset.includes("pick") || !seamDamage(n.kind, w.tier)) return `${label} · Equip tier ${n.tier} pick`;
+    return `Mine ${label} · ${n.max - left}/${n.max}`;
+  }
+
+  function strikeSeam(n: SeamNode) {
+    const o = online;
+    if (o?.mining !== true || miningBusy || n.seam.zone !== P.zone || Math.hypot(n.x - P.x, n.z - P.z) > SEAM_REACH + 0.2) return;
+    const key = strikeIds.get(n.id) ?? crypto.randomUUID();
+    strikeIds.set(n.id, key);
+    miningBusy = true;
+    audio.gather(n.item);
+    const d = Math.max(0.01, Math.hypot(n.x - P.x, n.z - P.z));
+    const x = n.x + (P.x - n.x) * 0.8 / d, z = n.z + (P.z - n.z) * 0.8 / d;
+    dust.burst(16, x, n.y + 0.9, z, 4, ORES[n.kind].color, 0.65, 0.16, { up: 2.8, grav: 10 });
+    sparks.burst(9, x, n.y + 0.9, z, 4, 0xffe0b0, 0.28, 0.11, { up: 2 });
+    shake = Math.max(shake, 0.11);
+    heartbeat().then(() => {
+      if (online !== o) return;
+      return rpc<{ items: StackJson[]; drops: [string, number][]; node: MiningNodeJson; now: string }>("vm_mine", { p_node: n.id, p_strike: key });
+    }).then((r) => {
+      if (!r || online !== o) return;
+      strikeIds.delete(n.id);
+      rememberSeam(r.node, r.now);
+      setItems(r.items);
+      if (!r.drops.length) return;
+      audio.pickup();
+      dust.burst(26, x, n.y + 0.8, z, 5, ORES[n.kind].color, 0.85, 0.2, { up: 3.8, grav: 9 });
+      const drops = r.drops.map(([id, count]) => `+${count} ${item(id).name}`).join(" · ");
+      floater(drops, n.x, n.y + 1.65, n.z, "heal");
+      say(drops + " · Seam depleted");
+    }).catch((e: Error) => {
+      if (online !== o) return;
+      if (miningMissing(e)) {
+        o.mining = false;
+        strikeIds.delete(n.id);
+        say("Mining is available in Single Player until this realm is updated.");
+      } else netError(e);
+    }).finally(() => { if (online === o) miningBusy = false; });
+  }
+
   function finishGather(n: NodeDef) {
+    if (n.seam) return strikeSeam(n);
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
     if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
@@ -2881,15 +3001,23 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
   const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && questContent() < p.chapter;
-  const portalOpen = (p: PortalDef, shared?: boolean) => !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
+  // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
+  const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
+  const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
-    chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
+    mineShut(p) ? "The mine is available in Single Player until this realm is updated." :
+      chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
   let shutSaidAt = 0;
 
   /** Through a door or along a road into the next zone. The server checks the doorway too. */
   function travel(p: PortalDef) {
     if (travelling || P.dead || waking) return;
+    if (mineShut(p) && online?.mining === null) {
+      loadMining();
+      say("Checking whether this realm supports mining.");
+      return;
+    }
     if (!zones.has(p.to)) {
       if ((ZONE_BUILDERS[p.to] || p.to === "castle") && portalOpen(p) && !(p.id === "over_castle" && !hasEdge())) {
         // the next zone's code and scene are made the first time someone walks this way
@@ -2991,6 +3119,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   // ------------------------------------------------------------ combat
   function startAction(a: HumanAction, dur: number, hitAt: number) {
+    miningSwing = false;
     // a new action forgets what an interrupted gather or revive was aimed at
     pendingGather = null;
     pendingRevive = null;
@@ -3685,7 +3814,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         .catch(netError);
       return;
     }
-    const res = tryCraft(items, id, stationNear as "hand" | "bench" | "forge", uid, level);
+    const res = tryCraft(items, id, stationNear, uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
       audio.block();
@@ -3859,9 +3988,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (let s = 0.6; s <= camDist && !FREEZE; s += 0.3) {
       const x = camTgt.x + dirX * s;
       const z = camTgt.z + dirZ * s;
-      if (env.col.hit(x, z, 0.25)) {
-        dist = Math.max(2.4, s - 0.35);
-        lift = (camDist - dist) * 0.55;
+      const mineWall = P.zone === "mine" && (z < 0.75 || z > 86.25 || blockedAt(x, z));
+      if (mineWall || env.col.hit(x, z, 0.25)) {
+        dist = mineWall ? Math.max(0.25, s - 0.65) : Math.max(2.4, s - 0.35);
+        if (!mineWall) lift = (camDist - dist) * 0.55;
         break;
       }
     }
@@ -4267,7 +4397,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const isPick = mainWeapon().moveset.includes("pick");
     const hp = {
       t, move: riding ? 0 : sp / SPEEDS.walk * (P.sprint ? 1.45 : 1), phase: P.phase,
-      action: P.action, at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
+      action: P.action === "gather" && miningSwing ? "heavy" : P.action,
+      at: P.action === "dead" ? P.at : P.at / P.dur, block: P.blocking && P.action === "none", armed: armed || isPick,
     };
     if (playerActor) poseAdventurer(playerActor, riding ? { ...hp, action: "sit" } : hp, dt);
     else poseHuman(playerPoser, hp, dt);
@@ -4283,6 +4414,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // nodes regrow
     for (const st of nodeState.values()) st.regrow = Math.max(0, st.regrow - dt);
     for (const n of zones.get(P.zone)?.nodes ?? []) {
+      if (n.seam) {
+        n.showDamage(nodeLeft(n));
+        continue;
+      }
       const st = nodeState.get(n.id);
       if (st && st.regrow <= 0) {
         nodeState.delete(n.id);
@@ -5999,6 +6134,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const r of o.remotes.values()) r.remove();
     o.remotes.clear();
     online = null;
+    seamState.clear();
+    strikeIds.clear();
+    miningBusy = false;
     for (const m of mobs) m.setPuppet(false);
     for (const b of bosses.values()) b.setPuppet(false);
     pendingRevive = null;
@@ -6327,6 +6465,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
         act1Missions: realm.solo,
+        mining: null,
       };
       const session = online;
       if (!realm.solo) void realm.backend.rpc<boolean>("vm_act1_missions", {}).then((available) => {
@@ -6357,6 +6496,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       room.onStatus = () => push();
       room.onRole = () => applyRole();
       buildPlayer();
+      loadMining();
       const enter = () =>
         fadeThen(() => {
           beginPlay();
@@ -6562,7 +6702,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const n = npcs.find((x) => x.def.id === id);
       return n ? { x: n.x, z: n.z } : null;
     },
-    nodes: (kind: string) => (world ? world.nodes.filter((n) => n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
+    nodes: (kind: string) => (world ? world.nodes.filter((n) => !n.seam && n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
     anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {
       P.action = "none";
@@ -6633,6 +6773,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
             setItems((await o.realm.character(o.charId)).items);
           },
+          mining: () => ({
+            available: online?.mining === true,
+            nodes: (zones.get(P.zone)?.nodes ?? []).filter((n): n is SeamNode => !!n.seam)
+              .map((n) => ({ id: n.id, ore: n.kind, x: n.x, z: n.z, left: nodeLeft(n), hits: n.max })),
+          }),
           /** injects a raw event, or with `{ raw: bundle }` a raw bundle, as this client: for the security scenarios */
           forge: (ev: Ev | { raw: Record<string, unknown> }) => {
             if (!online) return "mp-forge: offline";
