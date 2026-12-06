@@ -1,4 +1,5 @@
 // Writes the SQL an existing realm needs for MP-03 (the runner lease), cut verbatim from schema.sql.
+// vm_heartbeat also reports MP-10's vm_content(), so that function travels with it.
 //   node server/migrations/build.mjs          rewrite MP-03_runner_lease.sql
 // rpc.test.mjs checks the file is current, and that it brings a realm built without it up to date.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -24,7 +25,7 @@ export function build(src = readFileSync(new URL("../schema.sql", here), "utf8")
     "-- whole of schema.sql does the same and more.",
     "begin;",
     ...["run_zone text", "run_cid text", "run_until timestamptz"].map((c) => cut(src, `alter table vm_members add column if not exists ${c};`, /;\s*$/)),
-    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_heartbeat", "vm_leave"].map(fn),
+    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_content", "vm_heartbeat", "vm_leave"].map(fn),
     "-- the client may call vm_claim_runner; everything internal stays closed",
     "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
     "commit;",

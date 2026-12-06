@@ -58,6 +58,14 @@ begin
   return jsonb_build_object('granted', true, 'lease', vm_lease_of(p_world, p_zone));
 end $$;
 
+create or replace function vm_content() returns int language sql stable security definer set search_path = public as $$
+  select case when exists (select 1 from vm_zones where id = 'waste') and exists (select 1 from vm_zones where id = 'citadel')
+               and exists (select 1 from vm_portals where from_zone = 'keep' and to_zone = 'waste')
+               and exists (select 1 from vm_bosses where id = 'grave_king')
+               and exists (select 1 from vm_quests where id = 'q_wasteland')
+              then 2 else 1 end
+$$;
+
 create or replace function vm_heartbeat(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_x real, p_z real, p_yaw real,
                                         p_dungeon boolean default null, p_hp real default null, p_play int default 0,
                                         p_zone text default null) returns jsonb
