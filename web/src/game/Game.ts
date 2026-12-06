@@ -5901,35 +5901,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           for (const w of map.values()) by[w] = (by[w] ?? 0) + 1;
           return by;
         };
-        const parentActors = new Map<THREE.Object3D, number>();
-        for (const actor of actorSkeletons.keys()) {
-          if (actor.parent) parentActors.set(actor.parent, (parentActors.get(actor.parent) ?? 0) + 1);
-        }
-        const perActor = [...actorSkeletons].map(([actor, used]) => ({
-          name: actor.name || "<unnamed>",
-          parent: actor.parent?.name || "<unnamed>",
-          actorsUnderParent: actor.parent ? parentActors.get(actor.parent) ?? 1 : 1,
-          beforeSkeletons: (actor.userData.skinBeforeShareSkeletons as number | undefined) ?? used.size,
-          skeletons: used.size,
-          boneOrderMismatches: (actor.userData.skinBoneOrderMismatches as unknown[] | undefined)?.length ?? 0,
-          boneSetMismatches: (actor.userData.skinBoneSetMismatches as unknown[] | undefined)?.length ?? 0,
-          graftBoneOrderMismatches: (actor.userData.skinGraftOrderMismatches as unknown[] | undefined)?.length ?? 0,
-          graftBoneSetMismatches: (actor.userData.skinGraftBoneSetMismatches as unknown[] | undefined)?.length ?? 0,
-          mismatchExamples: actor.userData.skinBoneOrderMismatches ?? [],
-          boneSetMismatchExamples: actor.userData.skinBoneSetMismatches ?? [],
-          graftMismatchExamples: actor.userData.skinGraftOrderMismatches ?? [],
-          graftBoneSetMismatchExamples: actor.userData.skinGraftBoneSetMismatches ?? [],
-        }));
-        const sharedParentGroups = [...parentActors.values()].filter((n) => n > 1);
+        const maxPerActor = [...actorSkeletons.values()].reduce((max, used) => Math.max(max, used.size), 0);
         return {
           zone: P.zone, loaded: [...zones.keys()], geometries: count(geos), textures: count(texs),
-          skeletons: {
-            total: skeletons.size,
-            beforeShareTotal: perActor.reduce((n, a) => n + a.beforeSkeletons, 0),
-            sharedParentGroups: sharedParentGroups.length,
-            actorsUnderSharedParents: sharedParentGroups.reduce((n, a) => n + a, 0),
-            perActor,
-          },
+          skeletons: { total: skeletons.size, maxPerActor },
         };
       },
       /** the last finished frame, as the benchmark files it */

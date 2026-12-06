@@ -83,15 +83,7 @@ async function stop(v, label) {
   stops.push(s);
   const screenshot = await h.page.screenshot({ path: join(out, "shots", shotName(label)) });
   screenshots.set(label, screenshot.toString("base64"));
-  const perActor = (r.skeletons?.perActor ?? []).map((a) => a.skeletons);
-  const actorCounts = [...new Set(perActor)].sort((a, b) => a - b).map((n) => `${n}x${perActor.filter((x) => x === n).length}`).join(",");
-  const beforeActorCounts = (r.skeletons?.perActor ?? []).map((a) => a.beforeSkeletons);
-  const beforeCounts = [...new Set(beforeActorCounts)].sort((a, b) => a - b).map((n) => `${n}x${beforeActorCounts.filter((x) => x === n).length}`).join(",");
-  const mismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.boneOrderMismatches, 0);
-  const boneSetMismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.boneSetMismatches, 0);
-  const graftMismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.graftBoneOrderMismatches, 0);
-  const graftBoneSetMismatchCount = (r.skeletons?.perActor ?? []).reduce((n, a) => n + a.graftBoneSetMismatches, 0);
-  console.error(`HEADLESS ${label} ${v.zone} programs ${s.programs} textures ${s.textures} (scene ${s.sceneTextures}) geometries ${s.geometries} (scene ${s.sceneGeometries}) calls ${s.calls} loaded ${r.loaded.join(",")}${census ? ` gl ${s.glTextures.n} bone-textures ${s.glBoneTextures}` : ""} skeletons ${r.skeletons?.beforeShareTotal ?? "n/a"}->${r.skeletons?.total ?? "n/a"} per-actor ${beforeCounts || "none"}->${actorCounts || "none"} shared-parent-groups ${r.skeletons?.sharedParentGroups ?? "n/a"} actors-under-shared-parents ${r.skeletons?.actorsUnderSharedParents ?? "n/a"} same-set-different-order ${mismatchCount} different-bone-set ${boneSetMismatchCount} graft-order-mismatches ${graftMismatchCount} graft-different-set ${graftBoneSetMismatchCount}`);
+  console.error(`HEADLESS ${label} ${v.zone} programs ${s.programs} textures ${s.textures} (scene ${s.sceneTextures}) geometries ${s.geometries} (scene ${s.sceneGeometries}) calls ${s.calls} loaded ${r.loaded.join(",")}${census ? ` gl ${s.glTextures.n} bone-textures ${s.glBoneTextures}` : ""} skeletons ${r.skeletons?.total ?? "n/a"} max-per-actor ${r.skeletons?.maxPerActor ?? "n/a"}`);
   if (s.unloadWhy) console.error(`HEADLESS unloadWhy ${label} ${JSON.stringify(s.unloadWhy)}`);
 }
 const shotName = (label) => `${label.replace(/[:/]/g, "-")}.png`;
