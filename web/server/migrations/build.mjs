@@ -18,13 +18,14 @@ function cut(src, start, end = /\$\$;\s*$/) {
 
 export function build(src = readFileSync(new URL("../schema.sql", here), "utf8")) {
   const fn = (name) => cut(src, `create or replace function ${name}(`);
+  const claim = fn("vm_claim_runner").replace(/^  -- MP-05: issued IDs[^\n]*\n[\s\S]*?^  end if;\n/m, "");
   return [
     "-- MP-03 runner lease: what a realm built before it needs. Cut from web/server/schema.sql by",
     "-- web/server/migrations/build.mjs; do not edit by hand. Safe to run more than once. Running the",
     "-- whole of schema.sql does the same and more.",
     "begin;",
     ...["run_zone text", "run_cid text", "run_until timestamptz"].map((c) => cut(src, `alter table vm_members add column if not exists ${c};`, /;\s*$/)),
-    ...["vm_lease_ms", "vm_lease_of", "vm_claim_runner", "vm_heartbeat", "vm_leave"].map(fn),
+    fn("vm_lease_ms"), fn("vm_lease_of"), claim, fn("vm_heartbeat"), fn("vm_leave"),
     "-- the client may call vm_claim_runner; everything internal stays closed",
     "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
     "commit;",

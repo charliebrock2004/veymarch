@@ -541,6 +541,9 @@ begin
   select count(*) into v_online from vm_members
     where world_id = p_world and character_id <> p_char and player_id <> p_player and left_at is null and last_seen > now() - interval '40 seconds';
   if v_online >= 4 then raise exception 'Four players are already in that world'; end if;
+  -- MP-05: the replaced session can no longer send runner bundles.
+  update vm_members set run_zone = null, run_cid = null, run_until = null
+    where world_id = p_world and character_id = p_char and run_cid = session::text;
   insert into vm_members (world_id, character_id, player_id, last_seen, session) values (p_world, p_char, p_player, now(), v_session)
     on conflict (world_id, character_id) do update set last_seen = now(), left_at = null, session = excluded.session;
   perform vm_lock_char(p_char);
@@ -805,6 +808,11 @@ begin
   perform 1 from vm_worlds where id = p_world for update;
   select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
   if not found then raise exception 'Not in this world'; end if;
+  -- MP-05: issued IDs are UUIDs; legacy clients use a non-UUID connection ID.
+  if v_m.session is not null and p_cid <> v_m.session::text
+      and p_cid ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+    return jsonb_build_object('granted', false, 'why', 'session', 'lease', vm_lease_of(p_world, p_zone));
+  end if;
   if p_release then
     update vm_members set run_zone = null, run_cid = null, run_until = null
       where world_id = p_world and character_id = p_char and run_zone = p_zone and run_cid = p_cid;

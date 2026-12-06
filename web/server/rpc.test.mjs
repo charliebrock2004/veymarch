@@ -1627,7 +1627,7 @@ test("MP-05 migration is idempotent and the deployed functions match fresh schem
   const sql = readFileSync(new URL("./migrations/MP-05_peer_sessions.sql", import.meta.url), "utf8");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
   const fn = (src, name) => src.match(new RegExp(`^create or replace function ${name}\\([\\s\\S]+?^end \\$\\$;`, "m"))?.[0];
-  for (const name of ["vm_enter_internal", "vm_peer_sessions"]) {
+  for (const name of ["vm_enter_internal", "vm_peer_sessions", "vm_claim_runner"]) {
     assert.ok(fn(sql, name), name);
     assert.equal(fn(sql, name), fn(schema, name), name);
   }
@@ -1643,6 +1643,11 @@ test("MP-05 migration is idempotent and the deployed functions match fresh schem
     const args = { ...who, p_world: world.id, p_char: char.id };
     const entered = await local.rpc("vm_enter", args);
     assert.equal((await local.rpc("vm_peer_sessions", args))[0].cid, entered.session);
+    const claim = (cid) => local.rpc("vm_claim_runner", { ...args, p_zone: "over", p_cid: cid });
+    assert.equal((await claim(entered.session)).granted, true);
+    const replacement = await local.rpc("vm_enter", args);
+    assert.deepEqual(await claim(entered.session), { granted: false, why: "session", lease: null });
+    assert.equal((await claim(replacement.session)).lease.cid, replacement.session);
   } finally {
     await local.pg.close();
   }
@@ -1660,6 +1665,22 @@ async function leaseParty(n) {
   for (const [i, s] of all.entries()) await place(s.c.id, a.w.id, "over", 2 + i, -22);
   return all;
 }
+
+test("MP-05 replacing a session releases its runner lease and prevents reacquisition", async () => {
+  const [a, b] = await leaseParty(2);
+  const previous = a.entered.session;
+  assert.equal((await claim(a, "over", previous)).granted, true);
+  const replacement = await call("vm_enter", a.args);
+  assert.notEqual(previous, replacement.session);
+  assert.deepEqual(await claim(a, "over", previous), { granted: false, why: "session", lease: null });
+  const next = await claim(b, "over", b.joined.session);
+  assert.equal(next.granted, true);
+  assert.equal(next.lease.cid, b.joined.session);
+  assert.equal((await claim(a, "over", previous)).lease.cid, b.joined.session);
+  await claim(b, "over", b.joined.session, { p_release: true });
+  assert.equal((await claim(a, "over", replacement.session)).granted, true);
+  assert.equal((await claim(a, "over", previous, { p_release: true })).lease.cid, replacement.session);
+});
 
 for (const n of [1, 2, 3, 4])
   test(`MP-03 runner lease, ${n} in the zone: one holder, the rest are told who`, async () => {
@@ -1775,6 +1796,7 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   };
   for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
+  drop("  -- MP-05: the replaced session", /;\s*$/);
   drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
     .replace("    'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),\n", "")
