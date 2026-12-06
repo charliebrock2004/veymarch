@@ -1,9 +1,10 @@
-// Runs MPT-01..22 with four game clients against the local realm and writes mp-report.json.
-//   npm run mp:build && npm run mp -- [--out dir] [--only MPT-05,MPT-06] [--long] [--baseline file.md] [--expect scripts/mp/expected.json]
+// Runs multiplayer scenarios with four game clients against the local realm and writes mp-report.json.
+//   npm run mp:build && npm run mp -- [--out dir] [--only MPT-05,MPT-06] [--require MPT-23] [--long] [--baseline file.md] [--expect scripts/mp/expected.json]
 // --long     the specification's own durations (5 min in three zones, 2 min away); the default is a short run for CI
 // --baseline writes the Markdown baseline (Docs/perf/MP_BASELINE_<date>.md) from this run
 // --expect   exits 1 if a scenario the file lists as passing did not pass (a regression); without it the exit code
 //            only says whether the harness itself ran
+// --require  exits 1 unless every listed scenario ran and passed, including with --only or --deadline
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { cpus } from "node:os";
@@ -92,6 +93,12 @@ if (baseline) {
   console.log("baseline written to " + baseline);
 }
 let code = 0;
+const required = arg("require", "").split(",").filter(Boolean);
+const requiredNotPassed = required.filter((id) => !report.passed.includes(id));
+if (requiredNotPassed.length) {
+  console.log("REQUIRED scenarios did not run and pass: " + requiredNotPassed.join(" "));
+  code = 1;
+}
 const expect = arg("expect", "");
 if (expect) {
   const want = JSON.parse(readFileSync(expect, "utf8")).pass;

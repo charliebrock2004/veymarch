@@ -81,7 +81,7 @@ jobs:
     name: multiplayer, four clients on the local realm (MP-T0)
     runs-on: ubuntu-latest
     # the card's limit for the whole job
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -102,12 +102,16 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
-      # MPT-01..22 against PGlite and the local relay only; fails on a scenario that used to pass, not on the known failures.
-      # Drawing one frame in 40 and starting no scenario after 9.5 minutes keep the whole job inside 12 minutes on a slow runner.
+      # The full-order run has a 9.5-minute deadline; MPT-23 is also required in its own step below.
       - run: npm run mp -- --out mp-out --render-every 40 --deadline 9.5 --expect scripts/mp/expected.json
+      - name: MPT-23 Chapter II online (required)
+        if: always()
+        run: npm run mp -- --only MPT-23 --out mp-out-23 --render-every 40 --require MPT-23
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mp-report
-          path: web/mp-out
+          path: |
+            web/mp-out
+            web/mp-out-23
           if-no-files-found: ignore
