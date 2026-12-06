@@ -262,7 +262,7 @@ export const BASE_RECIPES: readonly BaseRecipe[] = [
   // furnace: ore in, bars out
   { id: "recipe_smelt_bronze", name: "Bronze Bar", out: "mat_bronze_bar", n: 2, station: "base_furnace", stationTier: 1, inputs: [{ id: "mat_copper", n: 2 }, { id: "mat_tin", n: 1 }, { id: "mat_coal", n: 1 }] },
   { id: "recipe_smelt_silver", name: "Silver Bar", out: "mat_silver_bar", station: "base_furnace", stationTier: 1, level: 6, inputs: [{ id: "mat_silver_ore", n: 2 }, { id: "mat_coal", n: 1 }] },
-  { id: "recipe_smelt_steel", name: "Steel Ingot", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
+  { id: "recipe_smelt_steel", name: "Steel Ingot (Furnace)", out: "mat_steel", station: "base_furnace", stationTier: 2, level: 6, inputs: [{ id: "mat_iron", n: 2 }, { id: "mat_coal", n: 2 }] },
   { id: "recipe_smelt_gold", name: "Gold Bar", out: "mat_gold_bar", station: "base_furnace", stationTier: 2, level: 9, inputs: [{ id: "mat_gold_ore", n: 2 }, { id: "mat_coal", n: 2 }] },
   { id: "recipe_cut_amethyst", name: "Cut Amethyst", out: "mat_cut_amethyst", station: "base_workbench", stationTier: 2, level: 7, inputs: [{ id: "gem_amethyst", n: 1 }, { id: "mat_flint", n: 2 }] },
   // bronze
