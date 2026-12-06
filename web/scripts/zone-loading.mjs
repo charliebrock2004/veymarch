@@ -30,6 +30,7 @@ try {
   await loading.filter({ hasText: "Hearthfen & the Giant Forest" }).waitFor({ timeout });
   assert.equal(await loading.locator(".vm-loading-lore").textContent(), "A clearing, not a town");
   assert.equal(await loading.getByRole("progressbar").getAttribute("value"), "0");
+  assert.equal(await loading.evaluate((screen) => getComputedStyle(screen).pointerEvents), "auto");
   releaseBoot();
   await page.locator(".vm-title").waitFor({ timeout });
   assert.equal(await loading.count(), 0, "startup loader must not cover the ready title");
@@ -52,6 +53,14 @@ try {
   assert.equal((await V("state")).zone, "kingdom");
   assert.equal(await loading.locator("svg").count(), 1);
   console.log("ok   first road entry: Blackwood art, approved lore and indeterminate progress while the zone is pending");
+  for (const name of ["Dodge", "Block"]) {
+    const reachable = await page.getByRole("button", { name, exact: true }).evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert(reachable, `${name} must receive pointer input while travel is pending`);
+  }
+  console.log("ok   pending travel: Dodge and Block can receive pointer input");
 
   for (const [width, height] of [[1280, 720], [390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });

@@ -53,7 +53,7 @@ export function ZoneLoading({ zone, progress }: { zone: ZoneId; progress?: numbe
   // The name and lore are the existing in-game lines from ZONES in game/data/zones.ts.
   const { name, sub } = ZONES[zone];
   return (
-    <section className="vm-loading" data-zone={zone} aria-label={`Loading ${name}`}>
+    <section className={progress === undefined ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={`Loading ${name}`}>
       <ZonePainting zone={zone} />
       <div className="vm-loading-frame" aria-hidden="true" />
       <div className="vm-loading-copy">
