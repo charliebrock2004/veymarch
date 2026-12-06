@@ -2680,7 +2680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function hurtPlayer(dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
     // a shared world does not stop for menus
-    const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || (sharedNow() && mode === "map")));
+    const exposed = mode === "play" || (online && (mode === "bag" || mode === "talk" || mode === "pause" || mode === "map"));
     if (P.dead || !exposed) return false;
     // only the boss's own blows are harder in a rematch, not its helpers'
     if (rematch && o.src && BOSS_SRC.has(o.src) && bosses.get(rematch)?.fighting) dmg = Math.round(dmg * REMATCH.dmg);
