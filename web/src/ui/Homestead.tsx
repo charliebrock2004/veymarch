@@ -30,7 +30,7 @@ export function Homestead({ home, api, pad }: { home: NonNullable<Hud["home"]>; 
     </div>
   );
   if (!home.enabled) return <aside className="vm-home-entry">Personal homesteads are available in Single Player and do not sync to online realms.</aside>;
-  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "↓" : "B"}</kbd></button>;
+  if (!home.building) return <button className="vm-home-entry vm-home-toggle" onClick={() => api.build("toggle")}><Hammer size={17} /> Homestead <kbd>{pad ? "L3" : "B"}</kbd></button>;
   return (
     <>
       <div className="vm-home-reticle" aria-hidden="true" />
