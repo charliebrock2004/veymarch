@@ -1826,7 +1826,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (z === P.zone) return "current zone";
     if (zoneLoads.has(z)) return "zone load pending";
     if (now - (lastZonePresent.get(z) ?? now) < 120_000) return "visited within 120s";
-    if (PORTALS.some((p) => (p.from === z && p.to === P.zone) || (p.to === z && p.from === P.zone))) return "adjacent zone";
     if ([...(online?.remotes.values() ?? [])].some((r) => r.state.zone === z && r.live(performance.now()))) return "remote peer";
     if (fakePeers.some((r) => r.state.zone === z)) return "fake peer";
     for (const m of mobs) {
@@ -1838,7 +1837,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (allAdds().some((m) => m.zone === z)) return "add";
     if ([...bosses.values()].some((b) => b.def.zone === z && b.st !== "dead" &&
-      (!(b.st === "dormant" || b.st === "idle") || b.fighting || b.hp < b.max))) return "engaged or damaged boss";
+      (b.st === "dying" || b.hp < b.max || b.phaseN > 1))) return "damaged boss";
+    // An undamaged boss left mid-intro or mid-fight resets on reload, as an abandoned arena does online.
+    if (rematch && BOSSES[rematch].zone === z) return "rematch";
     return "eligible";
   }
 
@@ -4836,7 +4837,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const runner = o.room.isRunner;
     if (runner === o.runner && !force) return;
     o.runner = runner;
-    for (const m of mobs) m.setPuppet(!runner);
+    for (const m of mobs) {
+      const respawnT = zoneUnloadEnabled && soloSession() && !m.alive && Number.isFinite(m.respawnT) ? m.respawnT : undefined;
+      m.setPuppet(!runner);
+      if (respawnT !== undefined) m.respawnT = respawnT;
+    }
     for (const b of bosses.values()) b.setPuppet(!runner);
   }
 
