@@ -13,6 +13,12 @@ export const ORES = {
   iron: { tier: 4, hits: 5, item: "mat_iron", yield: 3, color: 0xd99c72 },
   blackiron: { tier: 6, hits: 6, item: "mat_black_iron", yield: 2, color: 0x8ca6f3 },
   graveiron: { tier: 7, hits: 7, item: "mat_grave_iron", yield: 2, color: 0xce9af4 },
+  tin: { tier: 2, hits: 4, item: "mat_tin", yield: 3, color: 0xc9cfd4 },
+  amethyst: { tier: 3, hits: 5, item: "gem_amethyst", yield: 1, color: 0xa066d6 },
+  silver: { tier: 4, hits: 5, item: "mat_silver", yield: 2, color: 0xeef2f6 },
+  gold: { tier: 4, hits: 6, item: "mat_gold", yield: 2, color: 0xf0c94a },
+  sapphire: { tier: 6, hits: 7, item: "gem_sapphire", yield: 1, color: 0x3f6fd8 },
+  ruby: { tier: 6, hits: 7, item: "gem_ruby", yield: 1, color: 0xd63a4a },
 } as const;
 
 export type Ore = keyof typeof ORES;
@@ -46,6 +52,15 @@ export const SEAMS: Seam[] = [
   ...lode("iron", [[43, 1], [49, -1], [54, 1], [59, -1]]),
   ...lode("blackiron", [[62, 1], [66, -1], [71, 1]]),
   ...lode("graveiron", [[74, -1], [80, 1], [83, -1]]),
+  // the deep ores: tin by the quarry and in the mine's mouth; silver on the Kingsroad; gold and gems deeper in
+  ...seamField("over", "tin", [[64, 24], [72, 31, true]]),
+  ...seamField("kingdom", "silver", [[127, 57], [133, 66, true]]),
+  ...lode("tin", [[11, -1], [26, -1], [37, 1]]),
+  ...lode("amethyst", [[33, 1], [47, 1]]),
+  ...lode("silver", [[51, 1], [57, 1], [69, -1]]),
+  ...lode("gold", [[68, 1], [76, 1]]),
+  ...lode("sapphire", [[78, -1]]),
+  ...lode("ruby", [[86, 1]]),
 ];
 
 export const seamDamage = (ore: Ore, pickTier: number) =>

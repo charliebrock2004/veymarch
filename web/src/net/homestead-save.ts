@@ -1,5 +1,5 @@
 import type { Transaction } from "@electric-sql/pglite";
-import { type BuildAction, type Homestead, PLOT, pieceKey, piecePoint, pieceTier, placementIssue, pointInPlot, price, readHomestead, removalIssue } from "../game/systems/homestead.ts";
+import { type BuildAction, type Homestead, PLOT, pieceKey, piecePoint, pieceTier, placementIssue, pointInPlot, price, readHomestead, removalIssue, storageOf } from "../game/systems/homestead.ts";
 import { BASE_STATION_REACH, baseStationForPiece } from "../game/data/base-stations.ts";
 import { BASE_RECIPES, PLAY_ITEMS } from "../game/data/items.ts";
 import { baseCraftLock, storedCount } from "../game/systems/base-craft.ts";
@@ -95,7 +95,8 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
     if (target.kind !== "bed") throw new Error("That is not a bedroll.");
     plot.bed = key;
   } else if (action.type === "deposit" || action.type === "withdraw") {
-    if (target.kind !== "chest") throw new Error("That is not a chest.");
+    const slots = storageOf(target.kind);
+    if (!slots) throw new Error("That is not a chest.");
     const stock = plot.chests[key] ??= [];
     const slot = stock.find((s) => s.id === action.id);
     if (action.type === "deposit") {
@@ -103,7 +104,7 @@ export async function changeHomestead(db: Transaction, char: string, actor: { x:
       if (!stack) throw new Error("You are not carrying a storable item of that type.");
       const { rows: defs } = await db.query<{ allowed: boolean }>("select not soulbound and kind <> 'key' as allowed from vm_item_defs where id = $1", [action.id]);
       if (!defs[0]?.allowed) throw new Error("Key items and heirlooms stay with you.");
-      if (slot ? slot.n >= 99 : stock.length >= 16) throw new Error("No room in this chest.");
+      if (slot ? slot.n >= 99 : stock.length >= slots) throw new Error("No room in this chest.");
       await db.query("select vm_take_item($1, $2, 1, $3)", [char, action.id, stack.uid]);
       if (slot) slot.n++;
       else stock.push({ id: action.id, n: 1 });
