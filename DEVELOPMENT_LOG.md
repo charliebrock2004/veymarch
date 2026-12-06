@@ -384,3 +384,9 @@
 
 - Heartbeats accept damage and cap healing at server-timed passive regen plus consumed healing items, up to max HP. Overshoots are logged; old RPC signatures are unchanged.
 - SEC-10 and migration coverage live in `web/server/rpc.test.mjs`. The additive `web/server/migrations/MP-06_hp_bounds.sql` leaves existing HP in place and was not applied to production.
+## 2026-12-06 — U-02 Living title screen
+
+- Kept the registered key art and added a separate drifting haze and canvas embers. The main menu pauses its backdrop when hidden or left and stays static under reduced motion. Portrait keeps menu actions within reach; saves, quests and realm messages are unchanged.
+- Verified: TypeScript, 228 tests, production build, asset gate, and 14 smoke assertions. Inspected before/after captures at 1280×720, 390×844 and 844×390; checked menu access and motion lifecycle with `node scripts/title-perf.mjs`.
+- Standalone HEADLESS Chromium/SwiftShader, 180 samples each, mean/p95/max in ms: 1280×720 **0.083/0.200/0.800**; 390×844 **0.068/0.100/0.300**; 844×390 **0.104/0.200/0.300**. Measures the backdrop callback only (Three.js draw gated; async raster/compositing excluded), not device frame time. The run concurrent with smoke had one portrait maximum of 4.100 ms (p95 0.100 ms).
+- Not verified: physical devices and a connected online realm. No new assets or production changes.

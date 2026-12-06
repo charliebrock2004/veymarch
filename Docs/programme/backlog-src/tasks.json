@@ -7425,6 +7425,11 @@
    "feature/U-01-design-tokens",
    "Tokens for colour, type, space, shape, motion and focus in `styles.css`; every `font-size`/`border-radius` in px, the gold/parchment/shade translucents and transition times now read a token, with computed styles on title, settings, single-player and bag unchanged against `main` at 1280\u00d7720. `?ui=sheet` draws the components; `ui-sheet.mjs` checks it at 390\u00d7844, 844\u00d7390, 1280\u00d7720 and 1920\u00d71080 in CI. The focus ring sits behind `veyrmarch.ff.u01` (off). Missing: the controller navigation model, tokens for the one-off hex colours, four `rem` sizes and the display `clamp()` sizes, inline styles in `App.tsx`, VR-02 pixel diff, a phone and a pad pass, the HUD \u2264 1 ms measurement"
   ],
+  "U-02": [
+   "partial",
+   "feature/U-02-living-title",
+   "Existing key art, drifting haze and canvas embers on the main menu only; reduced motion and hidden-tab pause checked. Before/after at 1280\u00d7720, 390\u00d7844 and 844\u00d7390; smoke covers solo creation and save/reload. Standalone HEADLESS Chromium/SwiftShader callback p95: 0.200/0.100/0.200 ms in that order; observed max 0.800/0.300/0.300 ms. The benchmark excludes raster/compositing; not device timing. No save-format changes. Pending PR CI and merge; live online play and physical devices not checked."
+  ],
   "U-20": [
    "partial",
    "feature/U-20-phone-layout",
