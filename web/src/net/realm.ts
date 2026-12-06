@@ -81,6 +81,7 @@ export type WorldJson = {
 export type EnterJson = {
   world: WorldJson;
   character: CharacterJson;
+  session?: string;
   member: { x: number | null; z: number | null; yaw: number; dungeon: boolean; zone?: string; flags: Record<string, boolean> };
 };
 

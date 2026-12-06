@@ -91,6 +91,15 @@ export const SCENARIOS = [
     const ps = [S.A, S.B, C];
     const seen = await until(async () => (await all(ps, async (p) => (await p.online()).peers.filter((x) => x.visible && x.live).length)).every((n) => n === 2), { timeout: 15000 });
     S.check("all three see the other two", seen.ok, `${seen.ms} ms`);
+    if (process.env.MP_STAGE_A !== "0") {
+      const a = await S.A.net();
+      const sessions = await S.A.rpc("vm_peer_sessions");
+      const roster = new Map(sessions.map((s) => [s.ch, s.cid]));
+      S.check("presence IDs match the realm's current sessions", a.peers.length === 2 && [a, ...a.peers].every((p) => roster.get(p.ch ?? p.char) === p.cid));
+      await C.forge({ raw: { c: "unregistered-test-sender" } });
+      const dropped = await until(async () => (await S.A.net()).sessionDrops > a.sessionDrops, { timeout: 4000 });
+      S.check("bundles without a current session are dropped", dropped.ok, `${dropped.ms} ms`);
+    }
     // today's configured cap is Room.rate: 10 state bundles a second for two, 7 for three, 5 for four
     await sleep(1500);
     const before = ps.map((p) => p.msgs.out), t0 = Date.now();
@@ -325,6 +334,8 @@ export const SCENARIOS = [
     const set = await A.V("setWorldFlag", "gate");
     const card0 = (await A.rpc("vm_profile")).worlds.find((w) => w.code === A.code);
     S.check("one player opens the Green Gate and the server sets the flag", typeof set === "boolean" && card0?.gate === true, `server gate ${card0?.gate}; the asking client's own view straight after: ${set}`);
+    if (process.env.MP_STAGE_A !== "0")
+      S.check("the requesting session applies the server flag before its next heartbeat", set === true);
     const open = await until(async () => (await all(S.P, (p) => p.net())).every((n) => n.flags.gate === true), { timeout: 15000, every: 150 });
     S.check("every client opens the gate within one heartbeat (5 s)", open.ok && Date.now() - t0 <= 5000 + SLACK, `${Date.now() - t0} ms`);
     const again = await B.V("setWorldFlag", "gate");

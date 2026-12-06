@@ -126,6 +126,7 @@ alter table vm_members add column if not exists left_at timestamptz;
 alter table vm_members add column if not exists run_zone text;
 alter table vm_members add column if not exists run_cid text;
 alter table vm_members add column if not exists run_until timestamptz;
+alter table vm_members add column if not exists session uuid;
 alter table vm_players add column if not exists imports int not null default 0;
 alter table vm_boss_hits add column if not exists fire boolean not null default false;
 -- a deleted world keeps its rows (members' history) but is gone from every list and code lookup
@@ -533,15 +534,18 @@ $$;
 
 create or replace function vm_enter_internal(p_world uuid, p_char uuid, p_player uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_online int;
+declare v_online int; v_session uuid := gen_random_uuid();
 begin
   -- world first: lock order is world, member, character
   perform 1 from vm_worlds where id = p_world for update;
   select count(*) into v_online from vm_members
     where world_id = p_world and character_id <> p_char and player_id <> p_player and left_at is null and last_seen > now() - interval '40 seconds';
   if v_online >= 4 then raise exception 'Four players are already in that world'; end if;
-  insert into vm_members (world_id, character_id, player_id, last_seen) values (p_world, p_char, p_player, now())
-    on conflict (world_id, character_id) do update set last_seen = now(), left_at = null;
+  -- MP-05: the replaced session can no longer send runner bundles.
+  update vm_members set run_zone = null, run_cid = null, run_until = null
+    where world_id = p_world and character_id = p_char and run_cid = session::text;
+  insert into vm_members (world_id, character_id, player_id, last_seen, session) values (p_world, p_char, p_player, now(), v_session)
+    on conflict (world_id, character_id) do update set last_seen = now(), left_at = null, session = excluded.session;
   perform vm_lock_char(p_char);
   update vm_characters set last_world = p_world, updated_at = now() where id = p_char;
   perform vm_sync_stats(p_char);
@@ -551,6 +555,7 @@ begin
   return jsonb_build_object(
     'world', vm_world_json(p_world),
     'character', vm_char_json(p_char),
+    'session', v_session,
     'member', (select jsonb_build_object('x', x, 'z', z, 'yaw', yaw, 'zone', zone, 'dungeon', dungeon, 'flags', flags)
                from vm_members where world_id = p_world and character_id = p_char));
 end $$;
@@ -750,6 +755,24 @@ begin
   return vm_enter_internal(p_world, p_char, p_player);
 end $$;
 
+-- Sessions are public sender labels, not credentials. Only a current member can read its world's roster.
+create or replace function vm_peer_sessions(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  if not exists (select 1 from vm_members where world_id = p_world and character_id = p_char
+    and left_at is null and last_seen > now() - interval '40 seconds') then
+    raise exception 'Not in this world';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('cid', m.session, 'ch', m.character_id,
+      'ms', floor(extract(epoch from m.last_seen + interval '40 seconds' - now()) * 1000)::int))
+    from vm_members m
+    where m.world_id = p_world and m.session is not null and m.left_at is null
+      and m.last_seen > now() - interval '40 seconds'
+  ), '[]'::jsonb);
+end $$;
+
 -- Every few seconds: persist the position (if it is physically possible), health and play time,
 -- advance the world clock, and return the shared world state.
 --
@@ -785,6 +808,11 @@ begin
   perform 1 from vm_worlds where id = p_world for update;
   select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null for update;
   if not found then raise exception 'Not in this world'; end if;
+  -- MP-05: issued IDs are UUIDs; legacy clients use a non-UUID connection ID.
+  if v_m.session is not null and p_cid <> v_m.session::text
+      and p_cid ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
+    return jsonb_build_object('granted', false, 'why', 'session', 'lease', vm_lease_of(p_world, p_zone));
+  end if;
   if p_release then
     update vm_members set run_zone = null, run_cid = null, run_until = null
       where world_id = p_world and character_id = p_char and run_zone = p_zone and run_cid = p_cid;
@@ -1647,7 +1675,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_claim_runner'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_claim_runner','vm_peer_sessions'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

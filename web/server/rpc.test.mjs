@@ -1592,6 +1592,67 @@ test("migration API arrays match schema.sql", () => {
   }
 });
 
+// ---- MP-05: realm-issued peer sessions
+test("MP-05 enter and join issue current, world-scoped peer sessions visible only to members", async () => {
+  const a = await setup("SessionOwner");
+  const b = await joiner(a.w, "SessionGuest");
+  const outsider = await setup("Elsewhere");
+  const roster = () => call("vm_peer_sessions", a.args);
+  const ids = async () => Object.fromEntries((await roster()).map((s) => [s.ch, s.cid]));
+  assert.match(a.entered.session, /^[0-9a-f-]{36}$/);
+  assert.match(b.joined.session, /^[0-9a-f-]{36}$/);
+  assert.notEqual(a.entered.session, b.joined.session);
+  assert.deepEqual(await ids(), { [a.c.id]: a.entered.session, [b.c.id]: b.joined.session });
+  assert.ok((await roster()).every((s) => s.ms > 0 && s.ms <= 40000));
+  await assert.rejects(call("vm_peer_sessions", { ...outsider.args, p_world: a.w.id }), /Not in this world/);
+  await assert.rejects(call("vm_peer_sessions", { ...outsider.args, p_world: a.w.id, p_char: a.c.id }), /not yours/);
+
+  const again = await call("vm_enter", b.args);
+  assert.notEqual(again.session, b.joined.session);
+  assert.equal((await ids())[b.c.id], again.session);
+  await db.pg.query("update vm_members set last_seen = now() - interval '41 seconds' where character_id = $1", [b.c.id]);
+  assert.equal((await ids())[b.c.id], undefined);
+  await assert.rejects(call("vm_peer_sessions", b.args), /Not in this world/);
+  const beat = await call("vm_heartbeat", { ...b.args, p_x: 1.5, p_z: -22, p_yaw: 0 });
+  assert.equal(beat.ok, true, "legacy heartbeat arguments still renew membership");
+  assert.equal((await ids())[b.c.id], again.session);
+  await call("vm_leave", b.args);
+  assert.equal((await ids())[b.c.id], undefined);
+  await call("vm_enter", b.args);
+  await call("vm_kick", { ...a.p, p_world: a.w.id, p_name: b.c.name });
+  assert.equal((await ids())[b.c.id], undefined);
+});
+
+test("MP-05 migration is idempotent and the deployed functions match fresh schema", async () => {
+  const sql = readFileSync(new URL("./migrations/MP-05_peer_sessions.sql", import.meta.url), "utf8");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const fn = (src, name) => src.match(new RegExp(`^create or replace function ${name}\\([\\s\\S]+?^end \\$\\$;`, "m"))?.[0];
+  for (const name of ["vm_enter_internal", "vm_peer_sessions", "vm_claim_runner"]) {
+    assert.ok(fn(sql, name), name);
+    assert.equal(fn(sql, name), fn(schema, name), name);
+  }
+  const local = await openDb();
+  try {
+    await local.exec("drop function vm_peer_sessions(uuid, text, uuid, uuid); alter table vm_members drop column session;");
+    await local.exec(sql);
+    await local.exec(sql);
+    const secret = { p_secret: "migration-test-device-secret" };
+    const who = { ...secret, p_player: await local.rpc("vm_register", secret) };
+    const world = await local.rpc("vm_create_world", { ...who, p_name: "Migration realm" });
+    const char = await local.rpc("vm_create_character", { ...who, p_name: "Migration player", p_look: {} });
+    const args = { ...who, p_world: world.id, p_char: char.id };
+    const entered = await local.rpc("vm_enter", args);
+    assert.equal((await local.rpc("vm_peer_sessions", args))[0].cid, entered.session);
+    const claim = (cid) => local.rpc("vm_claim_runner", { ...args, p_zone: "over", p_cid: cid });
+    assert.equal((await claim(entered.session)).granted, true);
+    const replacement = await local.rpc("vm_enter", args);
+    assert.deepEqual(await claim(entered.session), { granted: false, why: "session", lease: null });
+    assert.equal((await claim(replacement.session)).lease.cid, replacement.session);
+  } finally {
+    await local.pg.close();
+  }
+});
+
 // ---- MP-03: the runner lease
 const claim = (s, zone, cid, extra = {}) => call("vm_claim_runner", { ...s.args, p_zone: zone, p_cid: cid, ...extra });
 const lapse = (charId) => db.exec(`update vm_members set run_until = now() - interval '1 second' where character_id = '${charId}'`);
@@ -1604,6 +1665,22 @@ async function leaseParty(n) {
   for (const [i, s] of all.entries()) await place(s.c.id, a.w.id, "over", 2 + i, -22);
   return all;
 }
+
+test("MP-05 replacing a session releases its runner lease and prevents reacquisition", async () => {
+  const [a, b] = await leaseParty(2);
+  const previous = a.entered.session;
+  assert.equal((await claim(a, "over", previous)).granted, true);
+  const replacement = await call("vm_enter", a.args);
+  assert.notEqual(previous, replacement.session);
+  assert.deepEqual(await claim(a, "over", previous), { granted: false, why: "session", lease: null });
+  const next = await claim(b, "over", b.joined.session);
+  assert.equal(next.granted, true);
+  assert.equal(next.lease.cid, b.joined.session);
+  assert.equal((await claim(a, "over", previous)).lease.cid, b.joined.session);
+  await claim(b, "over", b.joined.session, { p_release: true });
+  assert.equal((await claim(a, "over", replacement.session)).granted, true);
+  assert.equal((await claim(a, "over", previous, { p_release: true })).lease.cid, replacement.session);
+});
 
 for (const n of [1, 2, 3, 4])
   test(`MP-03 runner lease, ${n} in the zone: one holder, the rest are told who`, async () => {
@@ -1719,11 +1796,12 @@ test("MP-03 the owner's SQL file is cut from schema.sql, brings a realm without 
   };
   for (const c of ["run_zone", "run_cid", "run_until"]) drop(`alter table vm_members add column if not exists ${c} `, /;\s*$/);
   for (const f of ["vm_lease_ms", "vm_lease_of", "vm_claim_runner"]) drop(`create or replace function ${f}(`, /\$\$;\s*$/);
+  drop("  -- MP-05: the replaced session", /;\s*$/);
   drop("  -- MP-03: a lease on a zone this member has left", /^  end if;$/);
   let old = lines.join("\n")
     .replace("    'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),\n", "")
     .replace(", run_zone = null, run_cid = null, run_until = null\n    where world_id = p_world and character_id = p_char;", "\n    where world_id = p_world and character_id = p_char;")
-    .replace(",'vm_claim_runner']", "]");
+    .replace(",'vm_claim_runner'", "");
   old = old.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
   assert.deepEqual(old.split("\n").filter((l) => /run_zone|run_cid|run_until|vm_lease|vm_claim_runner/.test(l)), [], "nothing of MP-03 is left in the old realm");
   const pg = new PGlite();
