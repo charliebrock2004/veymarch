@@ -41,6 +41,7 @@ import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
 import { Room, type Bundle, type Ev } from "../net/room";
+import { StageA } from "./systems/net";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
 import { BOUNTIES, FINDS, pickBounties, type Find } from "./data/explore";
 import { VEINS, broken, veinRefusal, type Vein } from "./data/mining";
@@ -624,6 +625,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     runner: boolean;
     lastBeat: number;
     names: Set<string>;
+    /** Stage A receiver rules and the runner lease (MP-01..03); null unless `veyrmarch.ff.mpA` is on */
+    sa: StageA | null;
   };
   let online: Online | null = null;
   /** changes with every new action, so other screens restart a repeated swing */
@@ -2150,6 +2153,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const p of bolts) p.life = 0;
     if (online) {
       online.room.setZone(z);
+      if (online.sa) {
+        // the lease is for the zone the server has us in: tell it first
+        online.sa.lease.setZone(z, Date.now());
+        void heartbeat();
+      }
       applyRole(true);
     }
   }
@@ -4069,6 +4077,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function netHurt(q: PlayerState, dmg: number, sx: number, sz: number, o: HurtOpts = {}) {
     if (!online || !q.cid) return false;
     online.room.event({ k: "hurt", to: q.cid, d: dmg, sx: r2(sx), sz: r2(sz), kn: o.knock ?? 1, pa: o.parryable ? 1 : 0, ub: o.unblockable ? 1 : 0, src: o.src ?? "" }, true);
+    if (o.parryable) online.sa?.sentHurt(q.cid, o.src ?? "", Date.now());
     return true;
   }
 
@@ -4276,6 +4285,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (r) {
         const wasDead = r.state.dead;
         r.apply(b.s as NetPlayer, now);
+        if (o.sa) {
+          const t = Date.now();
+          o.sa.sawState(b.c, (b.s as NetPlayer).a, (b.s as NetPlayer).ac, t);
+          for (const ev of o.sa.retry(b.c, t)) onEvent(ev as Ev, b.c, true);
+        }
         if (r.state.dead && !wasDead && r.state.zone === P.zone && Math.hypot(r.state.x - P.x, r.state.z - P.z) < 40) say(r.name + " is down. Reach them to pull them up.");
       }
     }
@@ -4291,10 +4305,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (b.ev) for (const ev of b.ev) onEvent(ev, b.c);
   }
 
-  function onEvent(ev: Ev, from: string) {
+  function onEvent(ev: Ev, from: string, again = false) {
     const o = online;
     if (!o) return;
     const me = o.room.cid;
+    if (o.sa && !o.sa.allow(ev, from, Date.now(), {
+      self: { x: P.x, z: P.z, zone: P.zone },
+      at: (cid) => o.remotes.get(cid)?.state ?? null,
+      foe: (key) => { const m = findMob(key); return m ? { x: m.x, z: m.z, r: m.cfg.radius } : null; },
+      beat: () => void heartbeat(),
+    }, again)) return;
     const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
     switch (ev.k) {
       case "hurt": {
@@ -4408,6 +4428,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!o.room.peers.has(cid)) {
         r.remove();
         o.remotes.delete(cid);
+        o.sa?.gone(cid, Date.now());
         if (![...o.remotes.values()].some((x) => x.charId === r.charId)) {
           o.names.delete(r.charId);
           say(r.name + " left the world.");
@@ -4424,6 +4445,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     o.lastBeat = performance.now();
     const play = Math.floor(o.playAcc);
     o.playAcc -= play;
+    const sent = Date.now();
     return rpc<HeartbeatJson>("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: play })
       .then((h) => {
         if (online !== o) return;
@@ -4443,6 +4465,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           if (!b.puppet && b.fighting && st.hp < b.hp) b.hp = st.hp;
         }
         o.room.aloneHint = h.online <= 1;
+        o.sa?.heard(h.lease, h.zone ?? P.zone, Date.now(), sent);
       })
       .catch(() => {
         /* a missed beat: the next one retries */
@@ -4484,6 +4507,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const now = performance.now();
     // a long gap between frames means the page slept (a locked phone): listen before taking over
     if (rdt >= 1) o.room.resume();
+    o.sa?.frame(Date.now());
     o.room.elect();
     applyRole();
     const runner = o.room.isRunner;
@@ -5199,7 +5223,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone);
       online = {
         realm, room, worldId: w.id, code: w.code, worldName: w.name, charId: c.id, day: w.day, remotes: new Map(), tickT: 0, beatT: 5, playAcc: 0,
-        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0,
+        boss: Object.fromEntries(Object.entries(w.boss ?? {}).filter(([, v]) => !!v)) as Record<string, BossJson>, arenaEmptyT: 0, wxSent: weightX, runner: false, lastBeat: 0, sa: room.stageA ? new StageA(room, rpc, P.zone) : null,
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
       };
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
@@ -5265,6 +5289,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** test hook: lands a blow on the nearest living foe of a kind in this zone */
     hitMob: (kind: string, dmg = 1) => {
       const m = mobs.filter((x) => x.alive && x.zone === P.zone && x.kind === kind).sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))[0];
+      // Stage A: a runner takes a blow only from a player it has seen swing, so the hook swings (without a second blow)
+      if (m && m.puppet && online?.sa && P.action === "none") {
+        startAction("light1", 0.4, 0.4);
+        P.hitDone = true;
+      }
       return m ? { dealt: onMobHit(m, dmg, false), alive: m.alive, kind: m.kind } : null;
     },
     ground: (x: number, z: number) => ({ y: groundAt(x, z), blocked: blockedAt(x, z) }),
@@ -5436,8 +5465,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!o) return null;
       const now = Date.now();
       return {
-        cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: null, stale: null, snapAge: null,
-        peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: null })),
+        cid: o.room.cid, status: o.room.status, zone: o.room.zone, runner: o.room.runner, isRunner: o.room.isRunner, runnerSince: o.room.runnerSince, rate: o.room.rate, lease: o.sa?.lease.view(now) ?? null, stale: o.sa ? o.room.seq.stale : null, dup: o.sa ? o.room.seq.dup : null, refused: o.sa ? { ...o.sa.refused } : null, snapAge: null,
+        peers: [...o.room.peers.values()].map((p) => ({ cid: p.cid, ch: p.ch, name: p.name, look: p.look, zone: p.z, seenAgo: now - p.seen, q: o.sa ? o.room.seq.q(p.cid) : null })),
         world: o.worldId, char: o.charId, code: o.code, dead: P.dead, hp: P.hp, maxHp: P.maxHp, iframe: P.iframe, flags: { ...worldFlags },
       };
     },
