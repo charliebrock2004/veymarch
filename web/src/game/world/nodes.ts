@@ -106,7 +106,7 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
   return { id: d.id, kind: d.kind, item: d.item, tier: d.tier, seal: d.seal, x, z, y, max: d.max, mesh: holder };
 }
 
-export function treeNodes(M: Mats, root: THREE.Object3D, trees: readonly { d: NodeData; x: number; y: number; z: number }[]): NodeDef[] {
+export function treeNodes(M: Mats, root: THREE.Object3D, col: Colliders, trees: readonly { d: NodeData; x: number; y: number; z: number }[]): NodeDef[] {
   if (!trees.length) return [];
   const geo = treeGeo("young", 47);
   geo.trunk.dispose();
@@ -115,7 +115,8 @@ export function treeNodes(M: Mats, root: THREE.Object3D, trees: readonly { d: No
   const sway = Float32Array.from({ length: vertices.count }, (_, i) => Math.max(0, vertices.getY(i) - 2) * 0.23);
   geo.whole.setAttribute("aSway", new THREE.BufferAttribute(sway, 1));
   const canopy = tag(new THREE.InstancedMesh(geo.whole, M.foliage, trees.length), "foliage");
-  const stumps = tag(new THREE.InstancedMesh(stumpGeo(0.24, 0.42), nodeMat, trees.length), "foliage");
+  const stumpRadius = 0.24;
+  const stumps = tag(new THREE.InstancedMesh(stumpGeo(stumpRadius, 0.42), nodeMat, trees.length), "foliage");
   canopy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   stumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   canopy.receiveShadow = stumps.receiveShadow = true;
@@ -124,6 +125,8 @@ export function treeNodes(M: Mats, root: THREE.Object3D, trees: readonly { d: No
   const nodes = trees.map(({ d, x, y, z }, i) => {
     let fall = 0;
     let spent = false;
+    col.circle(x, z, 0.4, () => !spent);
+    col.circle(x, z, stumpRadius * 1.2, () => spent);
     const turn = rng(i + 33)() * Math.PI * 2;
     const growTree = (left: number, dt: number) => {
       const nextSpent = left <= 0;
@@ -163,6 +166,6 @@ export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: k
     if (d.kind === "wood") trees.push({ d, x, y, z: d.z });
     else out.push(makeNode(M, root, col, d, x, d.z, y));
   }
-  out.push(...treeNodes(M, root, trees));
+  out.push(...treeNodes(M, root, col, trees));
   return out;
 }
