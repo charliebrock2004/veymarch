@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
@@ -38,7 +39,13 @@ export default function App() {
         if (!alive || !canvas.current || !overlay.current) return;
         try {
           const g = mountGame(canvas.current, overlay.current);
-          const off = g.subscribe(setHud);
+          let zonePending = false;
+          const off = g.subscribe((next) => {
+            const ready = zonePending && next.loadingZone === null;
+            zonePending = next.loadingZone !== null;
+            if (ready) flushSync(() => setHud(next));
+            else setHud(next);
+          });
           setApi(g);
           dispose = () => {
             off();

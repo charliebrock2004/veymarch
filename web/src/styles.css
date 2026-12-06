@@ -204,7 +204,7 @@ input {
 .vm-loading {
   position: absolute;
   inset: 0;
-  z-index: 50;
+  z-index: 61;
   isolation: isolate;
   overflow: hidden;
   display: grid;
