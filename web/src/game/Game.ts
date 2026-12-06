@@ -2513,7 +2513,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   /** Through a door or along a road into the next zone. The server checks the doorway too. */
   function travel(p: PortalDef) {
-    if (travelling) return;
+    if (travelling || P.dead || waking) return;
     if (!zones.has(p.to)) {
       if (ZONE_BUILDERS[p.to] && portalOpen(p) && !(p.id === "over_castle" && !hasEdge())) {
         // the next zone's code and scene are made the first time someone walks this way
