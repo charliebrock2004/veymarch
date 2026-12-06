@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { openDb } from "./db.mjs";
 import { load, rpcOn, satisfy } from "./fixtures/e2e/lib.mjs";
 import { QUESTS } from "../src/game/data/quests.ts";
-import { emptyHomestead, PLOT, snapPiece, pieceKey } from "../src/game/systems/homestead.ts";
-import { changeHomestead, loadHomestead } from "../src/net/homestead-save.ts";
+import { emptyHomestead, PLOT, snapPiece, pieceKey, pieceTier } from "../src/game/systems/homestead.ts";
+import { changeHomestead, craftAtHomestead, loadHomestead } from "../src/net/homestead-save.ts";
 
 const dir = new URL("./fixtures/e2e/", import.meta.url);
 const files = readdirSync(dir).filter((f) => /^\d+-.*\.json$/.test(f)).sort();
@@ -121,6 +121,54 @@ test("an old solo backup defaults to an empty plot; plot, bed and chest round-tr
   t.after(() => restored.close());
   assert.deepEqual(await loadHomestead(restored, id), { pieces: [chest, bed], bed: pieceKey(bed), chests: { [pieceKey(chest)]: [{ id: "mat_wood", n: 1 }] } });
   assert.equal((await restored.query("select vm_count($1, 'mat_wood') as n", [id])).rows[0].n, start - 8);
+});
+
+test("solo station tiers, chest ingredients and crafted items survive a backup; a rejected craft rolls back", async (t) => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const raw = readFileSync(new URL("solo/" + soloFiles[0], dir));
+  const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(raw.indexOf(10, 9) + 1)]) });
+  t.after(() => pg.close());
+  await pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
+  await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+  const [{ id, world }] = (await pg.query("select character_id as id, world_id as world from vm_members where left_at is null")).rows;
+  const actor = { x: PLOT.x + 2, z: PLOT.z + 1 };
+  await pg.query("update vm_members set x = $2, z = $3, zone = 'over' where character_id = $1", [id, actor.x, actor.z]);
+  const fund = (def, n) => pg.query("select vm_put_item($1, $2, $3)", [id, def, n]);
+  const mutate = (action) => pg.transaction((tx) => changeHomestead(tx, id, actor, action));
+  const craft = (recipe) => pg.transaction((tx) => craftAtHomestead(tx, id, world, recipe));
+  const forge = snapPiece("base_forge", actor.x - 1, actor.z, 0);
+  const chest = snapPiece("chest", actor.x + 1, actor.z, 0);
+  const alchemy = snapPiece("base_alchemy", actor.x - 1, actor.z + 2, 0);
+  for (const def of ["mat_wood", "mat_stone", "mat_copper", "mat_iron", "mat_coal", "herb_marigold", "mat_fibre"]) await fund(def, 20);
+  await assert.rejects(craft("recipe_home_blade"), /Home Forge/);
+  await mutate({ type: "place", piece: { ...forge, tier: 2 } });
+  assert.equal(pieceTier((await loadHomestead(pg, id)).pieces[0]), 1);
+  await mutate({ type: "upgrade", key: pieceKey(forge) });
+  await assert.rejects(mutate({ type: "upgrade", key: pieceKey(forge) }), /already at tier 2/);
+  await mutate({ type: "place", piece: chest });
+  await mutate({ type: "place", piece: alchemy });
+  for (let i = 0; i < 4; i++) await mutate({ type: "deposit", key: pieceKey(chest), id: "mat_copper" });
+  await pg.query("delete from vm_items where character_id = $1 and def = 'mat_copper'", [id]);
+  const blade = await craft("recipe_home_blade");
+  assert.equal(blade.made, "wpn_home_forged_blade");
+  assert.ok(blade.items.some((s) => s.def === blade.made && s.equipped));
+  assert.deepEqual(blade.plot.chests[pieceKey(chest)], []);
+
+  await mutate({ type: "deposit", key: pieceKey(chest), id: "herb_marigold" });
+  await pg.query("delete from vm_items where character_id = $1 and def = 'herb_marigold'", [id]);
+  await fund("herb_marigold", 2);
+  await fund("cons_bandage", 4);
+  const inventory = async () => (await pg.query("select vm_items_json($1) as items", [id])).rows[0].items;
+  const before = await inventory();
+  const plot = await loadHomestead(pg, id);
+  await assert.rejects(craft("recipe_home_salve"), /only 4 healing items/);
+  assert.deepEqual(await inventory(), before);
+  assert.deepEqual(await loadHomestead(pg, id), plot);
+  const restored = new PGlite({ loadDataDir: await pg.dumpDataDir("gzip") });
+  t.after(() => restored.close());
+  assert.deepEqual(await loadHomestead(restored, id), plot);
+  assert.equal(pieceTier(plot.pieces[0]), 2);
+  assert.equal((await restored.query("select vm_count($1, 'wpn_home_forged_blade') as n", [id])).rows[0].n, 1);
 });
 
 for (const file of soloFiles) {

@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-base-stations: crafting at home
+
+- Added a Workbench, Forge, Anvil, Alchemy Table and Tanning Rack with gathered-material build and upgrade costs. New optional solo recipes require the matching station and tier and can draw from plot chests. Existing town recipes, main-quest requirements and backup framing are unchanged.
+- Base stations are single-player only; online recipes explain the lock. No realm changes. Realm ownership, proximity and atomic chest crafting are tracked in [#57](https://github.com/charliebrock2004/veymarch/issues/57).

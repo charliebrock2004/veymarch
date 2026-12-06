@@ -5,7 +5,7 @@ import { newerCodex, primeCodex } from "../game/data/codex";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
 import { type BuildAction, piecePoint } from "../game/systems/homestead";
-import { atHomesteadBench, changeHomestead, homesteadBed, loadHomestead } from "./homestead-save";
+import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, loadHomestead } from "./homestead-save";
 
 /**
  * Single player is a private world hosted inside the browser: the realm's own SQL
@@ -28,6 +28,7 @@ function hash(s: string) {
 export type SoloBackend = Backend & {
   loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
   changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
+  craftAtHomestead: (char: string, world: string, recipe: string) => ReturnType<typeof craftAtHomestead>;
   wakeAtHomestead: (char: string, world: string) => Promise<void>;
   /** The whole single player save (characters, worlds, codexes) as one file. */
   backup: () => Promise<Blob>;
@@ -194,6 +195,7 @@ export function soloBackend(): Promise<SoloBackend> {
       kind: "solo",
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
       changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
+      craftAtHomestead: (char, world, recipe) => run(() => pg.transaction((tx) => craftAtHomestead(tx, char, world, recipe))),
       rpc<T>(fn: string, args: Record<string, unknown>) {
         if (!API.has(fn)) return Promise.reject(new RealmError("Unknown function " + fn));
         const names = Object.keys(args).filter((k) => /^p_[a-z_]+$/.test(k));

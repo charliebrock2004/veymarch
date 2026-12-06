@@ -155,6 +155,21 @@ export function canMine(nodeTier: number, needSeal: string | null, toolTier: num
   return "";
 }
 
+export function recipeLevel(recipe: Pick<RecipeDef, "level">): number {
+  return recipe.level ?? 1;
+}
+
+export function craftList<R extends Pick<RecipeDef, "level">>(recipes: readonly R[], level: number, peek = 2): { open: R[]; next: R[] } {
+  const open = recipes.filter((r) => recipeLevel(r) <= level);
+  const next = recipes
+    .filter((r) => recipeLevel(r) > level)
+    .map((r, i) => [r, i] as const)
+    .sort((a, b) => recipeLevel(a[0]) - recipeLevel(b[0]) || a[1] - b[1])
+    .slice(0, peek)
+    .map(([r]) => r);
+  return { open, next };
+}
+
 export function recipeHint(recipe: RecipeDef, items: readonly Stack[]): string {
   return recipe.inputs
     .map((i) => `${item(i.id).name} ${countOf(items, i.id)}/${i.n}`)
