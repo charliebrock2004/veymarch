@@ -303,13 +303,17 @@ $$;
 -- What a level is worth (data/progression.ts statsFor): health always, breath once Ember is learned.
 create or replace function vm_sync_stats(p_char uuid) returns int
 language plpgsql security definer set search_path = public as $$
-declare v_l int;
+declare v_l int; v_max_hp int;
 begin
   select vm_level_of(xp) into v_l from vm_characters where id = p_char;
   if v_l is null then return null; end if;
-  update vm_characters set max_hp = 100 + 9 * (v_l - 1),
+  v_max_hp := 100 + 9 * (v_l - 1);
+  update vm_characters set max_hp = v_max_hp,
+                           hp = case when max_hp < v_max_hp then v_max_hp else hp end,
+                           last_hp_at = case when max_hp < v_max_hp then clock_timestamp() else last_hp_at end,
+                           hp_heal_overflow = case when max_hp < v_max_hp then 0 else hp_heal_overflow end,
                            mana_max = case when mana_max > 0 then 30 + 2 * (v_l - 1) else 0 end
-    where id = p_char and (max_hp <> 100 + 9 * (v_l - 1) or (mana_max > 0 and mana_max <> 30 + 2 * (v_l - 1)));
+    where id = p_char and (max_hp <> v_max_hp or (mana_max > 0 and mana_max <> 30 + 2 * (v_l - 1)));
   return v_l;
 end $$;
 
@@ -913,8 +917,8 @@ begin
     where world_id = p_world and character_id = p_char;
 end $$;
 
--- Sleeping on the bedroll moves the clock on (to morning, or by two hours), but only when nobody
--- else is in the world: in a shared world the clock belongs to everyone.
+-- Resting at the bedroll mends the character. The clock moves on (to morning, or by two hours)
+-- only when nobody else is in the world: in a shared world the clock belongs to everyone.
 create or replace function vm_rest(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_m vm_members; v_w vm_worlds; v_h real;
@@ -925,6 +929,9 @@ begin
   if v_m.zone <> 'over' or v_m.x is null or vm_dist(v_m.x, v_m.z, -7.4, -11.9) > 16 then raise exception 'Your bedroll is in Hearthfen'; end if;
   perform vm_tick(p_world);
   select * into v_w from vm_worlds where id = p_world;
+  perform vm_lock_char(p_char);
+  update vm_characters set hp = max_hp, last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now()
+    where id = p_char;
   if exists (select 1 from vm_members where world_id = p_world and character_id <> p_char and player_id <> p_player
              and left_at is null and last_seen > now() - interval '40 seconds') then
     return jsonb_build_object('hour', v_w.hour, 'day', v_w.day, 'slept', false);

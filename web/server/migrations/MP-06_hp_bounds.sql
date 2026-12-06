@@ -8,6 +8,22 @@ alter table vm_characters add column if not exists last_hp_at timestamptz not nu
 
 alter table vm_characters add column if not exists hp_heal_overflow double precision not null default 0;
 
+create or replace function vm_sync_stats(p_char uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_l int; v_max_hp int;
+begin
+  select vm_level_of(xp) into v_l from vm_characters where id = p_char;
+  if v_l is null then return null; end if;
+  v_max_hp := 100 + 9 * (v_l - 1);
+  update vm_characters set max_hp = v_max_hp,
+                           hp = case when max_hp < v_max_hp then v_max_hp else hp end,
+                           last_hp_at = case when max_hp < v_max_hp then clock_timestamp() else last_hp_at end,
+                           hp_heal_overflow = case when max_hp < v_max_hp then 0 else hp_heal_overflow end,
+                           mana_max = case when mana_max > 0 then 30 + 2 * (v_l - 1) else 0 end
+    where id = p_char and (max_hp <> v_max_hp or (mana_max > 0 and mana_max <> 30 + 2 * (v_l - 1)));
+  return v_l;
+end $$;
+
 create or replace function vm_save_health(p_char uuid, p_hp real, p_play int) returns void
 language plpgsql set search_path = public as $$
 declare v_c vm_characters; v_at timestamptz; v_cap double precision; v_hp real;
@@ -92,6 +108,29 @@ begin
     'hour', v_w.hour, 'day', v_w.day, 'flags', v_w.flags, 'boss', v_w.boss, 'now', now(),
     'lease', vm_lease_of(p_world, case when v_ok then v_zone else v_m.zone end),
     'online', (select count(*) from vm_members where world_id = p_world and last_seen > now() - interval '40 seconds'));
+end $$;
+
+create or replace function vm_rest(p_player uuid, p_secret text, p_world uuid, p_char uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_w vm_worlds; v_h real;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  select * into v_w from vm_worlds where id = p_world for update;
+  v_m := vm_member(p_world, p_char);
+  if v_m.zone <> 'over' or v_m.x is null or vm_dist(v_m.x, v_m.z, -7.4, -11.9) > 16 then raise exception 'Your bedroll is in Hearthfen'; end if;
+  perform vm_tick(p_world);
+  select * into v_w from vm_worlds where id = p_world;
+  perform vm_lock_char(p_char);
+  update vm_characters set hp = max_hp, last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now()
+    where id = p_char;
+  if exists (select 1 from vm_members where world_id = p_world and character_id <> p_char and player_id <> p_player
+             and left_at is null and last_seen > now() - interval '40 seconds') then
+    return jsonb_build_object('hour', v_w.hour, 'day', v_w.day, 'slept', false);
+  end if;
+  v_h := case when v_w.hour > 18 or v_w.hour < 6 then 6.6 else v_w.hour + 2 end;
+  update vm_worlds set hour = v_h, day = day + case when v_w.hour > 18 then 1 else 0 end, clock_at = now(), updated_at = now()
+    where id = p_world returning * into v_w;
+  return jsonb_build_object('hour', v_w.hour, 'day', v_w.day, 'slept', true);
 end $$;
 
 create or replace function vm_use(p_player uuid, p_secret text, p_char uuid, p_uid text) returns jsonb

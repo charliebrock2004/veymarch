@@ -44,7 +44,7 @@ export function buildHp(src = readFileSync(new URL("../schema.sql", here), "utf8
     "-- Safe to run more than once; no existing saved HP is changed.",
     "begin;",
     ...["last_hp_at", "hp_heal_overflow"].map((c) => cut(src, `alter table vm_characters add column if not exists ${c} `, /;\s*$/)),
-    ...["vm_save_health", "vm_heartbeat", "vm_use", "vm_died"].map((name) => cut(src, `create or replace function ${name}(`)),
+    ...["vm_sync_stats", "vm_save_health", "vm_heartbeat", "vm_rest", "vm_use", "vm_died"].map((name) => cut(src, `create or replace function ${name}(`)),
     "do $$\n" + cut(src, "declare f record; api text[] := array[", /^end \$\$;\s*$/),
     "commit;",
   ].join("\n\n") + "\n";

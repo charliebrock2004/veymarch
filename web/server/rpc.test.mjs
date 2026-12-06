@@ -126,6 +126,37 @@ test("MP-06 counts a consumed bandage once and caps both RPCs at max HP", async 
   assert.equal((await me(s)).hp, max, "wake still heals to max");
 });
 
+test("MP-06 saves bedroll healing both alone and when the shared clock does not move", async () => {
+  const s = await setup("Rested");
+  const rest = () => call("vm_rest", s.args);
+  await assert.rejects(rest(), /bedroll/);
+  const beatAtBed = (hp) => call("vm_heartbeat", { ...hpBeatArgs(s, hp), p_x: -7.4, p_z: -11.9 });
+  await beatAtBed(31);
+  assert.equal((await me(s)).hp, 31);
+  assert.equal((await rest()).slept, true);
+  assert.equal((await me(s)).hp, s.c.max_hp);
+  const other = await joiner(s.w, "Guest");
+  await call("vm_heartbeat", hpBeatArgs(other, 61));
+  await beatAtBed(42);
+  assert.equal((await me(s)).hp, 42);
+  assert.equal((await rest()).slept, false);
+  await beatAtBed(s.c.max_hp);
+  assert.equal((await me(s)).hp, s.c.max_hp);
+  const guest = await call("vm_character", { ...other.p, p_char: other.c.id });
+  assert.equal(guest.hp, 61);
+});
+
+test("MP-06 saves a full heal on level-up but not on XP within the same level", async () => {
+  const s = await setup("LevelHeal");
+  await call("vm_heartbeat", hpBeatArgs(s, 45));
+  assert.equal((await loot(s, "w1")).level, 1);
+  assert.equal((await me(s)).hp, 45);
+  assert.ok((await loot(s, "knm")).level > 1);
+  const c = await me(s);
+  assert.equal(c.max_hp, statsFor(c.level).maxHp);
+  assert.equal(c.hp, c.max_hp, "the XP-awarding RPC saves the same full heal as the client");
+});
+
 test("MP-06 migration and schema can rerun without resetting existing saved HP or its anchor", async () => {
   const { buildHp, FILE, HP_FILE } = await import("./migrations/build.mjs");
   const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
@@ -133,7 +164,10 @@ test("MP-06 migration and schema can rerun without resetting existing saved HP o
   assert.equal(migration, buildHp(schema), "run `node server/migrations/build.mjs`");
   const pg = new PGlite();
   try {
-    await pg.exec(schema.replace(/^alter table vm_characters add column if not exists (last_hp_at|hp_heal_overflow) .*;\n/gm, ""));
+    const old = schema
+      .replace(/^alter table vm_characters add column if not exists (last_hp_at|hp_heal_overflow) .*;\n/gm, "")
+      .replace(/^ +(?:hp|last_hp_at|hp_heal_overflow) = case when max_hp < v_max_hp .*\n/gm, "");
+    await pg.exec(old);
     await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
     await pg.exec(readFileSync(FILE, "utf8"));
     const q = async (sql, values = []) => (await pg.query(sql, values)).rows[0];
