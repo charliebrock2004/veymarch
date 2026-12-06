@@ -53,6 +53,8 @@ import { BEASTS, DEEDS, TIPS, freshCodex, loadCodex, saveCodex, type Codex } fro
 import { REMATCH, RUMOURS, rematchCrowns, cardView, charmKey, charms, trophies, trophyLines, nextRumour, placesView, remark, studyNext, studyNotes, studyRank } from "./data/renown.ts";
 import type { Card, Charm, PlaceView } from "./data/renown.ts";
 import { MARKS, RANK_NAMES, markBonuses, markBoon, markRank, markVs, marksView, type MarkView } from "./data/marks.ts";
+import { emptyHomestead, piecesNear, type Piece, type PieceKind } from "./systems/homestead";
+import type { SoloBackend } from "../net/solo";
 
 // ------------------------------------------------------------------ public types
 
@@ -196,6 +198,7 @@ export type GameApi = {
   learn: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
+  piecesNear: (kind: PieceKind | null, radius: number) => Piece[];
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -678,6 +681,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sa: StageA | null;
   };
   let online: Online | null = null;
+  let homestead = emptyHomestead();
   const soloSession = () => !online || online.realm.solo;
   /** changes with every new action, so other screens restart a repeated swing */
   let actionCount = 0;
@@ -5414,6 +5418,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function leaveOnline() {
+    homestead = emptyHomestead();
     const o = online;
     if (!o) return;
     void rpc("vm_heartbeat", { p_x: r2(P.x), p_z: r2(P.z), p_yaw: r2(P.yaw), p_dungeon: P.zone === "castle", p_zone: P.zone, p_hp: Math.max(1, Math.round(P.hp)), p_play: Math.floor(o.playAcc) })
@@ -5455,6 +5460,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   const api: GameApi = {
+    piecesNear: (kind, radius) => P.zone === "over" ? piecesNear(homestead, kind, P, radius) : [],
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
@@ -5713,6 +5719,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         names: new Set(w.members.filter((m) => m.online && m.character_id !== c.id).map((m) => m.character_id)),
       };
       room.aloneHint = !w.members.some((m) => m.online && m.character_id !== c.id);
+      if (realm.solo) (realm.backend as SoloBackend).loadHomestead(c.id).then((plot) => {
+        if (online?.room === room) homestead = plot;
+      }).catch(netError);
       room.onBundle = onBundle;
       room.onPeers = syncPeers;
       room.onStatus = () => push();

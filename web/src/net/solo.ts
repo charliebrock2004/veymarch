@@ -4,6 +4,8 @@ import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
+import { type BuildAction, piecePoint } from "../game/systems/homestead";
+import { atHomesteadBench, changeHomestead, homesteadBed, loadHomestead } from "./homestead-save";
 
 /**
  * Single player is a private world hosted inside the browser: the realm's own SQL
@@ -24,6 +26,9 @@ function hash(s: string) {
 }
 
 export type SoloBackend = Backend & {
+  loadHomestead: (char: string) => ReturnType<typeof loadHomestead>;
+  changeHomestead: (char: string, actor: { x: number; z: number }, action: BuildAction) => ReturnType<typeof changeHomestead>;
+  wakeAtHomestead: (char: string, world: string) => Promise<void>;
   /** The whole single player save (characters, worlds, codexes) as one file. */
   backup: () => Promise<Blob>;
   /** Replaces this device's single player save with a backup file. The page must be reloaded afterwards. */
@@ -187,6 +192,8 @@ export function soloBackend(): Promise<SoloBackend> {
     });
     const backend: SoloBackend = {
       kind: "solo",
+      loadHomestead: (char) => run(() => loadHomestead(pg, char)),
+      changeHomestead: (char, actor, action) => run(() => pg.transaction((tx) => changeHomestead(tx, char, actor, action))),
       rpc<T>(fn: string, args: Record<string, unknown>) {
         if (!API.has(fn)) return Promise.reject(new RealmError("Unknown function " + fn));
         const names = Object.keys(args).filter((k) => /^p_[a-z_]+$/.test(k));
@@ -197,6 +204,15 @@ export function soloBackend(): Promise<SoloBackend> {
         });
         return run(async () => {
           try {
+            if (fn === "vm_craft" && args.p_station === "bench" && typeof args.p_char === "string" && typeof args.p_world === "string") {
+              const point = await atHomesteadBench(pg, args.p_char, args.p_world);
+              if (point) return await pg.transaction(async (tx) => {
+                await tx.query("insert into vm_stations (id, kind, zone, x, z, r) values ('solo_homestead_bench', 'bench', 'over', $1, $2, 2.8)", [point.x, point.z]);
+                const res = await tx.query<{ r: T }>(sql, params);
+                await tx.query("delete from vm_stations where id = 'solo_homestead_bench'");
+                return (res.rows[0]?.r ?? null) as T;
+              });
+            }
             const res = await pg.query<{ r: T }>(sql, params);
             return (res.rows[0]?.r ?? null) as T;
           } catch (e) {
@@ -204,6 +220,14 @@ export function soloBackend(): Promise<SoloBackend> {
             throw new RealmError(err.message ?? String(e), err.code ?? "");
           }
         });
+      },
+      async wakeAtHomestead(char, world) {
+        await run(() => pg.transaction(async (tx) => {
+          const bed = homesteadBed(await loadHomestead(tx, char));
+          if (!bed) return;
+          const at = piecePoint(bed);
+          await tx.query("update vm_members set zone = 'over', dungeon = false, x = $3, z = $4, pos_at = now() where world_id = $1 and character_id = $2 and left_at is null", [world, char, at.x, at.z]);
+        }));
       },
       exec(sql, params = []) {
         return run(async () => (await pg.query(sql, params)).rows);
