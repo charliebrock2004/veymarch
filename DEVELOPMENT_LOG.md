@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — P0-11: saved zone restoration
+
+- World entry now loads the saved zone before using its coordinates. File import, Single Player Continue and online entry share this path; only an unknown or locked zone falls back to Hearthfen. No save format changed.
+- Browser smoke now imports all three solo fixtures through Save/Load and checks exact zone and coordinates, bag and recorded progression.

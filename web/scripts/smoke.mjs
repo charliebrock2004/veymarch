@@ -1,8 +1,10 @@
 // P0-06: title → new solo character → world → a swing that hurts a wolf → open a cache → reload → position and bag restored.
 //   node scripts/smoke.mjs [--url http://127.0.0.1:4173/] [--out dir]
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { arg, open } from "./lib/harness.mjs";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import { arg, open, tap } from "./lib/harness.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
@@ -66,6 +68,39 @@ try {
   check(faces[0] && faces[1], `offline reload draws with Cinzel and Alegreya Sans (${faces.join(", ")})`);
   await shot("offline");
   await h.ctx.setOffline(false);
+
+  // Import through the real Save/Load UI. Hold simulation on entry so we can compare exact saved coordinates.
+  const fixtures = new URL("../server/fixtures/e2e/solo/", import.meta.url);
+  const restoredUrl = new URL(page.url());
+  restoredUrl.search = "seed=1&fixed=1&hold=1";
+  for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".veyrsave")).sort()) {
+    const save = new URL(file, fixtures);
+    const want = JSON.parse(readFileSync(new URL(file.replace(/\.veyrsave$/, ".json"), fixtures), "utf8"));
+    const raw = readFileSync(save);
+    const pg = new PGlite({ loadDataDir: new Blob([raw.subarray(raw.indexOf(10, 9) + 1)]) });
+    const [saved] = (await pg.query("select x, z from vm_members where left_at is null").finally(() => pg.close())).rows;
+    await page.goto(restoredUrl.href);
+    await tap(page, /^Single Player/);
+    await tap(page, "Load from file");
+    await page.locator('input[accept=".veyrsave"]').setInputFiles(fileURLToPath(save));
+    await Promise.all([
+      page.waitForEvent("framenavigated", { predicate: (f) => f === page.mainFrame(), timeout: 120000 }),
+      tap(page, "Replace my save"),
+    ]);
+    await tap(page, /^Single Player/);
+    await tap(page, "Continue");
+    await tap(page, "Play");
+    await page.waitForFunction(() => window.__veyr?.state().mode === "play", null, { timeout: 120000 });
+    const { zone, x, z, items } = await V("state");
+    check(zone === want.zone && x === saved.x && z === saved.z, `${file}: ${zone} at (${x}, ${z}); expected ${want.zone} at (${saved.x}, ${saved.z})`);
+    check(JSON.stringify(items.sort()) === JSON.stringify(want.bag.sort()), `${file}: exact bag restored`);
+    const { level, xp } = await V("progress");
+    const { quests } = await V("objective");
+    check((want.level === undefined || level === want.level) && (want.xp === undefined || xp === want.xp) &&
+      Object.entries(want.quests ?? {}).every(([id, q]) => quests[id]?.s === q.s && !!quests[id]?.done === q.done),
+    `${file}: saved progression restored`);
+    await shot(file.replace(/\.veyrsave$/, ""));
+  }
 } catch (e) { fails.push("harness: " + e.message); console.log("FAIL harness: " + e.message); }
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
 check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);

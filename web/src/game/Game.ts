@@ -204,7 +204,7 @@ export type GameApi = {
   setMusicMuted: (m: boolean) => void;
   setVolume: (kind: "music" | "sfx", v: number) => void;
   /** Enters a persistent world with a server character (the result of vm_join / vm_enter). */
-  startOnline: (realm: Realm, enter: EnterJson) => void;
+  startOnline: (realm: Realm, enter: EnterJson, isCurrent: () => boolean) => Promise<void>;
 };
 
 // ------------------------------------------------------------------ progress flags
@@ -2468,8 +2468,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
   }
 
-  const chapterShut = (p: PortalDef) => !!p.chapter && !!online && !CHAPTER2_ONLINE;
-  const portalOpen = (p: PortalDef) => !chapterShut(p) && (!p.flag || !!worldFlags[p.flag]);
+  const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && !CHAPTER2_ONLINE;
+  const portalOpen = (p: PortalDef, shared?: boolean) => !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
   const shutText = (p: PortalDef) =>
     chapterShut(p) ? "Chapter II is not open in online worlds yet. Play it in Single Player while the realm is updated." : p.shut ?? "It will not open.";
   let travelling = false;
@@ -5429,6 +5429,22 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // ------------------------------------------------------------ public api
+  function savedZone(id: string, shared: boolean): ZoneId | null {
+    if (!Object.hasOwn(ZONES, id)) return null;
+    const target = id as ZoneId;
+    if (!zones.has(target) && !ZONE_BUILDERS[target]) return null;
+    const reachable = new Set<ZoneId>(["over"]);
+    for (const zone of reachable) {
+      if (zone === target) return zone;
+      for (const p of PORTALS) {
+        if (p.from !== zone || !portalOpen(p, shared)) continue;
+        if (p.id === "over_castle" && !flags.entered && !hasEdge()) continue;
+        reachable.add(p.to);
+      }
+    }
+    return null;
+  }
+
   function beginPlay() {
     buildInteracts();
     syncGear();
@@ -5447,7 +5463,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (online) online.runner = online.room.isRunner;
     spawnMobs();
     setZone(P.zone);
-    if (P.zone === "castle" && P.z > DUN.galleryZ1 && !flags.cookie) {
+    if (P.zone === "castle" && P.z > DUN.galleryZ1 && !flags.nursery && !flags.cookie) {
       P.x = dun!.anchors.nurseryDoor.x;
       P.z = dun!.anchors.nurseryDoor.z - 2;
     }
@@ -5602,7 +5618,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       localStorage.setItem("veyrmarch.muted.music", m ? "1" : "0");
       push();
     },
-    startOnline(realm, e) {
+    async startOnline(realm, e, isCurrent) {
+      if (disposed || !isCurrent()) return;
       audio.unlock();
       leaveOnline();
       const c = e.character;
@@ -5680,16 +5697,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lastShrine = null;
       for (const k of Object.keys(worldFlags)) delete worldFlags[k];
       for (const [f, on] of Object.entries(w.flags ?? {})) if (on) worldFlags[f] = true;
+      coldDue = false;
       if (mem.x !== null && mem.z !== null) {
-        P.x = mem.x;
-        P.z = mem.z;
-        P.yaw = mem.yaw;
-        P.zone = mem.zone && mem.zone in ZONES ? (mem.zone as ZoneId) : mem.dungeon ? "castle" : "over";
-        if (!zones.has(P.zone)) {
-          P.zone = "over";
-          P.x = SPAWN.x;
-          P.z = SPAWN.z;
+        const zone = savedZone(mem.zone ?? (mem.dungeon ? "castle" : "over"), !realm.solo);
+        if (zone && !zones.has(zone)) {
+          const ready = await ensureZone(zone);
+          if (disposed || !isCurrent()) return;
+          if (!ready) throw new Error(`Couldn't load ${ZONES[zone].name}. Try entering the world again.`);
         }
+        P.zone = zone ?? "over";
+        P.x = zone ? mem.x : SPAWN.x;
+        P.z = zone ? mem.z : SPAWN.z;
+        P.yaw = zone ? mem.yaw : SPAWN.yaw;
       } else {
         // first time in this world: wake by the bell, a step apart from whoever is already here
         coldDue = !BENCH && realm.solo && c.level <= 1 && !flags.talked && codex.falls === 0 && Object.keys(codex.k).length === 0;
@@ -5705,6 +5724,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           P.z = r.z;
         }
       }
+      P.y = groundAt(P.x, P.z);
       Object.assign(P, { dead: false, action: "none", kx: 0, kz: 0, vx: 0, vz: 0, stam: P.maxStam });
       const room = new Room(realm.backend, w.id, { id: c.id, name: c.name, look: c.look }, P.zone);
       online = {
