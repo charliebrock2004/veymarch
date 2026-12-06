@@ -932,7 +932,10 @@ export const SCENARIOS = [
     S.note("B took the quest and fought the king; only A's steps are followed one by one.");
   }],
   ["MPT-10d", "Two players see a grave named", async (S) => {
-    const two = S.P.slice(0, 2), id = "g_waste_maren";
+    const id = "g_waste_maren";
+    const host = await newPlayer(S.session, "Maren");
+    const guest = await newPlayer(S.session, "Osric", { code: host.code });
+    const two = [host, guest];
     const grave = async (p) => (await p.V("graves")).find((g) => g.id === id);
     await all(two, (p) => p.place("waste", -28, -114));
     await all(two, (p) => p.arrive("waste", -28, -114));
