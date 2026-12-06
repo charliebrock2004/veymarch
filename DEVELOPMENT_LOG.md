@@ -330,3 +330,5 @@
 - **Served.** `/basis/basis_transcoder.js`, `/basis/basis_transcoder.wasm` and the `/textures/*.ktx2` files return 200 from `veyrmarch.vercel.app`.
 - **Tested on production.** `node scripts/smoke.mjs --url https://veyrmarch.vercel.app/`: 12 of 12. `node scripts/measure-ktx2.mjs --url https://veyrmarch.vercel.app/ --runs 1` (HEADLESS, software-rendered; not device performance): flag off 44.62 MB in 35 scene textures, no KTX2 requests; flag on 19.29 MB, 6 KTX2 loads, 0 failures; transcoder blocked, all 6 fall back to the embedded images.
 - **Not tested.** No save from the previous build was loaded in this one (this release changes no save code). No realm character, no real device, no visual review of the KTX2 atlases. GX-B02 stays `partial`.
+
+### 2026-12-06 — MP-10: Desktop location-notice checks are quarantined under issue #45.
