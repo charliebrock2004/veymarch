@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — MP-05: realm-issued peer sessions
+
+- With Stage A enabled, realm-issued presence IDs replace client-chosen IDs. Receivers drop bundles unless the sender has matching presence and a current realm session. Realms without session support and clients without Stage A keep their existing behavior.
+- `web/server/migrations/MP-05_peer_sessions.sql` is additive, repeatable, and has not been applied to the live realm. Session IDs are public labels, not authenticated broadcast senders.

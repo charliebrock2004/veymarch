@@ -1,7 +1,7 @@
 // MP-01, MP-02, MP-03: the Stage A receiver rules, the sequence counters and the lease keeper.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { refuse, RULES, Seq, isSwing, mpA, type GuardCtx, type Sender } from "./events.ts";
+import { refuse, RULES, Seq, Sessions, isSwing, mpA, type GuardCtx, type Sender } from "./events.ts";
 import { Lease, LEASE, type ClaimJson, type LeaseHost } from "./runner.ts";
 
 const far = 1e9;
@@ -13,6 +13,26 @@ const ctx = (o: Partial<GuardCtx> = {}): GuardCtx => ({
 
 test("the flag is off unless localStorage says so (and off where there is no localStorage)", () => {
   assert.equal(mpA(), false);
+});
+
+test("MP-05 requires a live realm session AND matching presence", () => {
+  const sessions = new Sessions("self");
+  const peer = { ch: "character" };
+  assert.equal(sessions.allows("peer", peer, 999), false);
+  sessions.learn([{ cid: "peer", ch: peer.ch, ms: 1000 }], 1000);
+  assert.equal(sessions.allows("peer", peer, 1999), true);
+  assert.equal(sessions.allows("peer", undefined, 1999), false);
+  assert.equal(sessions.allows("peer", { ch: "other" }, 1999), false);
+  assert.equal(sessions.allows("unknown", peer, 1999), false);
+  assert.equal(sessions.allows("peer", peer, 2000), false);
+  sessions.learn([{ cid: "replacement", ch: peer.ch, ms: 1000 }], 2000);
+  assert.equal(sessions.allows("peer", peer, 2001), false);
+  assert.equal(sessions.allows("replacement", peer, 2001), true);
+});
+
+test("MP-05 does not change receiver behavior if the realm supplied no session", () => {
+  const sessions = new Sessions(undefined);
+  assert.equal(sessions.allows("legacy-connection", undefined, 50000), true);
 });
 
 for (const n of [2, 3, 4])

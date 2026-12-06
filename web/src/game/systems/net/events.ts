@@ -13,6 +13,28 @@ export function mpA(): boolean {
   }
 }
 
+export type PeerSession = { cid: string; ch: string; ms: number };
+
+/** No issued local session means the realm still uses the legacy protocol. */
+export class Sessions {
+  readonly cid: string | undefined;
+  private roster = new Map<string, { ch: string; until: number }>();
+
+  constructor(cid: string | undefined) {
+    this.cid = cid;
+  }
+
+  learn(list: PeerSession[], requestedAt: number) {
+    this.roster = new Map(list.map(({ cid, ch, ms }) => [cid, { ch, until: requestedAt + ms }]));
+  }
+
+  allows(cid: string, present: { ch: string } | undefined, now: number): boolean {
+    if (!this.cid) return true;
+    const session = this.roster.get(cid);
+    return !!session && session.ch === present?.ch && now < session.until;
+  }
+}
+
 /** MP-02: per-sender bundle counters and event ids. A bundle or event already applied is dropped. */
 export class Seq {
   /** bundles dropped as stale or replayed, and events dropped as duplicates */

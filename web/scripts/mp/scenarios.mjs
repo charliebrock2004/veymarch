@@ -91,6 +91,15 @@ export const SCENARIOS = [
     const ps = [S.A, S.B, C];
     const seen = await until(async () => (await all(ps, async (p) => (await p.online()).peers.filter((x) => x.visible && x.live).length)).every((n) => n === 2), { timeout: 15000 });
     S.check("all three see the other two", seen.ok, `${seen.ms} ms`);
+    if (process.env.MP_STAGE_A !== "0") {
+      const a = await S.A.net();
+      const sessions = await S.A.rpc("vm_peer_sessions");
+      const roster = new Map(sessions.map((s) => [s.ch, s.cid]));
+      S.check("presence IDs match the realm's current sessions", a.peers.length === 2 && [a, ...a.peers].every((p) => roster.get(p.ch ?? p.char) === p.cid));
+      await C.forge({ raw: { c: "unregistered-test-sender" } });
+      const dropped = await until(async () => (await S.A.net()).sessionDrops > a.sessionDrops, { timeout: 4000 });
+      S.check("bundles without a current session are dropped", dropped.ok, `${dropped.ms} ms`);
+    }
     // today's configured cap is Room.rate: 10 state bundles a second for two, 7 for three, 5 for four
     await sleep(1500);
     const before = ps.map((p) => p.msgs.out), t0 = Date.now();
