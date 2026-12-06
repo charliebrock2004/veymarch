@@ -390,3 +390,7 @@
 - Verified: TypeScript, 228 tests, production build, asset gate, and 14 smoke assertions. Inspected before/after captures at 1280×720, 390×844 and 844×390; checked menu access and motion lifecycle with `node scripts/title-perf.mjs`.
 - Standalone HEADLESS Chromium/SwiftShader, 180 samples each, mean/p95/max in ms: 1280×720 **0.083/0.200/0.800**; 390×844 **0.068/0.100/0.300**; 844×390 **0.104/0.200/0.300**. Measures the backdrop callback only (Three.js draw gated; async raster/compositing excluded), not device frame time. The run concurrent with smoke had one portrait maximum of 4.100 ms (p95 0.100 ms).
 - Not verified: physical devices and a connected online realm. No new assets or production changes.
+## 2026-12-06 — GP-new-items: mid- and late-game crafting
+
+- Added three weapon upgrades across tiers 5–7, a Grave Iron shield and a healing roast made from a new boar drop. The five recipes use existing stations and all visuals are reused or procedural.
+- Regenerated the realm seed. Catalog, realm crafting, and old-save/seed reapply checks passed in `npm test`; EC-00 output was identical before and after. Recipe level gates are tracked separately.

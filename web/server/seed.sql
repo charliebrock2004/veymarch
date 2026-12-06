@@ -96,7 +96,13 @@ insert into vm_item_defs (id, name, kind, stack, damage, tier, slot, moveset, he
   ('arm_gi_chest', 'Grave Iron Hauberk', 'armour', 1, 0, 7, 'chest', '', 0, false, 26, 'epic', 1000, ''),
   ('arm_gi_hands', 'Grave Iron Gauntlets', 'armour', 1, 0, 7, 'hands', '', 0, false, 10, 'epic', 450, ''),
   ('arm_gi_legs', 'Grave Iron Greaves', 'armour', 1, 0, 7, 'legs', '', 0, false, 18, 'epic', 700, ''),
-  ('arm_gi_feet', 'Grave Iron Sabatons', 'armour', 1, 0, 7, 'feet', '', 0, false, 10, 'epic', 450, '')
+  ('arm_gi_feet', 'Grave Iron Sabatons', 'armour', 1, 0, 7, 'feet', '', 0, false, 10, 'epic', 450, ''),
+  ('wpn_steel_spear', 'Steel Pike', 'weapon', 1, 24, 5, 'main', 'spear', 0, false, 0, 'uncommon', 260, 'spear'),
+  ('wpn_blackiron_mace', 'Black Iron Mace', 'weapon', 1, 30, 6, 'main', 'mace', 0, false, 0, 'rare', 720, 'mace'),
+  ('wpn_graveiron_dagger', 'Grave Iron Dirk', 'weapon', 1, 28, 7, 'main', 'knife', 0, false, 0, 'epic', 850, 'dagger'),
+  ('arm_gi_shield', 'Grave Iron Ward', 'armour', 1, 0, 7, 'off', 'shield', 0, false, 18, 'epic', 760, 'shield'),
+  ('mat_boar_haunch', 'Boar Haunch', 'mat', 99, 0, 0, 'none', '', 0, false, 0, 'uncommon', 4, ''),
+  ('cons_boar_roast', 'Herbed Boar Roast', 'consumable', 20, 0, 0, 'none', '', 90, false, 0, 'uncommon', 36, '')
 on conflict (id) do update set name = excluded.name, kind = excluded.kind, stack = excluded.stack, damage = excluded.damage, tier = excluded.tier, slot = excluded.slot, moveset = excluded.moveset, heal = excluded.heal, soulbound = excluded.soulbound, defence = excluded.defence, rarity = excluded.rarity, value = excluded.value, family = excluded.family;
 
 insert into vm_recipes (id, out_item, station, n) values
@@ -154,7 +160,12 @@ insert into vm_recipes (id, out_item, station, n) values
   ('recipe_ember_sword', 'wpn_ember_sword', 'enchanter', 1),
   ('recipe_bread', 'cons_bread', 'cook', 1),
   ('recipe_roast', 'cons_roast', 'cook', 1),
-  ('recipe_stew', 'cons_stew', 'cook', 1)
+  ('recipe_stew', 'cons_stew', 'cook', 1),
+  ('recipe_steel_spear', 'wpn_steel_spear', 'blacksmith', 1),
+  ('recipe_blackiron_mace', 'wpn_blackiron_mace', 'blacksmith', 1),
+  ('recipe_graveiron_dagger', 'wpn_graveiron_dagger', 'blacksmith', 1),
+  ('recipe_gi_shield', 'arm_gi_shield', 'armourer', 1),
+  ('recipe_boar_roast', 'cons_boar_roast', 'cook', 1)
 on conflict (id) do update set out_item = excluded.out_item, station = excluded.station, n = excluded.n;
 
 insert into vm_recipe_inputs (recipe, item, n) values
@@ -273,7 +284,22 @@ insert into vm_recipe_inputs (recipe, item, n) values
   ('recipe_roast', 'mat_meat', 1),
   ('recipe_stew', 'mat_meat', 2),
   ('recipe_stew', 'mat_wheat', 1),
-  ('recipe_stew', 'herb_marigold', 1)
+  ('recipe_stew', 'herb_marigold', 1),
+  ('recipe_steel_spear', 'mat_steel', 3),
+  ('recipe_steel_spear', 'mat_wood', 3),
+  ('recipe_steel_spear', 'mat_leather', 1),
+  ('recipe_blackiron_mace', 'mat_black_iron', 4),
+  ('recipe_blackiron_mace', 'mat_steel', 2),
+  ('recipe_blackiron_mace', 'mat_wood', 1),
+  ('recipe_graveiron_dagger', 'mat_grave_iron', 3),
+  ('recipe_graveiron_dagger', 'mat_black_iron', 1),
+  ('recipe_graveiron_dagger', 'mat_bone', 2),
+  ('recipe_gi_shield', 'mat_grave_iron', 4),
+  ('recipe_gi_shield', 'mat_black_iron', 1),
+  ('recipe_gi_shield', 'mat_leather', 2),
+  ('recipe_boar_roast', 'mat_boar_haunch', 1),
+  ('recipe_boar_roast', 'mat_wheat', 2),
+  ('recipe_boar_roast', 'herb_marigold', 2)
 on conflict (recipe, item) do update set n = excluded.n;
 
 insert into vm_trades (id, get_item, get_n) values
@@ -317,6 +343,7 @@ insert into vm_loot (kind, item, n, chance) values
   ('hound', 'mat_bone', 1, 0.4),
   ('boar', 'mat_meat', 2, 1),
   ('boar', 'mat_leather', 1, 0.6),
+  ('boar', 'mat_boar_haunch', 1, 0.5),
   ('blackwolf', 'mat_meat', 1, 0.6),
   ('blackwolf', 'mat_hound_hide', 1, 0.25),
   ('blackwolf', 'mat_bone', 1, 0.6),

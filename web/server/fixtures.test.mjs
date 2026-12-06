@@ -65,12 +65,23 @@ test("a save survives the schema and seed being applied over it again", async ()
   await load(db.pg, fx.tables);
   const rpc = rpcOn(db.pg);
   const before = await rpc("vm_character", { ...p, p_char: char });
+  const catalog = async () => (await db.pg.query(`
+    select l.n as drops, l.chance, i.heal, r.station, ri.n as needed
+    from vm_loot l
+    join vm_recipe_inputs ri on ri.item = l.item
+    join vm_recipes r on r.id = ri.recipe
+    join vm_item_defs i on i.id = r.out_item
+    where l.kind = 'boar' and l.item = 'mat_boar_haunch' and r.id = 'recipe_boar_roast'
+  `)).rows;
+  const recipeBefore = await catalog();
+  assert.deepEqual(recipeBefore, [{ drops: 1, chance: 0.5, heal: 90, station: "cook", needed: 1 }]);
   await db.pg.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
   await db.pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
   const after = await rpc("vm_character", { ...p, p_char: char });
   assert.deepEqual(after.quests, before.quests);
   assert.deepEqual(bag(after.items), bag(before.items));
   assert.equal(after.xp, before.xp);
+  assert.deepEqual(await catalog(), recipeBefore);
   await db.pg.close();
 });
 

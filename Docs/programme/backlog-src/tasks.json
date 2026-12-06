@@ -7310,6 +7310,11 @@
    "PR #2 (from PR #3)",
    "`npm run sim` reproduces the filed results, `RESULTS_2026-11-29_corrected.md`, exactly and prints crowns with caches, walls and bounties; pinned by snapshot tests and printed in CI. `--python` reproduces the first filing, `RESULTS_2026-11-29.md`, with the two faults of the Python model that the filed results put right"
   ],
+  "EC-02": [
+   "partial",
+   "feature/GP-new-items",
+   "Adds a tier-5 spear, tier-6 mace and tier-7 dagger, plus a Grave Iron shield and a boar drop used in a new healing meal. Catalog, realm crafting and old-save tests cover the expansion; EC-00 is unchanged. The full family-by-tier matrix and visual evidence remain open."
+  ],
   "P0-03a": [
    "partial",
    "PR #1 comment",

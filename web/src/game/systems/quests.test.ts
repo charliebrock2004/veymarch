@@ -96,6 +96,38 @@ test("levels and boss health scale sensibly", () => {
   assert.ok(bossHp(BOSSES.cookie, 4) < 380 * 4, "not four times");
 });
 
+test("new progression items have reachable recipes and preserve their tier trade-offs", () => {
+  for (const [out, station] of [
+    ["wpn_steel_spear", "blacksmith"], ["wpn_blackiron_mace", "blacksmith"],
+    ["wpn_graveiron_dagger", "blacksmith"], ["arm_gi_shield", "armourer"], ["cons_boar_roast", "cook"],
+  ]) {
+    const recipes = RECIPES.filter((r) => r.out === out);
+    assert.equal(recipes.length, 1, out);
+    assert.equal(recipes[0].station, station, out);
+    assert.ok(STATIONS.some((s) => s.kind === station && s.zone === "kingdom"), out);
+  }
+  for (const [id, previous, tier, family] of [
+    ["wpn_steel_spear", "wpn_iron_spear", 5, "spear"],
+    ["wpn_blackiron_mace", "wpn_iron_mace", 6, "mace"],
+    ["wpn_graveiron_dagger", "wpn_steel_dagger", 7, "dagger"],
+  ] as const) {
+    assert.equal(ITEMS[id].tier, tier);
+    assert.equal(ITEMS[id].family, family);
+    assert.ok(ITEMS[id].damage > ITEMS[previous].damage);
+  }
+  assert.ok(ITEMS.wpn_steel_spear.range > ITEMS.wpn_steel_sword.range);
+  assert.ok(ITEMS.wpn_graveiron_dagger.stamLight < ITEMS.wpn_graveiron_sword.stamLight);
+  assert.ok(ITEMS.wpn_graveiron_dagger.damage < ITEMS.wpn_graveiron_sword.damage);
+  assert.equal(ITEMS.arm_gi_shield.slot, "off");
+  assert.equal(ITEMS.arm_gi_shield.tier, ITEMS.arm_gi_chest.tier);
+  assert.ok(ITEMS.arm_gi_shield.defence > ITEMS.arm_steel_kite.defence);
+  assert.equal(ITEMS.mat_boar_haunch.kind, "mat");
+  assert.ok(MOB_SPAWNS.some(([, kind, , , zone]) => kind === "boar" && zone === "kingdom"));
+  assert.deepEqual(MOB_LOOT.boar.find(([id]) => id === "mat_boar_haunch"), ["mat_boar_haunch", 1, 0.5]);
+  assert.ok(RECIPES.find((r) => r.id === "recipe_boar_roast")?.inputs.some((i) => i.id === "mat_boar_haunch"));
+  assert.ok(ITEMS.cons_stew.heal < ITEMS.cons_boar_roast.heal && ITEMS.cons_boar_roast.heal < ITEMS.cons_greater_draught.heal);
+});
+
 // Between quests the HUD used to fall back to the old slice's "Walk the wheat · Harrenvale road,
 // to Castellan Voss", pointing outside Harrenvale and waiting on a flag nothing sets.
 const done = (...ids: string[]): QuestBook => Object.fromEntries(ids.map((id) => [id, { s: 9, b: 0, done: true }]));

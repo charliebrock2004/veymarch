@@ -181,6 +181,13 @@ const LIST: ItemDef[] = [
   armour("arm_gi_hands", "Grave Iron Gauntlets", "hands", 10, 7, 450, { rarity: "epic" }),
   armour("arm_gi_legs", "Grave Iron Greaves", "legs", 18, 7, 700, { rarity: "epic" }),
   armour("arm_gi_feet", "Grave Iron Sabatons", "feet", 10, 7, 450, { rarity: "epic" }),
+
+  weapon("wpn_steel_spear", "Steel Pike", "spear", 24, 2.8, 10, 20, 5, 260, { rarity: "uncommon", passive: "Reach: strikes from further away." }),
+  weapon("wpn_blackiron_mace", "Black Iron Mace", "mace", 30, 1.85, 11, 22, 6, 720, { rarity: "rare", passive: "Stun: heavy swings stagger longer." }),
+  weapon("wpn_graveiron_dagger", "Grave Iron Dirk", "dagger", 28, 1.6, 7, 14, 7, 850, { rarity: "epic" }),
+  armour("arm_gi_shield", "Grave Iron Ward", "off", 18, 7, 760, { moveset: "shield", family: "shield", rarity: "epic" }),
+  mat("mat_boar_haunch", "Boar Haunch", 4, 0, "uncommon"),
+  food("cons_boar_roast", "Herbed Boar Roast", 90, 36, { rarity: "uncommon" }),
 ];
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
@@ -249,6 +256,11 @@ export const RECIPES: RecipeDef[] = [
   { id: "recipe_bread", name: "Harrenvale Loaf", out: "cons_bread", station: "cook", inputs: [{ id: "mat_wheat", n: 3 }] },
   { id: "recipe_roast", name: "Roast Meat", out: "cons_roast", station: "cook", inputs: [{ id: "mat_meat", n: 1 }] },
   { id: "recipe_stew", name: "Hunter's Stew", out: "cons_stew", station: "cook", inputs: [{ id: "mat_meat", n: 2 }, { id: "mat_wheat", n: 1 }, { id: "herb_marigold", n: 1 }] },
+  { id: "recipe_steel_spear", name: "Steel Pike", out: "wpn_steel_spear", station: "blacksmith", inputs: [{ id: "mat_steel", n: 3 }, { id: "mat_wood", n: 3 }, { id: "mat_leather", n: 1 }] },
+  { id: "recipe_blackiron_mace", name: "Black Iron Mace", out: "wpn_blackiron_mace", station: "blacksmith", inputs: [{ id: "mat_black_iron", n: 4 }, { id: "mat_steel", n: 2 }, { id: "mat_wood", n: 1 }] },
+  { id: "recipe_graveiron_dagger", name: "Grave Iron Dirk", out: "wpn_graveiron_dagger", station: "blacksmith", inputs: [{ id: "mat_grave_iron", n: 3 }, { id: "mat_black_iron", n: 1 }, { id: "mat_bone", n: 2 }] },
+  { id: "recipe_gi_shield", name: "Grave Iron Ward", out: "arm_gi_shield", station: "armourer", inputs: [{ id: "mat_grave_iron", n: 4 }, { id: "mat_black_iron", n: 1 }, { id: "mat_leather", n: 2 }] },
+  { id: "recipe_boar_roast", name: "Herbed Boar Roast", out: "cons_boar_roast", station: "cook", inputs: [{ id: "mat_boar_haunch", n: 1 }, { id: "mat_wheat", n: 2 }, { id: "herb_marigold", n: 2 }] },
 ];
 
 export const DESCRIPTIONS: Record<string, string> = {
@@ -321,6 +333,12 @@ export const DESCRIPTIONS: Record<string, string> = {
   cons_bread: "Restores 30 health.",
   cons_roast: "Restores 42 health.",
   cons_stew: "Restores 75 health.",
+  wpn_steel_spear: "A narrow steel point on a long ash shaft.",
+  wpn_blackiron_mace: "Black iron flanges buckle the edges of a guard.",
+  wpn_graveiron_dagger: "A short grave iron blade for fighting up close.",
+  arm_gi_shield: "A shield of cold grave iron to match the Wasteland plate.",
+  mat_boar_haunch: "A cut from a wild boar. Roast it with wheat and marigold at a cooking fire.",
+  cons_boar_roast: "Restores 90 health.",
 };
 
 for (const d of LIST) {

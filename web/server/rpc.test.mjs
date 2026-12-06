@@ -578,6 +578,26 @@ test("B2 crafting needs a station of the recipe's kind nearby, in the same zone"
   assert.equal(count(r.items, "cons_bandage"), 3);
 });
 
+test("GP-new-items: the realm crafts and equips a Steel Pike at Holt's Smithy", async () => {
+  const s = await setup("Pikemaker");
+  await setXp(s.c.id, LEVEL_XP[5]);
+  const smith = STATIONS.find((x) => x.id === "hv_smith");
+  await place(s.c.id, s.w.id, smith.zone, smith.x, smith.z);
+  await give(s.c.id, "mat_steel", 3);
+  await give(s.c.id, "mat_wood", 4);
+  const craft = () => call("vm_craft", { ...s.args, p_recipe: "recipe_steel_spear", p_station: "blacksmith" });
+  await assert.rejects(craft(), /materials/);
+  assert.equal(count((await me(s)).items, "mat_steel"), 3);
+  await give(s.c.id, "mat_leather", 1);
+  const result = await craft();
+  assert.equal(result.made, "wpn_steel_spear");
+  assert.equal(result.n, 1);
+  assert.equal(result.items.find((i) => i.def === result.made)?.equipped, true);
+  assert.equal(count(result.items, "mat_steel"), 0);
+  assert.equal(count(result.items, "mat_wood"), 1);
+  assert.equal(count(result.items, "mat_leather"), 0);
+});
+
 test("B3 zones change only through an open door near where you last stood", async () => {
   const s = await setup("Traveller");
   assert.equal(s.entered.member.zone, "over");
