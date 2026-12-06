@@ -7,7 +7,7 @@ import { arg, open, OX } from "./lib/harness.mjs";
 
 const out = arg("out", "");
 if (out) mkdirSync(out, { recursive: true });
-const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 1280, height: 720 });
+const h = await open({ url: arg("url", "http://127.0.0.1:4173/"), width: 1280, height: 720, serviceWorkers: "block" });
 const { page, V } = h;
 const loading = page.locator(".vm-loading");
 const timeout = 120_000;
