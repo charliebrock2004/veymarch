@@ -1806,20 +1806,37 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     buildInteracts();
   }
 
+  function unloadBlocker(z: ZoneId, now = simNow()) {
+    if (!zoneUnloadEnabled) return "flag off";
+    if (!soloSession()) return "not solo";
+    if (mode !== "play") return "not playing";
+    if (z === "over" || z === "castle") return "protected zone";
+    if (z === P.zone) return "current zone";
+    if (zoneLoads.has(z)) return "zone load pending";
+    if (now - (lastZonePresent.get(z) ?? now) < 120_000) return "visited within 120s";
+    if (PORTALS.some((p) => (p.from === z && p.to === P.zone) || (p.to === z && p.from === P.zone))) return "adjacent zone";
+    if ([...(online?.remotes.values() ?? [])].some((r) => r.state.zone === z && r.live(performance.now()))) return "remote peer";
+    if (fakePeers.some((r) => r.state.zone === z)) return "fake peer";
+    for (const m of mobs) {
+      if (m.zone !== z) continue;
+      const key = mobKey.get(m);
+      if (!key) return "unkeyed mob";
+      if (m.alive && m.hp < m.max) return "damaged mob";
+      if (!m.alive && !deadMobs.has(key) && Number.isNaN(m.respawnT)) return "respawn timer unavailable";
+    }
+    if (allAdds().some((m) => m.zone === z)) return "add";
+    if ([...bosses.values()].some((b) => b.def.zone === z && b.st !== "dead" &&
+      (!(b.st === "dormant" || b.st === "idle") || b.fighting || b.hp < b.max))) return "engaged or damaged boss";
+    return "eligible";
+  }
+
   function unloadIdleZones() {
     if (zoneUnloadEnabled && soloSession() && mode === "play") {
       const now = simNow();
       lastZonePresent.set(P.zone, now);
       for (const z of zones.keys()) {
-        if (z === "over" || z === "castle" || z === P.zone || zoneLoads.has(z)) continue;
-        if (now - (lastZonePresent.get(z) ?? now) < 120_000) continue;
-        if (PORTALS.some((p) => (p.from === z && p.to === P.zone) || (p.to === z && p.from === P.zone))) continue;
-        if ([...(online?.remotes.values() ?? [])].some((r) => r.state.zone === z && r.live(performance.now()))) continue;
-        if (fakePeers.some((r) => r.state.zone === z)) continue;
-        if (mobs.some((m) => m.zone === z && (!mobKey.has(m) || (m.alive && (m.hp < m.max || m.aggro))))) continue;
-        if (allAdds().some((m) => m.zone === z)) continue;
-        if ([...bosses.values()].some((b) => b.def.zone === z && b.st !== "dead" &&
-          (!(b.st === "dormant" || b.st === "idle") || b.fighting || b.hp < b.max))) continue;
+        // Aggro and action state stop updating outside the current zone, so they are stale after the 120s leave gate.
+        if (unloadBlocker(z, now) !== "eligible") continue;
         unloadZone(z);
         break;
       }
@@ -5847,11 +5864,28 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
       bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
+      unloadWhy: () => {
+        const now = simNow();
+        return Object.fromEntries([...zones.keys()].map((z) => [z, unloadBlocker(z, now)]));
+      },
       /** geometries and textures in the scene by the owner of the mesh that uses them (README §5: shared, a zone, or untagged) */
       resources: () => {
         const geos = new Map<unknown, string>();
         const texs = new Map<unknown, string>();
+        const skeletons = new Set<THREE.Skeleton>();
+        const actorSkeletons = new Map<THREE.Object3D, Set<THREE.Skeleton>>();
         scene.traverse((o) => {
+          const sm = o as THREE.SkinnedMesh;
+          if (sm.isSkinnedMesh) {
+            skeletons.add(sm.skeleton);
+            let actor = sm.parent;
+            while (actor && actor.userData.cat !== "actor") actor = actor.parent;
+            if (actor) {
+              const used = actorSkeletons.get(actor) ?? new Set<THREE.Skeleton>();
+              used.add(sm.skeleton);
+              actorSkeletons.set(actor, used);
+            }
+          }
           const m = o as THREE.Mesh;
           if (!m.geometry) return;
           const w = tagOf(o).owner ?? "untagged";
@@ -5867,7 +5901,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           for (const w of map.values()) by[w] = (by[w] ?? 0) + 1;
           return by;
         };
-        return { zone: P.zone, loaded: [...zones.keys()], geometries: count(geos), textures: count(texs) };
+        const parentActors = new Map<THREE.Object3D, number>();
+        for (const actor of actorSkeletons.keys()) {
+          if (actor.parent) parentActors.set(actor.parent, (parentActors.get(actor.parent) ?? 0) + 1);
+        }
+        const perActor = [...actorSkeletons].map(([actor, used]) => ({
+          name: actor.name || "<unnamed>",
+          parent: actor.parent?.name || "<unnamed>",
+          actorsUnderParent: actor.parent ? parentActors.get(actor.parent) ?? 1 : 1,
+          beforeSkeletons: (actor.userData.skinBeforeShareSkeletons as number | undefined) ?? used.size,
+          skeletons: used.size,
+          boneOrderMismatches: (actor.userData.skinBoneOrderMismatches as unknown[] | undefined)?.length ?? 0,
+          boneSetMismatches: (actor.userData.skinBoneSetMismatches as unknown[] | undefined)?.length ?? 0,
+          graftBoneOrderMismatches: (actor.userData.skinGraftOrderMismatches as unknown[] | undefined)?.length ?? 0,
+          graftBoneSetMismatches: (actor.userData.skinGraftBoneSetMismatches as unknown[] | undefined)?.length ?? 0,
+          mismatchExamples: actor.userData.skinBoneOrderMismatches ?? [],
+          boneSetMismatchExamples: actor.userData.skinBoneSetMismatches ?? [],
+          graftMismatchExamples: actor.userData.skinGraftOrderMismatches ?? [],
+          graftBoneSetMismatchExamples: actor.userData.skinGraftBoneSetMismatches ?? [],
+        }));
+        const sharedParentGroups = [...parentActors.values()].filter((n) => n > 1);
+        return {
+          zone: P.zone, loaded: [...zones.keys()], geometries: count(geos), textures: count(texs),
+          skeletons: {
+            total: skeletons.size,
+            beforeShareTotal: perActor.reduce((n, a) => n + a.beforeSkeletons, 0),
+            sharedParentGroups: sharedParentGroups.length,
+            actorsUnderSharedParents: sharedParentGroups.reduce((n, a) => n + a, 0),
+            perActor,
+          },
+        };
       },
       /** the last finished frame, as the benchmark files it */
       benchFrame: () => {
