@@ -380,3 +380,7 @@
 - Tests run: `npx tsc --noEmit`, `npm test` (235/235, 7 new), `npm run build`, `npm run check:assets`, `node scripts/smoke.mjs` (12/12), `qa.mjs --seed 1 --fixed --quality low --w 960 --h 540` on main and on this branch (HEADLESS).
 - Results: seeded combat logs byte-identical before and after (6 blows, `4 4 6 5 9 6`).
 - Not done: trail, sounds and footsteps not switched to the accessor; the `hitAt` lint rule documented only (no ESLint; after CB-01); bosses (BS-00) not on the interface.
+## 2026-12-06 — MP-06: bounded shared-realm HP saves
+
+- Heartbeats accept damage and cap healing at server-timed passive regen plus consumed healing items, up to max HP. Overshoots are logged; old RPC signatures are unchanged.
+- SEC-10 and migration coverage live in `web/server/rpc.test.mjs`. The additive `web/server/migrations/MP-06_hp_bounds.sql` leaves existing HP in place and was not applied to production.

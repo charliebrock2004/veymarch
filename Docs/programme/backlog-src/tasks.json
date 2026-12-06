@@ -7270,6 +7270,11 @@
   "Q-07": "Unity re-evaluation report (plan \u00a79)"
  },
  "status": {
+  "MP-06": [
+   "done",
+   "feature/MP-06-hp-bounds",
+   "SEC-10 and legacy RPC coverage in rpc.test.mjs: decreases, timed regen, consumed heals, max HP, and re-applying schema and the additive MP-06 migration without changing saved health. Migration not applied to production"
+  ],
   "P0-02": [
    "done",
    "PR #2",

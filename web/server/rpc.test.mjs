@@ -63,6 +63,152 @@ const me = (s) => call("vm_character", { ...s.p, p_char: s.c.id });
 /** Let the next boss swing through the throttles. */
 const cool = (charId) => db.exec(`update vm_boss_hits set at = at - interval '2 seconds' where character_id = '${charId}'`);
 
+// ---- MP-06: saved health
+const hpBeatArgs = (s, hp) => ({ ...s.args, p_x: 1.5, p_z: -22, p_yaw: 0, p_hp: hp });
+const hpAnchor = (s, seconds) => db.pg.query(
+  "update vm_characters set last_hp_at = now() + $2 * interval '1 second' where id = $1",
+  [s.c.id, seconds],
+);
+
+test("MP-06 accepts passive regen at 2 HP/sec and an immediate decrease", async () => {
+  const s = await setup("Regen");
+  await call("vm_heartbeat", hpBeatArgs(s, 40));
+  await hpAnchor(s, -3);
+  await call("vm_heartbeat", hpBeatArgs(s, 46));
+  assert.equal((await me(s)).hp, 46);
+  await call("vm_heartbeat", hpBeatArgs(s, 1));
+  assert.equal((await me(s)).hp, 1);
+});
+
+test("MP-06 / SEC-10 clamps and logs an edited jump even when position is valid", async () => {
+  const s = await setup("Clamped");
+  await call("vm_heartbeat", hpBeatArgs(s, 35));
+  await hpAnchor(s, 60);
+  const args = hpBeatArgs(s, 100);
+  const notices = [];
+  await db.pg.exec("set client_min_messages = log");
+  try {
+    const keys = Object.keys(args).map((k, i) => `${k} => $${i + 1}`).join(", ");
+    const { rows } = await db.pg.query(`select vm_heartbeat(${keys}) as beat`, Object.values(args),
+      { onNotice: (notice) => notices.push(notice.message) });
+    assert.equal(rows[0].beat.ok, true);
+  } finally {
+    await db.pg.exec("reset client_min_messages");
+  }
+  assert.equal((await me(s)).hp, 35);
+  assert.ok(notices.some((m) => m.includes("reported 100, allowed 35")), notices.join("\n"));
+});
+
+test("MP-06 counts a consumed bandage once and caps both RPCs at max HP", async () => {
+  const s = await setup("Bandage");
+  const beat = (hp) => call("vm_heartbeat", hpBeatArgs(s, hp));
+  await beat(40);
+  await hpAnchor(s, 60);
+  await give(s.c.id, "cons_bandage", 2);
+  const uid = (await me(s)).items.find((i) => i.def === "cons_bandage").uid;
+  const use = () => call("vm_use", { ...s.p, p_char: s.c.id, p_uid: uid });
+  const used = await use();
+  assert.equal(used.heal, ITEMS.cons_bandage.heal);
+  assert.equal(count(used.items, "cons_bandage"), 1);
+  assert.equal((await me(s)).hp, 68, "the consume RPC still saves health immediately");
+  await beat(68);
+  assert.equal((await me(s)).hp, 68, "the next heartbeat can report the consumed heal");
+  await beat(96);
+  assert.equal((await me(s)).hp, 68, "reporting the same heal again cannot reuse it");
+  await hpAnchor(s, -12);
+  await beat(90);
+  const max = (await me(s)).max_hp;
+  await use();
+  assert.equal((await me(s)).hp, max);
+  await beat(max + 50);
+  assert.equal((await me(s)).hp, max);
+  await call("vm_died", s.args);
+  assert.equal((await me(s)).hp, max, "wake still heals to max");
+});
+
+test("MP-06 saves bedroll healing both alone and when the shared clock does not move", async () => {
+  const s = await setup("Rested");
+  const rest = () => call("vm_rest", s.args);
+  await assert.rejects(rest(), /bedroll/);
+  const beatAtBed = (hp) => call("vm_heartbeat", { ...hpBeatArgs(s, hp), p_x: -7.4, p_z: -11.9 });
+  await beatAtBed(31);
+  assert.equal((await me(s)).hp, 31);
+  assert.equal((await rest()).slept, true);
+  assert.equal((await me(s)).hp, s.c.max_hp);
+  const other = await joiner(s.w, "Guest");
+  await call("vm_heartbeat", hpBeatArgs(other, 61));
+  await beatAtBed(42);
+  assert.equal((await me(s)).hp, 42);
+  assert.equal((await rest()).slept, false);
+  await beatAtBed(s.c.max_hp);
+  assert.equal((await me(s)).hp, s.c.max_hp);
+  const guest = await call("vm_character", { ...other.p, p_char: other.c.id });
+  assert.equal(guest.hp, 61);
+});
+
+test("MP-06 a saved bedroll position does not permit healing after leaving", async () => {
+  const s = await setup("LeftBedroll");
+  const beat = () => call("vm_heartbeat", { ...hpBeatArgs(s, 31), p_x: -7.4, p_z: -11.9 });
+  assert.equal((await beat()).ok, true);
+  assert.equal((await me(s)).hp, 31);
+  await call("vm_leave", s.args);
+  await assert.rejects(call("vm_rest", s.args), /not active/i);
+  assert.equal((await me(s)).hp, 31);
+  assert.equal((await beat()).ok, true);
+  await call("vm_rest", s.args);
+  assert.equal((await me(s)).hp, s.c.max_hp);
+});
+
+test("MP-06 saves a full heal on level-up but not on XP within the same level", async () => {
+  const s = await setup("LevelHeal");
+  await call("vm_heartbeat", hpBeatArgs(s, 45));
+  assert.equal((await loot(s, "w1")).level, 1);
+  assert.equal((await me(s)).hp, 45);
+  assert.ok((await loot(s, "knm")).level > 1);
+  const c = await me(s);
+  assert.equal(c.max_hp, statsFor(c.level).maxHp);
+  assert.equal(c.hp, c.max_hp, "the XP-awarding RPC saves the same full heal as the client");
+});
+
+test("MP-06 migration and schema can rerun without resetting existing saved HP or its anchor", async () => {
+  const { buildHp, FILE, HP_FILE } = await import("./migrations/build.mjs");
+  const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const migration = readFileSync(HP_FILE, "utf8");
+  assert.equal(migration, buildHp(schema), "run `node server/migrations/build.mjs`");
+  const pg = new PGlite();
+  try {
+    const old = schema
+      .replace(/^alter table vm_characters add column if not exists (last_hp_at|hp_heal_overflow) .*;\n/gm, "")
+      .replace(/^ +(?:hp|last_hp_at|hp_heal_overflow) = case when max_hp < v_max_hp .*\n/gm, "");
+    await pg.exec(old);
+    await pg.exec(readFileSync(new URL("./seed.sql", import.meta.url), "utf8"));
+    await pg.exec(readFileSync(FILE, "utf8"));
+    const q = async (sql, values = []) => (await pg.query(sql, values)).rows[0];
+    const secret = "before-hp-bounds-0123456789abcdef";
+    const { id: playerId } = await q("select vm_register($1) as id", [secret]);
+    const { c } = await q("select vm_create_character($1, $2, 'BeforeHP', '{}') as c", [playerId, secret]);
+    const { w } = await q("select vm_create_world($1, $2, 'Before HP') as w", [playerId, secret]);
+    const args = [playerId, secret, w.id, c.id];
+    await q("select vm_enter($1, $2, $3, $4)", args);
+    await q("select vm_heartbeat($1, $2, $3, $4, 1.5, -22, 0, false, 57)", args);
+    const saved = () => q("select hp, last_hp_at from vm_characters where id = $1", [c.id]);
+    await pg.exec(migration);
+    const before = await saved();
+    assert.equal(before.hp, 57);
+    assert.ok(before.last_hp_at);
+    await pg.exec(migration);
+    await pg.exec(schema);
+    await pg.exec(schema);
+    assert.deepEqual(await saved(), before);
+    await q("update vm_characters set last_hp_at = now() + interval '1 minute' where id = $1", [c.id]);
+    const { beat } = await q("select vm_heartbeat($1, $2, $3, $4, 1.5, -22, 0, false, 100) as beat", args);
+    assert.equal(beat.ok, true);
+    assert.equal((await saved()).hp, 57);
+  } finally {
+    await pg.close();
+  }
+});
+
 test("a code joins a second player into the same persistent world", async () => {
   const a = await player();
   const b = await player();
