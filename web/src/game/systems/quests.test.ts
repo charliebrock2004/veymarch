@@ -100,7 +100,8 @@ test("the new Hearthfen jobs are offered at their levels after the bell and use 
     assert.equal(q.level, level);
     assert.equal(canStart({}, q, level), false);
     assert.equal(canStart(afterBell, q, level - 1), false);
-    const offer = npcBusiness(afterBell, giver, level, ctx());
+    assert.equal(npcBusiness(afterBell, giver, level, ctx()), null);
+    const offer = npcBusiness(afterBell, giver, level, ctx({ act1Missions: true }));
     assert.equal(offer?.kind === "offer" && offer.quest.id, id);
     assert.deepEqual(q.steps.map((step) => step.k), steps);
     for (const step of q.steps) {
@@ -112,7 +113,7 @@ test("the new Hearthfen jobs are offered at their levels after the bell and use 
       if (step.k === "kill") assert.ok(MOB_SPAWNS.filter(([, kind, , , zone]) => kind === step.kind && zone === "over").length >= step.n!);
     }
   }
-  assert.equal(npcBusiness(afterBell, "corrin", 2, ctx()), null, "Corrin's barter remains available");
+  assert.equal(npcBusiness(afterBell, "corrin", 2, ctx({ act1Missions: true })), null, "Corrin's barter remains available");
   assert.equal(SHOPS.some((shop) => shop.keeper === "bramble"), false);
 });
 

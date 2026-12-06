@@ -89,6 +89,16 @@ test("a pre-mission Act I save keeps its road progress and can take Hearthfen wo
       assert.deepEqual(result.rows, [{ def: QUESTS.find((q) => q.id === id) }]);
       assert.equal(before.quests[id], undefined);
     }
+    await pg.exec("delete from vm_quests where id in ('q_first_hearth', 'q_stilt_camp', 'q_bridge_timber')");
+    assert.deepEqual((await pg.query("select to_regprocedure('vm_act1_missions()') as probe")).rows, [{ probe: null }]);
+    const migration = readFileSync(new URL("./migrations/GP-missions-act1.sql", import.meta.url), "utf8");
+    await pg.exec(migration);
+    await pg.exec(migration);
+    assert.deepEqual((await pg.query("select vm_act1_missions() as available")).rows, [{ available: true }]);
+    for (const id of ["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]) {
+      const migrated = await pg.query("select def from vm_quests where id = $1", [id]);
+      assert.deepEqual(migrated.rows, [{ def: QUESTS.find((q) => q.id === id) }]);
+    }
     await rpc("vm_enter", { ...p, p_world: world, p_char: char });
     const result = await rpc("vm_quest", { ...p, p_world: world, p_char: char, p_quest: "q_first_hearth", p_op: "start" });
     assert.deepEqual(result.quests, { ...before.quests, q_first_hearth: { s: 0, b: 0, done: false } });
