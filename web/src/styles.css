@@ -975,6 +975,16 @@ input {
   width: 46px;
   height: 46px;
 }
+.vm-steed {
+  right: 182px;
+  bottom: 12px;
+  width: 46px;
+  height: 46px;
+}
+.vm-steed.is-on {
+  color: #ffd27a;
+  box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.85), 0 0 14px rgba(var(--gold-rgb), 0.45);
+}
 .vm-lock.is-on {
   color: #ffb070;
   box-shadow: 0 0 0 2px rgba(255, 130, 70, 0.85), 0 0 14px rgba(255, 120, 60, 0.55);
