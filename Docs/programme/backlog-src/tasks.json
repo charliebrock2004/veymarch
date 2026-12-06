@@ -7327,9 +7327,9 @@
  },
  "status": {
   "GP-base-stations": [
-   "partial",
+   "done",
    "feature/GP-base-stations",
-   "Station and tier gating, chest consumption/rollback and old/updated save fixtures pass. Campaign simulation equals baseline. Realm support is tracked in issue #57."
+   "Headless SwiftShader: placed a Forge and chest in the build UI and crafted a Hearthforged Blade using stored copper. Unit and save fixture tests cover station, tier, online lock, chest consumption and rollback. Campaign simulation equals baseline. Realm support is tracked in issue #57."
   ],
   "GP-building": [
    "partial",
