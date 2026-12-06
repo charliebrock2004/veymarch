@@ -37,6 +37,37 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  // Test harness only: a character that has finished Chapter I (every quest that does not wait on The Black Keep
+  // done and paid, level 14) in a world where Finlay has fallen, so a test can begin at the Chapter II road.
+  // With `content: 1` it instead takes the Chapter II rows out, to stand for a realm seeded before Chapter II.
+  if (req.method === "POST" && req.url === "/dev/chapter") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      try {
+        const { char, world, content } = JSON.parse(body);
+        if (content === 1) await db.pg.exec("delete from vm_quests where id in ('q_wasteland', 'q_last_rites')");
+        if (char) {
+          await db.pg.query(
+            `update vm_characters c set xp = greatest(c.xp, 8840), updated_at = now(),
+               quests = c.quests || coalesce((select jsonb_object_agg(q.id, jsonb_build_object('s', jsonb_array_length(q.def->'steps'), 'b', 0, 'done', true))
+                                               from vm_quests q where not coalesce(q.def->'requires', '[]'::jsonb) ? 'q_keep'), '{}'::jsonb)
+             where c.id = $1::uuid`, [char]);
+          await db.pg.query("select vm_sync_stats($1::uuid)", [char]);
+        }
+        if (world) await db.pg.query(
+          `update vm_worlds set flags = flags || '{"finlay": true}'::jsonb,
+                                boss = jsonb_set(boss, '{finlay}', coalesce(boss->'finlay', '{}'::jsonb) || '{"dead": true, "hp": 0}'::jsonb)
+           where id = $1::uuid`, [world]);
+        res.writeHead(200, { ...cors, "content-type": "application/json" });
+        res.end("{}");
+      } catch (e) {
+        res.writeHead(400, cors);
+        res.end(String(e?.message ?? e));
+      }
+    });
+    return;
+  }
   // Test harness only (this server never runs in production): put a character's saved position
   // somewhere, as if it had walked there, so a test can skip the walk.
   if (req.method === "POST" && req.url === "/dev/place") {

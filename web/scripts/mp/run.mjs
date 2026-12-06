@@ -48,7 +48,8 @@ for (const [id, title, fn] of SCENARIOS) {
   await Promise.all(S.P.map((p) => p.clearModals()));
   const c0 = counters(), s0 = Date.now();
   waits.slept = 0; waits.timedOut = [];
-  const limit = (long ? 600 : 240) * 1000;
+  // MPT-23 plays a whole chapter (seven quest steps and a boss): it gets the long limit
+  const limit = (long || id === "MPT-23" ? 600 : 240) * 1000;
   let timer;
   try {
     await Promise.race([fn(S), new Promise((_, rej) => (timer = setTimeout(() => rej(new Error(`scenario exceeded ${limit / 1000} s`)), limit)))]);

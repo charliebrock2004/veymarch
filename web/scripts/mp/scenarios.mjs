@@ -787,4 +787,125 @@ export const SCENARIOS = [
     S.check("quests are as left", same(after[0].quests, before[0].quests) && same(after[1].quests, before[1].quests));
     S.P = [A, C];
   }],
+  ["MPT-23", "Chapter II online", async (S) => {
+    const [A, B] = S.P, id = "grave_king", two = [A, B];
+    const quest = async (p, q) => (await p.character()).quests?.[q] ?? null;
+    const content = async (p) => (await p.V("chapter"))?.content;
+    const road = async (p, portal) => (await p.V("chapter", portal))?.portal;
+    /** Stands at a road's mouth and uses it, as a player does; resolves once the client and the server both have the far zone. */
+    const take = async (p, from, x, z, to) => {
+      await p.teleport(from, x, z);
+      const went = await until(async () => { await p.V("interact"); await sleep(250); return (await p.state()).zone === to; }, { timeout: 20000, every: 300 });
+      if (!went.ok) return { ok: false, why: `still in ${(await p.state()).zone}; prompt: ${JSON.stringify(await p.V("prompt"))}` };
+      await p.V("beat");
+      const at = (await p.rpc("vm_enter")).member.zone;
+      return { ok: at === to, why: `client in ${to} after ${went.ms} ms; the server has ${at}` };
+    };
+    /** Kills n foes of a kind the way a player does: beside each, struck through the game's own hit path
+     *  (when another client runs the zone the blows travel as `hit` events, which that client caps at 80 each). */
+    const slay = async (p, zone, kind, n, key = null) => {
+      const felled = new Set();
+      for (let tries = 0; felled.size < n && tries < n * 4; tries++) {
+        const me = await p.state();
+        const m = (await p.V("zoneMobs", zone)).filter((x) => x.alive && !felled.has(x.key) && (key ? x.key === key : x.k === kind)).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+        if (!m) { await sleep(1500); continue; }
+        for (let h = 0; h < 60; h++) {
+          const now = (await p.V("zoneMobs", zone)).find((x) => x.key === m.key);
+          if (!now || !now.alive) { felled.add(m.key); break; }
+          // placed on the server too: a kill is only paid to someone the server has near the foe's ground
+          if (h % 8 === 0) await p.teleport(zone, now.x - OX[zone], now.z - 1.2);
+          await p.V("hitMob", m.k, 80);
+          await sleep(180);
+        }
+      }
+      return felled.size;
+    };
+
+    // ---- the start: both at the end of q_keep, on a realm that says it holds Chapter II
+    await asleep(S.P, id).catch(() => {});
+    await all(two, (p, i) => p.teleport("keep", -2 + i * 4, 120));
+    await S.stack.dev("chapter", { char: A.char, world: A.world });
+    await S.stack.dev("chapter", { char: B.char });
+    await all(two, (p) => p.closeTab());
+    await all(two, (p) => p.reopen());
+    await all(two, (p) => p.V("god", true));
+    const before = await all(two, async (p) => ({ items: sortItems(await p.character()), keep: await quest(p, "q_keep"), enter: await p.rpc("vm_enter") }));
+    S.check("characters stand at the end of q_keep in a world where Finlay has fallen", before.every((b) => b.keep?.done === true && b.enter.world.flags.finlay === true && !b.enter.character.quests.q_wasteland),
+      before.map((b) => `q_keep done ${b.keep?.done}, level ${b.enter.character.level}`).join("; "));
+    const caps = await all(two, content);
+    S.check("the realm reports content 2 on enter and on every heartbeat, and the client holds it", before.every((b) => b.enter.content === 2) && caps.every((c) => c === 2) && (await A.rpc("vm_heartbeat", { p_x: OX.keep, p_z: 120, p_yaw: 0, p_zone: "keep", p_hp: 100, p_play: 0 })).content === 2,
+      `enter ${before.map((b) => b.enter.content)}, clients ${caps}`);
+
+    // ---- the Chapter II road
+    const gate0 = await all(two, (p) => road(p, "keep_waste"));
+    S.check("the Chapter II road is open to both", gate0.every((g) => g?.open === true && g.chapter === false), gate0.map((g) => JSON.stringify(g)).join("; "));
+    const down = [await take(A, "keep", 0, 139.5, "waste"), await take(B, "keep", 0, 139.5, "waste")];
+    S.check("both go down into the Wasteland by the road, and the server agrees", down.every((d) => d.ok), down.map((d) => d.why).join("; "));
+
+    // ---- Brother Caldus offers The Grave King
+    const offered = [];
+    for (const p of two) {
+      const n = await p.V("npc", "caldus");
+      if (!n) { offered.push({ ok: false, why: "no Caldus in this client's Wasteland" }); continue; }
+      await p.V("teleport", n.x + 1.4, n.z + 1.4, "waste");
+      await p.V("beat");
+      const got = await until(async () => { await p.V("interact"); await sleep(350); return !!(await quest(p, "q_wasteland")); }, { timeout: 30000, every: 300 });
+      offered.push({ ok: got.ok, why: got.ok ? `taken from Caldus in ${got.ms} ms` : `not offered: ${JSON.stringify((await p.state()).mode)}` });
+    }
+    S.check("q_wasteland is offered by Caldus and both take it", offered.every((o) => o.ok), offered.map((o) => o.why).join("; "));
+
+    // ---- the steps, in order, each passed by the server (A plays them; the client steps the quest itself)
+    const at = async (p, s, timeout = 30000) => until(async () => ((await quest(p, "q_wasteland"))?.s ?? -1) >= s, { timeout, every: 500 });
+    const s2 = await (async () => {
+      const n = await A.V("npc", "caldus");
+      await A.V("teleport", n.x + 1.4, n.z + 1.4, "waste");
+      return until(async () => { await A.V("interact"); await sleep(350); return ((await quest(A, "q_wasteland"))?.s ?? 0) >= 2; }, { timeout: 40000, every: 300 });
+    })();
+    S.check("steps 1 and 2 pass: reach the Wasteland, speak to the priest", s2.ok, `step ${(await quest(A, "q_wasteland"))?.s} after ${s2.ms} ms`);
+    const sk = await slay(A, "waste", "skeleton", 6);
+    const s3 = await at(A, 3);
+    S.check("step 3 passes: six skeletons laid to rest, counted by the server", sk === 6 && s3.ok, `${sk} killed; step ${(await quest(A, "q_wasteland"))?.s}`);
+    const nc = await slay(A, "waste", "necromancer", 2);
+    const s4 = await at(A, 4);
+    S.check("step 4 passes: two necromancers silenced", nc === 2 && s4.ok, `${nc} killed; step ${(await quest(A, "q_wasteland"))?.s}`);
+    const shut = await road(B, "waste_citadel");
+    const conf = await slay(A, "waste", "grave_confessor", 1, "wgc");
+    const opened = await until(async () => (await all(two, (p) => p.net())).every((n) => n.flags.citadel_gate === true), { timeout: 20000, every: 300 });
+    const s5 = await at(A, 5);
+    S.check("step 5 passes: the Confessor falls, the server opens the bone gate and both clients see it", shut?.open === false && conf === 1 && opened.ok && s5.ok && (await A.rpc("vm_enter")).world.flags.citadel_gate === true,
+      `gate before: ${JSON.stringify(shut)}; both saw it open ${opened.ms} ms after; step ${(await quest(A, "q_wasteland"))?.s}`);
+    const into = [await take(A, "waste", 0, 137, "citadel"), await take(B, "waste", 0, 137, "citadel")];
+    const s6 = await at(A, 6);
+    S.check("step 6 passes: both enter the Dead Citadel through the gate", into.every((d) => d.ok) && s6.ok, into.map((d) => d.why).join("; ") + `; step ${(await quest(A, "q_wasteland"))?.s}`);
+
+    // ---- the Grave King
+    await intoArena(two, id);
+    const woke = await fightOn(two, id, 60000);
+    const max0 = (await serverBoss(A, id))?.max;
+    let dead = false;
+    for (let i = 0; i < 400 && !dead; i++) {
+      await A.V("strike", id, 60); await B.V("strike", id, 60);
+      await sleep(300);
+      if (i % 5 === 4) dead = !!(await serverBoss(A, id))?.dead;
+    }
+    S.check("the Grave King wakes for two, with two fighters' health, and falls to them", woke.ok && max0 === bossHp(BOSS[id], 2) && dead, `woke ${woke.ok} (${woke.ms} ms); max ${max0}, expected ${bossHp(BOSS[id], 2)}; dead ${dead}`);
+    const done = await until(async () => (await quest(A, "q_wasteland"))?.done === true, { timeout: 60000, every: 500 });
+    const after = await all(two, async (p) => ({ items: sortItems(await p.character()), c: await p.character(), enter: await p.rpc("vm_enter") }));
+    const count = (items, def) => Number(items.find((x) => x.startsWith(def + ":"))?.split(":")[1] ?? 0);
+    const drops = ["wpn_grave_blade", "wpn_soulbreaker_pick", "key_crown_shard"];
+    S.check("the boss pays each fighter once: the blade, the pick and the crown shard", after.every((a, i) => drops.every((d) => count(a.items, d) - count(before[i].items, d) === 1)) && after[0].enter.world.flags.grave_king === true,
+      after.map((a, i) => drops.map((d) => `${d} +${count(a.items, d) - count(before[i].items, d)}`).join(", ")).join("; "));
+    const bossXp = 4200, bossCr = 1000, qXp = 3000, qCr = 800;
+    const xpA = after[0].c.xp - before[0].enter.character.xp, crA = count(after[0].items, "coin_crown") - count(before[0].items, "coin_crown");
+    S.check("step 7 passes and q_wasteland pays its reward once", done.ok && xpA >= bossXp + qXp && crA >= bossCr + qCr && count(after[0].items, "cons_last_rites") - count(before[0].items, "cons_last_rites") >= 3,
+      `done ${done.ok} (${done.ms} ms); xp +${xpA} (boss ${bossXp} + quest ${qXp} + kills), crowns +${crA} (boss ${bossCr} + quest ${qCr} + loot), last rites (3 from the quest, more from the dead) +${count(after[0].items, "cons_last_rites") - count(before[0].items, "cons_last_rites")}`);
+    const again = await A.rpc("vm_quest", { p_quest: "q_wasteland", p_op: "step" }).then(() => "accepted", (e) => String(e?.message ?? e));
+    S.check("a second claim is refused", /done/i.test(again), again);
+    const kept = after.map((a, i) => before[i].items.filter((x) => !x.startsWith("coin_crown:")).every((x) => count(a.items, x.split(":")[0]) >= Number(x.split(":")[1])));
+    S.check("everything carried before Chapter II is still carried", kept.every(Boolean), before.map((b, i) => `${b.items.length} stacks before, ${after[i].items.length} after`).join("; "));
+    const end = await until(async () => { if ((await A.state()).mode === "end") return true; await A.clearModals(); return false; }, { timeout: 30000, every: 500 });
+    S.check("the Grave King ending plays for the one who finished the quest", end.ok, `mode ${(await A.state()).mode}`);
+    S.note("Naming the dead (the Wasteland graves) stays single-player only: it is not part of this walkthrough.");
+    S.note("B took the quest and fought the king; only A's steps are followed one by one.");
+  }],
 ];

@@ -167,7 +167,11 @@ export const CACHES: Record<string, [string, number][]> = Object.fromEntries(CAC
  * World flags a player may set (doors, levers, puzzles), and what must be true first.
  * Boss flags are set only by the boss falling; the causeway only by the Castellan's quest.
  */
-export type WorldFlagRule = { flag: string; needsMob?: string; needsFlag?: string };
+export type WorldFlagRule = {
+  flag: string; needsMob?: string; needsFlag?: string;
+  /** no lever to pull: the client that is paid for the keeper's death asks for the flag there and then */
+  onKill?: true;
+};
 
 export const WORLD_FLAGS: WorldFlagRule[] = [
   { flag: "slab" },
@@ -181,5 +185,5 @@ export const WORLD_FLAGS: WorldFlagRule[] = [
   { flag: "armoury", needsMob: "kk1" },
   { flag: "crypt", needsFlag: "armoury" },
   // the Wasteland: the bone gate opens when the Grave Confessor falls
-  { flag: "citadel_gate", needsMob: "wgc" },
+  { flag: "citadel_gate", needsMob: "wgc", onKill: true },
 ];

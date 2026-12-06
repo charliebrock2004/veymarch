@@ -2,7 +2,7 @@ import { createPerfHud } from "./engine/perfhud";
 import { rng, seedRng } from "./engine/rng";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
-import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
+import { CACHE_DEFS, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, WORLD_FLAGS, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { MODIFIERS, moddedName } from "./data/items.ts";
 import { BOSSES, type BossDef } from "./data/bosses.ts";
 import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
@@ -2183,6 +2183,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     if (!portalOpen(p)) {
+      // the keeper fell but the flag was never asked for (the one who was paid left): ask now; the server says no while it stands
+      const rule = online && !chapterShut(p) ? WORLD_FLAGS.find((r) => r.onKill && r.flag === p.flag) : undefined;
+      if (rule?.needsMob && mobByKey.get(rule.needsMob)?.alive === false) keeperFell(rule.needsMob);
       if (p.edge) {
         if (performance.now() - shutSaidAt > 4000) say(shutText(p));
         shutSaidAt = performance.now();
@@ -4161,6 +4164,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     rpc<{ items: StackJson[]; drops: { item: string; n: number }[]; dup: boolean; xp_gained?: number; level?: number; xp?: number }>("vm_loot", { p_mob: key })
       .then((r) => {
         setItems(r.items);
+        // the server has the keeper dead (this claim or an earlier one): what it kept shut can open
+        keeperFell(key);
         if (r.dup) return;
         lootDrops(r.drops);
         const kind = m?.kind ?? MOB_SPAWNS.find((x) => x[0] === key)?.[1];
@@ -4172,6 +4177,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
       })
       .catch(netError);
+  }
+
+  /** A keeper with no lever of its own (the Grave Confessor at the bone gate): its death is the opening. */
+  function keeperFell(key: string) {
+    for (const r of WORLD_FLAGS) if (r.onKill && r.needsMob === key && !worldFlags[r.flag]) worldFlag(r.flag).then(() => applyWorldFlag(r.flag)).catch(() => {});
   }
 
   /** A blow on a boss: the server prices it against the shared health pool. Returns a local estimate for the number. */
@@ -5440,6 +5450,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       };
     },
     /** the server's boss JSON as last heard (enter, heartbeat), beside this client's own boss. `n_locked` and `revive` are null: the server keeps neither today. */
+    /** MP-10: the realm's content version as this client holds it, and whether a road is open to it (`chapter`: shut only for want of that content) */
+    chapter: (portal?: string) => {
+      const p = PORTALS.find((x) => x.id === portal);
+      return { content: online ? online.content : null, portal: p ? { open: portalOpen(p), chapter: chapterShut(p), text: portalOpen(p) ? p.label : shutText(p) } : null };
+    },
     encounter: (id: string) => {
       const b = bosses.get(id);
       return online ? { server: online.boss[id] ?? null, n_locked: null, revive: null, local: b ? { hp: b.hp, max: b.max, st: b.st, puppet: b.puppet, fighting: b.fighting } : null } : null;
