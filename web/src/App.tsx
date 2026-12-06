@@ -726,6 +726,7 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
             <Glyph name="close" size={22} />
           </button>
         </div>
+        {hud.waystoneNote && <p className="vm-sub" role="status">{hud.waystoneNote}</p>}
         {tab === "bag" ? (
           <div className="vm-bag">
             <div className="vm-gear vm-scroll">
@@ -749,7 +750,6 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 {hud.online?.solo
                   ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
                   : <span>Home Stone · Single Player only</span>}
-                {hud.waystoneNote && <span role="status">{hud.waystoneNote}</span>}
                 {sets.map(([k, b]) => (
                   <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
                 ))}
