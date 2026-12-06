@@ -11,11 +11,15 @@ const data = await loadData();
 const sim = (name) => readFileSync(join(WEB_ROOT, "../Docs/design/sim", name), "utf8");
 
 test("the simulator reproduces the filed results, Docs/design/sim/RESULTS_2026-11-29_corrected.md, exactly", () => {
-  assert.equal(referenceReport(data), sim("RESULTS_2026-11-29_corrected.md"));
+  assert.equal(referenceReport(data, true, true), sim("RESULTS_2026-11-29_corrected.md"));
 });
 
 test("--python reproduces the results first filed, Docs/design/sim/RESULTS_2026-11-29.md, exactly", () => {
-  assert.equal(referenceReport(data, false), sim("RESULTS_2026-11-29.md"));
+  assert.equal(referenceReport(data, false, true), sim("RESULTS_2026-11-29.md"));
+});
+
+test("the current campaign tables match the filed Act I side mission results", () => {
+  assert.equal(referenceReport(data), sim("RESULTS_2026-12-06_act1_missions.md"));
 });
 
 test("the full output, with caches, walls and bounties in crowns, equals the snapshot", () => {

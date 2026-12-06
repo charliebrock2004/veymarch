@@ -349,3 +349,8 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — GP-missions-act1: work around Hearthfen
+
+- Added three optional party jobs: Old Mabry's forest landmarks (L2), Edda's goblin stilt camp (L3), and Corrin's Broken Kingsbridge inspection (L2). Existing quests and saves are unchanged; `npm run seed` mirrors the jobs into the realm.
+- EC-00: main-road and Normal profiles unchanged; all three jobs add 210 XP and 46 crowns to Completionist (Act I ends at L7 instead of L6; campaign end stays L22). See `Docs/design/sim/RESULTS_2026-12-06_act1_missions.md`.

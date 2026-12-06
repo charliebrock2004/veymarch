@@ -74,6 +74,30 @@ test("a save survives the schema and seed being applied over it again", async ()
   await db.pg.close();
 });
 
+test("a pre-mission Act I save keeps its road progress and can take Hearthfen work after reseeding", async () => {
+  const { pg } = await openDb();
+  try {
+    const { ids: { p, char, world }, tables } = read("08-after-boss-cookie.json");
+    const rpc = rpcOn(pg);
+    await load(pg, tables);
+    const before = await rpc("vm_character", { ...p, p_char: char });
+    const seed = readFileSync(new URL("./seed.sql", import.meta.url), "utf8");
+    await pg.exec(seed);
+    await pg.exec(seed);
+    for (const id of ["q_first_hearth", "q_stilt_camp", "q_bridge_timber"]) {
+      const result = await pg.query("select def from vm_quests where id = $1", [id]);
+      assert.deepEqual(result.rows, [{ def: QUESTS.find((q) => q.id === id) }]);
+      assert.equal(before.quests[id], undefined);
+    }
+    await rpc("vm_enter", { ...p, p_world: world, p_char: char });
+    const result = await rpc("vm_quest", { ...p, p_world: world, p_char: char, p_quest: "q_first_hearth", p_op: "start" });
+    assert.deepEqual(result.quests, { ...before.quests, q_first_hearth: { s: 0, b: 0, done: false } });
+    assert.equal(result.xp, before.xp);
+  } finally {
+    await pg.close();
+  }
+});
+
 test("the device's own record keeps every field", async () => {
   const { codex } = read("codex.json");
   const store = new Map([["veyrmarch.codex.fixture", JSON.stringify(codex)]]);
