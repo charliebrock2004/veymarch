@@ -25,14 +25,14 @@ import { Particles, buildGlows } from "./engine/particles";
 import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { buildSky } from "./engine/sky";
 import { blockTex } from "./engine/textures";
-import { buildDungeon, type Dungeon } from "./world/dungeon";
+import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
 import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
-import { Cookie } from "./play/boss";
+import type { Cookie } from "./play/boss";
 import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bossapi";
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
@@ -1181,7 +1181,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function objective(): { text: string; sub: string; at: THREE.Vector3 | null } {
-    if (!world || !dun) return { text: "", sub: "", at: null };
+    if (!world) return { text: "", sub: "", at: null };
     const q = online ? tracked(quests) : null;
     if (q) {
       const st = quests[q.id];
@@ -1218,6 +1218,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!flags.ember) return { text: "Show Tanic your knife", sub: "Workshop lane", at: tanicAt };
     if (!flags.cookie) {
       if (P.zone !== "castle") return { text: "Find Cookie's Castle", sub: "North through the Giant Forest, up the hill", at: a.castleDoor };
+      if (!dun) return { text: "", sub: "", at: null };
       if (!flags.slab) return { text: "Move the brass weight", sub: "Push it onto the plate, or heave it", at: dun.weight.position.clone() };
       if (!flags.nursery) {
         const horse = mobs.find((m) => m.kind === "horse" && m.alive);
@@ -1225,7 +1226,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       return { text: "Defeat Cookie", sub: "The nursery courtyard. Dodge the bow.", at: dun.anchors.arena };
     }
-    if (P.zone === "castle") return { text: "Leave the castle", sub: "The courtyard gate is open", at: dun.anchors.exitGate };
+    if (P.zone === "castle" && dun) return { text: "Leave the castle", sub: "The courtyard gate is open", at: dun.anchors.exitGate };
     if (!flags.gate) return { text: "Take the Core to the Green Gate", sub: "East of Hearthfen, over the Broken Kingsbridge", at: a.gate };
     return { text: "", sub: "", at: null };
   }
@@ -1341,11 +1342,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.6;
     push();
     await tick();
-    dun = buildDungeon(M, world.col, { slab: () => flags.slab, nursery: () => flags.nursery, exit: () => flags.cookie });
-    tagRest(dun.root, "prop");
-    scene.add(own(dun.root, "castle"));
-    zones.set("castle", { root: dun.root, groundAt: () => 0, fires: dun.fires, lamps: [], glows: [], nodes: [], anchors: dun.anchors });
-    const glows = buildGlows([...world.glows, ...dun.glows], pxScale, glowI);
+    const glows = buildGlows(world.glows, pxScale, glowI);
     scene.add(glows.points);
     glowTime = glows.time;
     loading = 0.75;
@@ -1353,8 +1350,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     await tick();
     for (const d of NPCS) npcs.push(new Npc(d, world.root));
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
-    cookie = new Cookie(env, dun.root, blockMats, dun.musicLid);
-    bosses.set("cookie", cookie);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -1367,6 +1362,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     mode = "title";
     titleCam();
     push();
+    // P0-13: once the title screen is interactive, ask the service worker to cache all built chunks
+    // in the background so one visit suffices for offline play.
+    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      setTimeout(() => {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.active?.postMessage({ type: "PRECACHE" }))
+          .catch(() => {});
+      }, 1500);
+    }
   }
   let glowTime: { value: number } = { value: 0 };
   const zoneGlowTimes = new Map<ZoneId, { value: number }>();
@@ -1393,9 +1397,70 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     };
   }
 
+  /** P0-13: preload adjacent zone/boss JS chunks before the player reaches a portal (without building 3D geometry yet). */
+  const preloadedZones = new Set<ZoneId>();
+  function preloadZone(z: ZoneId) {
+    if (zones.has(z) || preloadedZones.has(z)) return;
+    preloadedZones.add(z);
+    if (z === "castle") {
+      void import("./world/dungeon").catch(() => preloadedZones.delete(z));
+      void import("./play/boss").catch(() => preloadedZones.delete(z));
+      return;
+    }
+    const load = ZONE_BUILDERS[z];
+    if (load) void load().catch(() => preloadedZones.delete(z));
+    for (const d of Object.values(BOSSES)) {
+      if (d.zone === z && BOSS_FACTORIES[d.id]) void BOSS_FACTORIES[d.id]().catch(() => {});
+    }
+  }
+  function preloadAdjacent(z: ZoneId) {
+    for (const p of PORTALS) if (p.from === z) preloadZone(p.to);
+  }
+
   /** Builds a zone the first time anyone here needs it (its code is a separate download). */
   function ensureZone(z: ZoneId): Promise<boolean> {
     if (zones.has(z)) return Promise.resolve(true);
+    if (z === "castle") {
+      if (!world || !mats) return Promise.resolve(false);
+      let p = zoneLoads.get("castle");
+      if (!p) {
+        p = (async () => {
+          const [{ buildDungeon }, { Cookie }] = await Promise.all([import("./world/dungeon"), import("./play/boss")]);
+          const d = buildDungeon(mats!, world!.col, { slab: () => flags.slab, nursery: () => flags.nursery, exit: () => flags.cookie });
+          dun = d;
+          d.root.visible = P.zone === "castle";
+          tagRest(d.root, "prop");
+          scene.add(own(d.root, "castle"));
+          if (d.glows.length) {
+            const gl = buildGlows(d.glows, pxScale, glowI);
+            d.root.add(gl.points);
+            zoneGlowTimes.set("castle", gl.time);
+          }
+          zones.set("castle", { root: d.root, groundAt: () => 0, fires: d.fires, lamps: [], glows: [], nodes: [], anchors: d.anchors });
+          lastZonePresent.set("castle", simNow());
+          cookie = new Cookie(env, d.root, blockMats, d.musicLid);
+          if (worldFlags.cookie) cookie.setDead();
+          else cookie.reset();
+          cookie.setPuppet(!!online && !(P.zone === "castle" && online.room.isRunner));
+          const st = online?.boss["cookie"];
+          if (st && st.max > 0 && !st.dead) cookie.setMax(st.max);
+          bosses.set("cookie", cookie);
+          spawnZoneMobs("castle");
+          watchMaterialUniforms(d.root);
+          buildInteracts();
+          return true;
+        })().catch((e) => {
+          console.warn("veyrmarch: zone castle failed to build", e);
+          zoneLoads.delete("castle");
+          return false;
+        });
+        zoneLoads.set("castle", p);
+        void p.then(() => {
+          if (zoneLoads.get("castle") === p) zoneLoads.delete("castle");
+        });
+      }
+      return p;
+    }
     const load = ZONE_BUILDERS[z];
     if (!load || !world || !mats) return Promise.resolve(false);
     let p = zoneLoads.get(z);
@@ -1931,7 +1996,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function buildInteracts() {
     interacts.length = 0;
-    if (!world || !dun) return;
+    if (!world) return;
     if (!sharedNow())
       for (const f of FINDS) {
         const m = buildFind(f);
@@ -1951,7 +2016,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         interacts.push({ x: m.x, z: m.z, r: 2.4, zone: g.zone, label: () => graveLabel(g, codex.nd, carried), act: () => takeName(g.id) });
       }
     const a = world.anchors;
-    const d = dun.anchors;
     for (const [zid, zb] of zones)
       for (const n of zb.nodes) {
         interacts.push({
@@ -2101,24 +2165,27 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
     });
     // dungeon
-    interacts.push({
-      x: 0, z: 0, r: 2.6, zone: "castle", label: () => (flags.slab ? null : "Heave the weight"),
-      act: () => {
-        weightX = Math.min(9, weightX + 1.6);
-        audio.thud();
-        dust.burst(10, dun!.weight.position.x, 0.2, 44, 2, 0x8a7a68, 0.6, 0.2, { up: 1 });
-        say(weightX >= 9 ? "" : "The weight grinds along its rails.");
-      },
-    });
-    (interacts[interacts.length - 1] as Interact & { weight?: boolean }).weight = true;
-    interacts.push({
-      x: d.nurseryDoor.x, z: d.nurseryDoor.z, r: 2.8, zone: "castle", label: () => (flags.nursery ? null : "Painted door"),
-      act: () => {
-        const horse = mobs.find((m) => m.kind === "horse");
-        if (horse && horse.alive && (!online || !deadLeft.has("dh"))) openTalkLines("", "", MORE_LINES.horseDoor);
-        else openNursery();
-      },
-    });
+    if (dun) {
+      const d = dun.anchors;
+      interacts.push({
+        x: 0, z: 0, r: 2.6, zone: "castle", label: () => (flags.slab ? null : "Heave the weight"),
+        act: () => {
+          weightX = Math.min(9, weightX + 1.6);
+          audio.thud();
+          dust.burst(10, dun!.weight.position.x, 0.2, 44, 2, 0x8a7a68, 0.6, 0.2, { up: 1 });
+          say(weightX >= 9 ? "" : "The weight grinds along its rails.");
+        },
+      });
+      (interacts[interacts.length - 1] as Interact & { weight?: boolean }).weight = true;
+      interacts.push({
+        x: d.nurseryDoor.x, z: d.nurseryDoor.z, r: 2.8, zone: "castle", label: () => (flags.nursery ? null : "Painted door"),
+        act: () => {
+          const horse = mobs.find((m) => m.kind === "horse");
+          if (horse && horse.alive && (!online || !deadLeft.has("dh"))) openTalkLines("", "", MORE_LINES.horseDoor);
+          else openNursery();
+        },
+      });
+    }
   }
 
   function nearestInteract() {
@@ -2477,6 +2544,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
       applyRole(true);
     }
+    if (mode === "play") preloadAdjacent(z);
   }
 
   const chapterShut = (p: PortalDef) => !!p.chapter && !!online && !CHAPTER2_ONLINE;
@@ -2490,7 +2558,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function travel(p: PortalDef) {
     if (travelling) return;
     if (!zones.has(p.to)) {
-      if (ZONE_BUILDERS[p.to] && portalOpen(p) && !(p.id === "over_castle" && !hasEdge())) {
+      if ((ZONE_BUILDERS[p.to] || p.to === "castle") && portalOpen(p) && !(p.id === "over_castle" && !hasEdge())) {
         // the next zone's code and scene are made the first time someone walks this way
         travelling = true;
         say("The road unrolls…");
@@ -2501,7 +2569,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         });
         return;
       }
-      if (!ZONE_BUILDERS[p.to]) {
+      if (!ZONE_BUILDERS[p.to] && p.to !== "castle") {
         if (simNow() - shutSaidAt > 4000) say("That road is not open yet.");
         shutSaidAt = simNow();
         return;
@@ -3141,7 +3209,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function wake() {
-    if (!world || !dun) return;
+    if (!world) return;
     if (!zoneUnloadEnabled || !soloSession()) {
       fadeThen(() => {
         P.dead = false;
@@ -3847,7 +3915,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function worldUpdate(dt: number, rdt: number) {
-    if (!world || !dun) return;
+    if (!world) return;
     const t = env.time;
     shared.time.value = t;
     glowTime.value = t;
@@ -3904,48 +3972,50 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       }
     }
     // the dungeon puzzle
-    const wp = dun.weight.position;
-    const wantX = dun.anchors.weightHome.x + weightX;
-    wp.x += (wantX - wp.x) * Math.min(1, dt * 4);
-    if (!flags.slab && weightX >= 8.8) {
-      flags.slab = true;
-      if (online) worldFlag("slab").catch(() => {});
-      audio.thud();
-      shake = 0.3;
-      say("The weight settles. The slab grinds up.");
-      audio.quest();
-    }
-    dun.slab.position.y += ((flags.slab ? 9.2 : 3.1) - dun.slab.position.y) * Math.min(1, dt * 1.5);
-    dun.plate.position.y = flags.slab ? 0.0 : 0.06;
-    dun.nurseryDoor.rotation.y += ((flags.nursery ? -1.6 : 0) - dun.nurseryDoor.rotation.y) * Math.min(1, dt * 2);
-    dun.exitGate.position.y += ((flags.cookie ? 6.5 : 0) - dun.exitGate.position.y) * Math.min(1, dt * 1.2);
-    // marked floor tiles
-    if (P.zone === "castle" && mode === "play") {
-      for (const tile of dun.tiles) {
-        const on = Math.abs(P.x - tile.x) < 0.7 && Math.abs(P.z - tile.z) < 0.7;
-        const st = tile as typeof tile & { arm?: number; cd?: number; decal?: ReturnType<DecalPool["get"]> | null; block?: THREE.Mesh | null };
-        st.cd = Math.max(0, (st.cd ?? 0) - dt);
-        if (on && !st.arm && !st.cd) {
-          st.arm = 0.6;
-          st.decal = decals.get();
-          audio.clack();
-          tile.mesh.position.y = -0.02;
-        }
-        if (st.arm) {
-          st.arm -= dt;
-          st.decal?.show(0, tile.x, 0, tile.z, 0, 1.4, 1 - st.arm / 0.6, { color: 0xb04a3a });
-          if (st.arm <= 0) {
-            st.arm = 0;
-            decals.release(st.decal);
-            st.decal = null;
-            st.cd = 2.5;
-            tile.mesh.position.y = 0.02;
-            dust.burst(12, tile.x, 0.4, tile.z, 4, 0xd8c8b0, 0.6, 0.25, { up: 1.5 });
-            audio.thud();
-            flashes.ring(tile.x, 0, tile.z, 1.6, 0xffcf90, 0.35);
-            if (Math.abs(P.x - tile.x) < 1.1 && Math.abs(P.z - tile.z) < 1.1) {
-              hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5 });
-              say("The floor finished its tell.");
+    if (dun) {
+      const wp = dun.weight.position;
+      const wantX = dun.anchors.weightHome.x + weightX;
+      wp.x += (wantX - wp.x) * Math.min(1, dt * 4);
+      if (!flags.slab && weightX >= 8.8) {
+        flags.slab = true;
+        if (online) worldFlag("slab").catch(() => {});
+        audio.thud();
+        shake = 0.3;
+        say("The weight settles. The slab grinds up.");
+        audio.quest();
+      }
+      dun.slab.position.y += ((flags.slab ? 9.2 : 3.1) - dun.slab.position.y) * Math.min(1, dt * 1.5);
+      dun.plate.position.y = flags.slab ? 0.0 : 0.06;
+      dun.nurseryDoor.rotation.y += ((flags.nursery ? -1.6 : 0) - dun.nurseryDoor.rotation.y) * Math.min(1, dt * 2);
+      dun.exitGate.position.y += ((flags.cookie ? 6.5 : 0) - dun.exitGate.position.y) * Math.min(1, dt * 1.2);
+      // marked floor tiles
+      if (P.zone === "castle" && mode === "play") {
+        for (const tile of dun.tiles) {
+          const on = Math.abs(P.x - tile.x) < 0.7 && Math.abs(P.z - tile.z) < 0.7;
+          const st = tile as typeof tile & { arm?: number; cd?: number; decal?: ReturnType<DecalPool["get"]> | null; block?: THREE.Mesh | null };
+          st.cd = Math.max(0, (st.cd ?? 0) - dt);
+          if (on && !st.arm && !st.cd) {
+            st.arm = 0.6;
+            st.decal = decals.get();
+            audio.clack();
+            tile.mesh.position.y = -0.02;
+          }
+          if (st.arm) {
+            st.arm -= dt;
+            st.decal?.show(0, tile.x, 0, tile.z, 0, 1.4, 1 - st.arm / 0.6, { color: 0xb04a3a });
+            if (st.arm <= 0) {
+              st.arm = 0;
+              decals.release(st.decal);
+              st.decal = null;
+              st.cd = 2.5;
+              tile.mesh.position.y = 0.02;
+              dust.burst(12, tile.x, 0.4, tile.z, 4, 0xd8c8b0, 0.6, 0.25, { up: 1.5 });
+              audio.thud();
+              flashes.ring(tile.x, 0, tile.z, 1.6, 0xffcf90, 0.35);
+              if (Math.abs(P.x - tile.x) < 1.1 && Math.abs(P.z - tile.z) < 1.1) {
+                hurtPlayer(12, tile.x, tile.z - 1, { knock: 1.5 });
+                say("The floor finished its tell.");
+              }
             }
           }
         }
@@ -4920,7 +4990,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Presence changed: add avatars for newcomers, drop the ones who left. */
   function syncPeers() {
     const o = online;
-    if (!o || !world || !dun) return;
+    if (!o || !world) return;
     for (const [cid, meta] of o.room.peers) {
       if (o.remotes.has(cid)) continue;
       // the same character reconnecting replaces its old avatar
@@ -5526,9 +5596,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (online) online.runner = online.room.isRunner;
     spawnMobs();
     setZone(P.zone);
-    if (P.zone === "castle" && P.z > DUN.galleryZ1 && !flags.cookie) {
-      P.x = dun!.anchors.nurseryDoor.x;
-      P.z = dun!.anchors.nurseryDoor.z - 2;
+    if (P.zone === "castle" && P.z > DUN.galleryZ1 && !flags.cookie && dun) {
+      P.x = dun.anchors.nurseryDoor.x;
+      P.z = dun.anchors.nurseryDoor.z - 2;
     }
     push();
   }
@@ -5765,7 +5835,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         P.z = mem.z;
         P.yaw = mem.yaw;
         P.zone = mem.zone && mem.zone in ZONES ? (mem.zone as ZoneId) : mem.dungeon ? "castle" : "over";
-        if (!zones.has(P.zone)) {
+        if (!zones.has(P.zone) && P.zone !== "castle") {
           P.zone = "over";
           P.x = SPAWN.x;
           P.z = SPAWN.z;
@@ -5806,13 +5876,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       room.onStatus = () => push();
       room.onRole = () => applyRole();
       buildPlayer();
-      fadeThen(() => {
-        beginPlay();
-        if (coldDue) startCold();
-        placeAt = performance.now();
-        placeBoss = false;
-        setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);
-      });
+      const enter = () =>
+        fadeThen(() => {
+          beginPlay();
+          if (coldDue) startCold();
+          placeAt = performance.now();
+          placeBoss = false;
+          setTimeout(() => say(`${w.name} · Day ${w.day}. Code ${w.code}.`), 1200);
+        });
+      if (!zones.has(P.zone)) void ensureZone(P.zone).then(enter);
+      else enter();
     },
   };
 
@@ -6009,7 +6082,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return n ? { x: n.x, z: n.z } : null;
     },
     nodes: (kind: string) => (world ? world.nodes.filter((n) => n.kind === kind).map((n) => ({ id: n.id, x: n.x, z: n.z, left: nodeLeft(n) })) : []),
-    anchors: () => (world && dun ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) } : null),
+    anchors: () => (world ? { ...Object.fromEntries(Object.entries(world.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])), dun: dun ? Object.fromEntries(Object.entries(dun.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])) : null } : null),
     swing: (heavy: boolean) => {
       P.action = "none";
       attack(heavy);
