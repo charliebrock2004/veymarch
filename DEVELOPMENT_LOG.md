@@ -349,3 +349,11 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — U-16: Death and respawn screen
+
+- Task: U-16 (branch `feature/U-16-death-screen`)
+- What changed: Replaced the minimal death overlay with a painted death and respawn screen styled with U-01 tokens (`/art/panel.webp` + zone banner art, gold double border, crimson-umber wash). Shows "You fell", what felled the player (when known), where they will wake (matching `wake()` exactly via `resolveWakeTarget`), what was kept ("Nothing lost" — gear, crowns, XP and quests stay; no death rules or penalties changed), Much-Buried mark progress, online companion revive notice without obscuring the shared world, and a Wake button working on mouse, touch (>= 44px target), keyboard (`E`, `Enter`, `Space` after 0.45 s), and gamepad (`A` / `Y`) with a double-wake guard and fade-out transition. Hides `.vm-rotate` while dead so portrait phones stay unobstructed. Added `web/scripts/death-screen.mjs` (also wired into CI) and unit tests in `web/src/game/data/death.test.ts`.
+- Files: `web/src/game/data/death.ts`, `web/src/game/data/death.test.ts`, `web/src/game/Game.ts`, `web/src/App.tsx`, `web/src/styles.css`, `web/scripts/death-screen.mjs`, `web/package.json`, `.github/workflows/ci.yml`, `Docs/programme/backlog-src/status.py`, `Docs/programme/backlog-src/tasks.json`, `Docs/programme/TRANSFORMATION_BACKLOG.md`, `DEVELOPMENT_LOG.md`
+- Tests run: `npx tsc --noEmit`, `npm test` (235/235), `npm run build`, `npm run check:assets` (49/49, 0 failures), `node scripts/death-screen.mjs` (36/36 at 1280×720, 390×844, 844×390, HEADLESS SwiftShader), `node scripts/ui-sheet.mjs` (49/49, HEADLESS SwiftShader).
+- Not done: real-device phone and physical gamepad pass; online companion-revive screenshot (verified code path and non-blocking overlay only).

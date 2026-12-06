@@ -7414,6 +7414,11 @@
    "partial",
    "feature/U-20-phone-layout",
    "Behind `veyrmarch.ff.u20` (off). `ui-layout.mjs` (in CI) stands by a cache with the prompt, a hint and the objective up and compares bounding boxes with notch insets: on today's layout it finds 4 overlaps at 390\u00d7844 and 4 at 844\u00d7390; with the flag on, none, and every box is inside the safe area, at both phone sizes and at 1280\u00d7720 and 1920\u00d71080. Missing: a layout grid (these are targeted rules), the zone title and banner still cross the objective in portrait while they show, boss bar and party list not measured, VR-02 pixel diff, a real phone and pad pass, the HUD \u2264 1 ms measurement"
+  ],
+  "U-16": [
+   "partial",
+   "feature/U-16-death-screen",
+   "Painted death and respawn screen using U-01 tokens (`death.ts`, `DeathScreen` in `App.tsx`, tokenized `.vm-dead*` rules in `styles.css`). Shows \"You fell\", killer name when known, exact wake destination, \"Nothing lost\" + Much-Buried progress, online companion-revive notice over a non-blocking translucent vignette, and Wake on mouse, touch (>= 44 px), keyboard (`E`/`Enter`/`Space`), and gamepad (`A`/`Y`) with fade transition. Verified by `death.test.ts` (7/7) and `death-screen.mjs` (36/36 at 1280\u00d7720, 390\u00d7844, 844\u00d7390 in HEADLESS SwiftShader, wired into CI). Missing: real-device phone and physical gamepad pass."
   ]
  }
 }

@@ -3,6 +3,7 @@ import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { chartPoint, type Chart } from "./game/data/chart";
+import { RANK_NAMES } from "./game/data/marks";
 import { Controls } from "./ui/Controls";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -80,7 +81,7 @@ export default function App() {
       {api && hud && <Screens api={api} hud={hud} />}
       {(!hud || hud.mode === "loading") && !error && <Loading progress={hud?.loading ?? 0} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
-      <div className="vm-rotate">Turn your phone sideways for the best view.</div>
+      {hud?.mode !== "dead" && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
   );
 }
@@ -618,15 +619,7 @@ function Play({ api, hud }: { api: GameApi; hud: Hud }) {
           <small>{hud.banner.sub}</small>
         </div>
       )}
-      {hud.mode === "dead" && (
-        <div className="vm-dead">
-          <div className="vm-dead-title">You fall</div>
-          <p>{hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead) ? "A friend can reach you and pull you up. Or wake at the shrine." : "The forest keeps what it takes. Not you. Not yet."}</p>
-          <button className="vm-mbtn primary" onClick={() => api.press("wake")}>
-            Wake
-          </button>
-        </div>
-      )}
+      {hud.mode === "dead" && hud.death && <DeathScreen api={api} hud={hud} />}
       {hud.mode === "reward" && hud.reward && <Reward api={api} hud={hud} />}
       {hud.mode === "end" && <Ending api={api} hud={hud} />}
       {hud.mode === "pause" && (
@@ -1304,6 +1297,85 @@ function Reward({ api, hud }: { api: GameApi; hud: Hud }) {
       <button className="vm-mbtn primary" onClick={() => api.press("rewardClose")}>
         Take them
       </button>
+    </div>
+  );
+}
+
+function DeathScreen({ api, hud }: { api: GameApi; hud: Hud }) {
+  const wakeRef = useRef<HTMLButtonElement>(null);
+  const d = hud.death!;
+  const hasAlly = !!(hud.online && hud.online.players.some((p) => !p.me && !p.away && !p.dead));
+  const buriedPct = Math.min(100, (d.buried.have / Math.max(1, d.buried.need)) * 100);
+  const buriedRank = RANK_NAMES[d.buried.rank] || "";
+
+  useEffect(() => {
+    wakeRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <div
+      className={`vm-dead${hasAlly ? " online" : ""}${d.waking ? " waking" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="vm-dead-title"
+    >
+      <div className="vm-dead-card">
+        <div className="vm-dead-art" style={{ backgroundImage: `url(/art/zone-${hud.zone}.webp)` }} aria-hidden="true" />
+        <div className="vm-dead-head">
+          <div className="vm-dead-zone">{d.fellIn}</div>
+          <h2 id="vm-dead-title" className="vm-dead-title">You fell</h2>
+          <p className="vm-dead-cause">
+            {d.killer ? `Felled by ${d.killer}.` : "The forest keeps what it takes. Not you. Not yet."}
+          </p>
+        </div>
+
+        <div className="vm-dead-grid">
+          <div className="vm-dead-box" data-death-box="wake">
+            <span className="vm-dead-label">Waking at</span>
+            <b>{d.wakePlace}</b>
+            <small>{d.wakeRegion}</small>
+          </div>
+
+          <div className="vm-dead-box" data-death-box="kept">
+            <span className="vm-dead-label">Kept</span>
+            <b>Nothing lost</b>
+            <small>Gear, crowns, XP and quests stay with you.</small>
+            <div className="vm-dead-mark">
+              <div className="vm-dead-mark-head">
+                <span>Much-Buried{buriedRank ? ` ${buriedRank}` : ""}</span>
+                <em>{d.buried.rank >= 3 ? `${d.falls} falls` : `${d.buried.have} / ${d.buried.need}`}</em>
+              </div>
+              <div className="vm-mark-bar" aria-hidden="true">
+                <i style={{ width: `${buriedPct}%` }} />
+              </div>
+              {d.buried.boon && <small className="vm-dead-boon">{d.buried.boon}</small>}
+            </div>
+          </div>
+        </div>
+
+        {hasAlly && (
+          <p className="vm-dead-ally">
+            A companion can reach you and pull you up, or you can wake now.
+          </p>
+        )}
+
+        <div className="vm-dead-actions">
+          <button
+            ref={wakeRef}
+            type="button"
+            className="vm-mbtn primary vm-dead-wake"
+            disabled={d.waking}
+            onClick={() => api.press("wake")}
+          >
+            <span>{d.waking ? "Waking…" : "Wake"}</span>
+            {!d.waking && (
+              <kbd className={`vm-dead-key${hud.pad ? " pad" : ""}`}>
+                {hud.pad ? "A" : "E / Enter"}
+              </kbd>
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
