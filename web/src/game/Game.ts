@@ -2,6 +2,7 @@ import { createPassCounter, createPerfHud } from "./engine/perfhud";
 import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
+import { hitWindow } from "./engine/anim/markers";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -2150,7 +2151,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         promptAct = () => {
           if (P.action !== "none") return;
           P.yaw = Math.atan2(r.state.x - P.x, r.state.z - P.z);
-          startAction("gather", 1.1, 0.85);
+          startAction("gather", 1.1, hitWindow("gather.revive").at);
           pendingRevive = r.cid;
         };
       }
@@ -2186,7 +2187,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
-    startAction("gather", 0.62, 0.45);
+    startAction("gather", 0.62, hitWindow("gather.mine").at);
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
@@ -2720,12 +2721,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.stamT = 0.7;
     softLock();
     if (heavy) {
-      startAction("heavy", 0.62 * swingScale(w), 0.3);
+      startAction("heavy", 0.62 * swingScale(w), hitWindow("heavy", w.id !== "wpn_fists").at);
       P.combo = 0;
     } else {
       P.combo = P.comboT > 0 ? (P.combo % 3) + 1 : 1;
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
-      startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), P.combo === 3 ? 0.42 : 0.36);
+      startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
     audio.swing(heavy);
   }
@@ -2874,7 +2875,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     P.mana -= 8;
     P.emberCd = 0.6;
     softLock(14);
-    startAction("cast", 0.5, 0.3);
+    startAction("cast", 0.5, hitWindow("cast").at);
     audio.ember();
   }
 

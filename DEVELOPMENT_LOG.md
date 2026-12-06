@@ -349,3 +349,11 @@
 - Results: TypeScript clean; npm test 228/228; rpc.test.mjs 62/62, including migration API-list consistency; full CI at f25de09 passed 6/6 checks. Post-sync CI was not watched per scope.
 - Owner SQL: `web/server/migrations/GP-shared_quests.sql`, after `GP-heal_cap.sql`; until it is run, quests behave as today.
 - Not done: `vm_loot` checks proximity but not that the caller made the kill (MP-07).
+
+## 2026-12-06 — CB-00: combat contract
+
+- Task: CB-00 (branch `feature/CB-00-combat-contract`)
+- What changed: `web/src/game/engine/anim/markers.ts` answers `hitWindow`, `trail`, `sfxAt`, `steps`, `speed` per clip, from an N-02 `clips.json` (via `setClips`/`loadClips`, converted to action time with the `poseAdventurer` scrub) or else today's fixed fractions. `web/src/game/systems/combat/types.ts` holds `AttackDef`/`Moveset` (gameplay design §13.3) and `HitEvent` with a shape check. `Game.ts` takes the hit time of light 1-3, heavy, cast and both gathers from `hitWindow` (same numbers). Additive: T-02 is not done, so combat stays in `Game.ts`.
+- Tests run: `npx tsc --noEmit`, `npm test` (235/235, 7 new), `npm run build`, `npm run check:assets`, `node scripts/smoke.mjs` (12/12), `qa.mjs --seed 1 --fixed --quality low --w 960 --h 540` on main and on this branch (HEADLESS).
+- Results: seeded combat logs byte-identical before and after (6 blows, `4 4 6 5 9 6`).
+- Not done: trail, sounds and footsteps not switched to the accessor; the `hitAt` lint rule documented only (no ESLint; after CB-01); bosses (BS-00) not on the interface.
