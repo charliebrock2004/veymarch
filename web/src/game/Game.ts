@@ -2502,7 +2502,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const o = online;
     if (!o?.realm.solo || travelling || P.dead) return;
     if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
-    if (P.action !== "none") return waystoneRefusal("Finish what you're doing before travelling.");
+    if (P.action !== "none" && P.action !== "gather") return waystoneRefusal("Finish what you're doing before travelling.");
     travelling = true;
     try {
       if (!await ensureZone(zone)) return waystoneRefusal("That road is not open yet.");
@@ -2510,6 +2510,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (!recallSafe()) return waystoneRefusal("The Home Stone won't answer during combat.");
       await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, { zone, ...at });
       if (online !== o) return;
+      if (P.action === "gather") {
+        pendingGather = null;
+        P.action = "none";
+      }
       const from = P.zone;
       setZone(zone);
       P.x = at.x;
