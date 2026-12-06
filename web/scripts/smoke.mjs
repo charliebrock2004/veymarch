@@ -12,6 +12,15 @@ const fails = [];
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails.push(what); };
 const shot = (name) => (out ? page.screenshot({ path: join(out, `smoke-${name}.png`) }) : null);
 try {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(arg("url", "http://127.0.0.1:4173/"));
+  await page.locator(".vm-title-embers").waitFor();
+  const titleStill = () => page.locator(".vm-title-painting").evaluate((el) => getComputedStyle(el).transform === "none");
+  check(await titleStill(), "reduced-motion title stays still");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".vm-title-painting")).transform !== "none");
+  check(!(await titleStill()), "title parallax resumes when motion is allowed");
+
   await h.enter("Smoke");
   check(true, "new solo character reaches the world");
   await V("god", true);

@@ -6,6 +6,7 @@ import { chartPoint, type Chart } from "./game/data/chart";
 import { Controls } from "./ui/Controls";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
+import { TitleBackdrop } from "./ui/TitleBackdrop";
 import { Realm } from "./net/realm";
 
 const SKINS = ["#f0d8c0", "#e2c0a0", "#c8a080", "#a07858", "#6e4a32"];
@@ -76,7 +77,6 @@ export default function App() {
       <div ref={overlay} className="vm-overlay" />
       {error && <div className="vm-error">This device could not start WebGL: {error}</div>}
       <IconDefs />
-      {hud?.mode === "title" && <div className="vm-keyart drift back" />}
       {api && hud && <Screens api={api} hud={hud} />}
       {(!hud || hud.mode === "loading") && !error && <Loading progress={hud?.loading ?? 0} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
@@ -107,24 +107,30 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
   if (hud.mode === "loading") return null;
-  if (hud.mode === "title")
-    return screen === "online" || screen === "solo" ? (
-      <Online
-        key={screen}
-        api={api}
-        solo={screen === "solo"}
-        back={() => setScreen("main")}
-        newCharacter={() => {
-          setCreating(screen);
-          setCreateErr("");
-          api.create(DEFAULT_LOOK);
-        }}
-      />
-    ) : screen === "settings" ? (
-      <Settings hud={hud} api={api} back={() => setScreen("main")} />
-    ) : (
-      <Main toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />
+  if (hud.mode === "title") {
+    if (screen === "main")
+      return <Main toOnline={() => setScreen("online")} toSingle={() => setScreen("solo")} toSettings={() => setScreen("settings")} />;
+    return (
+      <>
+        <div className="vm-keyart back" aria-hidden="true" />
+        {screen === "settings" ? (
+          <Settings hud={hud} api={api} back={() => setScreen("main")} />
+        ) : (
+          <Online
+            key={screen}
+            api={api}
+            solo={screen === "solo"}
+            back={() => setScreen("main")}
+            newCharacter={() => {
+              setCreating(screen);
+              setCreateErr("");
+              api.create(DEFAULT_LOOK);
+            }}
+          />
+        )}
+      </>
     );
+  }
   if (hud.mode === "create")
     return (
       <Creator
@@ -163,11 +169,7 @@ function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSing
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   return (
     <div className="vm-title">
-      <div className="vm-embers" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, i) => (
-          <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-i * 1.3}s`, animationDuration: `${9 + (i % 5) * 2.2}s` }} />
-        ))}
-      </div>
+      <TitleBackdrop />
       <div className="vm-title-head">
         <div className="vm-wordmark big">VEYRMARCH</div>
         <div className="vm-tagline">The Sealed Continent</div>
