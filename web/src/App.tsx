@@ -3,6 +3,7 @@ import { STATION_NAMES } from "./game/data/zones";
 import { RARITY_COLOR, SET_BONUS, type Rarity } from "./game/data/items";
 import type { GameApi, Hud, Look, Quality } from "./game/Game";
 import { chartPoint, type Chart } from "./game/data/chart";
+import { LOAD_LIMIT } from "./game/rules";
 import { Controls } from "./ui/Controls";
 import { Glyph, IconDefs, ItemIcon } from "./ui/icons";
 import { Online, PlayerKey, copyText, hasJoinLink } from "./ui/Online";
@@ -744,6 +745,10 @@ function Bag({ api, hud }: { api: GameApi; hud: Hud }) {
                 <span>Health {hud.hp}/{hud.maxHp}</span>
                 <span>Damage {main?.dmg ?? 4} · Defence {hud.defence}</span>
                 <span>Crowns {hud.crowns}</span>
+                {hud.load !== null && <span>Materials {hud.load}/{LOAD_LIMIT}{hud.load > LOAD_LIMIT ? " · Overloaded" : ""}</span>}
+                {hud.online?.solo
+                  ? <button className="vm-mbtn small" onClick={api.recall}>Home Stone · Recall</button>
+                  : <span>Home Stone · Single Player only</span>}
                 {sets.map(([k, b]) => (
                   <span key={k} className="vm-setbonus">{b.name}: {b.text}</span>
                 ))}

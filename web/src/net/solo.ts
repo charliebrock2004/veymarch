@@ -2,6 +2,7 @@ import { IdbFs, PGlite } from "@electric-sql/pglite";
 import schemaSql from "../../server/schema.sql?raw";
 import seedSql from "../../server/seed.sql?raw";
 import { newerCodex, primeCodex } from "../game/data/codex";
+import type { ZoneId } from "../game/data/zones";
 import { REALM_API } from "./api";
 import { RealmError, type Backend, type Channel, type ChannelStatus, type PresenceMeta } from "./backend";
 
@@ -30,6 +31,7 @@ export type SoloBackend = Backend & {
   restore: (file: Blob) => Promise<void>;
   /** Direct SQL on this device's own world database (used to migrate old saves). */
   exec: (sql: string, params?: unknown[]) => Promise<unknown[]>;
+  moveByWaystone: (char: string, world: string, at: { zone: ZoneId; x: number; z: number }) => Promise<void>;
 };
 
 /** Where the single player key is kept (see Realm.openSolo); a backup carries it so its characters are still yours. */
@@ -207,6 +209,15 @@ export function soloBackend(): Promise<SoloBackend> {
       },
       exec(sql, params = []) {
         return run(async () => (await pg.query(sql, params)).rows);
+      },
+      moveByWaystone(char, world, at) {
+        return run(async () => {
+          const result = await pg.query(
+            "update vm_members set zone = $3, x = $4, z = $5, dungeon = false, pos_at = now() where character_id = $1 and world_id = $2 and left_at is null returning character_id",
+            [char, world, at.zone, at.x, at.z],
+          );
+          if (!result.rows.length) throw new RealmError("Not in this world");
+        });
       },
       channel: () => soloChannel(),
       async backup() {

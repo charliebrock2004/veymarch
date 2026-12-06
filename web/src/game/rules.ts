@@ -14,6 +14,25 @@ export function countOf(items: readonly Stack[], def: string): number {
   return n;
 }
 
+export function chopSeconds(items: readonly Stack[]): number {
+  const tier = items.reduce((best, s) => {
+    const d = ITEMS[s.def];
+    return d?.family === "axe" ? Math.max(best, d.tier) : best;
+  }, 0);
+  return tier >= 7 ? 0.68 : tier >= 4 ? 0.9 : 1.2;
+}
+
+export const LOAD_LIMIT = 40;
+
+export function packLoad(items: readonly Stack[]): number {
+  return items.reduce((load, s) => load + (ITEMS[s.def]?.kind === "mat" ? s.count : 0), 0);
+}
+
+export function gatherFits(items: readonly Stack[], def: string, starter: boolean): boolean {
+  if (starter && ((def === "mat_flint" && countOf(items, def) < 2) || (def === "mat_wood" && countOf(items, def) < 1))) return true;
+  return ITEMS[def]?.kind !== "mat" || packLoad(items) < LOAD_LIMIT;
+}
+
 /** The most healing items (bandages, draughts, tonics, food: anything used for health) carried at once, all kinds together. */
 export const HEAL_CAP = 4;
 export const HEAL_FULL = `You can carry only ${HEAL_CAP} healing items`;

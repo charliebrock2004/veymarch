@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { tag } from "../engine/tag";
-import { flatten, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, tint } from "../engine/kit";
+import { flatten, flowerGeo, grassGeo, mushroomGeo, prep, rockGeo, stumpGeo, tint, treeGeo } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import { ZONES } from "../data/zones.ts";
@@ -8,7 +8,7 @@ import { NODE_DEFS, type NodeData, type NodeKind } from "../data/world.ts";
 import type { Colliders } from "./collide";
 
 /** A gatherable node in a scene: its data, where it stands, and the mesh that shrinks as it is spent. */
-export type NodeDef = { id: string; kind: NodeKind; item: string; tier: number; seal: string | null; x: number; z: number; y: number; max: number; mesh: THREE.Object3D };
+export type NodeDef = { id: string; kind: NodeKind; item: string; tier: number; seal: string | null; x: number; z: number; y: number; max: number; mesh: THREE.Object3D; growTree?: (left: number, dt: number) => void };
 
 const nodeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -43,9 +43,6 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
         tint(geo, i % 2 ? 0x2c2b2a : 0x3a3836);
         add(prep(geo), (r() - 0.5) * 0.9, 0.12, (r() - 0.5) * 0.9, r() * 6);
       }
-      break;
-    case "wood":
-      add(logGeo(3.2, 0.26), 0, 0.26, 0, r() * 6);
       break;
     case "fibre":
     case "wheat": {
@@ -109,13 +106,63 @@ export function makeNode(M: Mats, root: THREE.Object3D, col: Colliders, d: NodeD
   return { id: d.id, kind: d.kind, item: d.item, tier: d.tier, seal: d.seal, x, z, y, max: d.max, mesh: holder };
 }
 
+export function treeNodes(M: Mats, root: THREE.Object3D, trees: readonly { d: NodeData; x: number; y: number; z: number }[]): NodeDef[] {
+  if (!trees.length) return [];
+  const geo = treeGeo("young", 47);
+  geo.trunk.dispose();
+  geo.leaves.dispose();
+  const vertices = geo.whole.getAttribute("position");
+  const sway = Float32Array.from({ length: vertices.count }, (_, i) => Math.max(0, vertices.getY(i) - 2) * 0.23);
+  geo.whole.setAttribute("aSway", new THREE.BufferAttribute(sway, 1));
+  const canopy = tag(new THREE.InstancedMesh(geo.whole, M.foliage, trees.length), "foliage");
+  const stumps = tag(new THREE.InstancedMesh(stumpGeo(0.24, 0.42), nodeMat, trees.length), "foliage");
+  canopy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  stumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  canopy.receiveShadow = stumps.receiveShadow = true;
+  root.add(canopy, stumps);
+  const matrix = new THREE.Object3D();
+  const nodes = trees.map(({ d, x, y, z }, i) => {
+    let fall = 0;
+    let spent = false;
+    const turn = rng(i + 33)() * Math.PI * 2;
+    const growTree = (left: number, dt: number) => {
+      const nextSpent = left <= 0;
+      const nextFall = nextSpent ? Math.min(1, fall + dt * 2.1) : 0;
+      if (dt && nextSpent === spent && nextFall === fall) return;
+      spent = nextSpent;
+      fall = nextFall;
+      matrix.position.set(x, y, z);
+      matrix.rotation.set(0, turn, 0, "YXZ");
+      matrix.scale.setScalar(spent ? 1 : 0);
+      matrix.updateMatrix();
+      stumps.setMatrixAt(i, matrix.matrix);
+      stumps.instanceMatrix.needsUpdate = true;
+      matrix.rotation.z = -Math.PI * 0.48 * fall * fall;
+      matrix.scale.setScalar(fall === 1 ? 0 : 1);
+      matrix.updateMatrix();
+      canopy.setMatrixAt(i, matrix.matrix);
+      canopy.instanceMatrix.needsUpdate = true;
+    };
+    growTree(d.max, 0);
+    return { ...d, x, y, z, mesh: canopy, growTree };
+  });
+  canopy.computeBoundingSphere();
+  canopy.boundingSphere!.radius += geo.height;
+  stumps.boundingSphere = canopy.boundingSphere!.clone();
+  return nodes;
+}
+
 /** Every node of a zone that has its position in the data (Hearthfen's are placed by hand). */
 export function zoneNodes(M: Mats, root: THREE.Object3D, col: Colliders, zone: keyof typeof ZONES, groundAt: (x: number, z: number) => number): NodeDef[] {
   const out: NodeDef[] = [];
+  const trees: { d: NodeData; x: number; y: number; z: number }[] = [];
   for (const d of NODE_DEFS) {
     if (d.zone !== zone || d.x === undefined || d.z === undefined) continue;
     const x = ZONES[zone].ox + d.x;
-    out.push(makeNode(M, root, col, d, x, d.z, groundAt(x, d.z)));
+    const y = groundAt(x, d.z);
+    if (d.kind === "wood") trees.push({ d, x, y, z: d.z });
+    else out.push(makeNode(M, root, col, d, x, d.z, y));
   }
+  out.push(...treeNodes(M, root, trees));
   return out;
 }

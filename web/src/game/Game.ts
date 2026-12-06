@@ -11,7 +11,7 @@ import { LEVEL_XP, armourCut, levelOf, statsFor } from "./data/progression.ts";
 import { QUEST_BY_ID, type QuestStep } from "./data/quests.ts";
 import { SELL_RATE, SHOPS } from "./data/shops.ts";
 import { autoStarts, journal, levelWarning, nextWork, npcBusiness, readyToStep, tracked, type JournalEntry, type QuestBook, type QuestCtx } from "./systems/quests.ts";
-import { HEAL_FULL, addItem, canMine, consume, countOf, equip, equipped, gateOpen, grantUniques, isHeal, item, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
+import { HEAL_FULL, LOAD_LIMIT, addItem, canMine, chopSeconds, consume, countOf, equip, equipped, gatherFits, gateOpen, grantUniques, isHeal, item, packLoad, recipeHint, roomFor, strikeDamage, tryCraft, type Stack } from "./rules";
 import { Audio } from "./engine/audio";
 import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
@@ -19,7 +19,7 @@ import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
-import { WATER, installHeightFog, shared } from "./engine/kit";
+import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
@@ -28,6 +28,7 @@ import { blockTex } from "./engine/textures";
 import { buildDungeon, type Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
 import { chartOf, type Chart } from "./data/chart";
+import { HOME, mayRecall } from "./data/home";
 import { CHAPTER2_ONLINE, PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
@@ -43,6 +44,7 @@ import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
 import { weaponModel } from "./play/weapons";
 import type { BossJson, CharacterJson, EnterJson, HeartbeatJson, QuestJson, Realm, StackJson } from "../net/realm";
+import type { SoloBackend } from "../net/solo";
 import { Room, type Bundle, type Ev } from "../net/room";
 import { StageA } from "./systems/net";
 import { CRIT_MUL, TALENTS, TREES, cleanTalents, learnTalent, talentFree, talentMods, type TalentBook } from "./data/talents";
@@ -123,6 +125,7 @@ export type Hud = {
   xpLo: number;
   xpHi: number;
   crowns: number;
+  load: number | null;
   defence: number;
   /** a full-screen announcement (KINGDOM UNLOCKED, a level, a finished quest) */
   banner: { title: string; sub: string; at: number } | null;
@@ -196,6 +199,7 @@ export type GameApi = {
   learn: (id: string) => void;
   claimBounty: (id: string) => void;
   travel: (shrine: string) => void;
+  recall: () => void;
   setQuality: (q: Quality) => void;
   setPerfHud: (on: boolean) => void;
   /** records one sample a second, then downloads the JSON */
@@ -1282,7 +1286,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             : [],
         };
       }),
-      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), defence: gearDefence(), banner,
+      level, xp, xpLo, xpHi, crowns: countOf(items, "coin_crown"), load: soloSession() ? packLoad(items) : null, defence: gearDefence(), banner,
       journal: online && (mode === "journal" || mode === "pause") ? journal(quests, questCtx()) : [],
       shop: mode === "shop" && shopId ? shopView(shopId) : null,
       map: mode === "map" ? mapView() : null,
@@ -1919,6 +1923,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
   }
 
+  let homeMarker: THREE.Mesh | null = null;
   function buildInteracts() {
     interacts.length = 0;
     if (!world || !dun) return;
@@ -1946,7 +1951,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       for (const n of zb.nodes) {
         interacts.push({
           x: n.x, z: n.z, r: 2.2, zone: zid,
-          label: () => (nodeLeft(n) > 0 ? "Gather " + item(n.item).name : null),
+          label: () => {
+            const left = nodeLeft(n);
+            return left <= 0 ? null : n.growTree ? `Chop tree · ${left}/${n.max}` : "Gather " + item(n.item).name;
+          },
           act: () => gather(n),
         });
       }
@@ -2059,6 +2067,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       },
     });
     // shrines: rest, wake here after a fall, and travel between the ones you know
+    if (online?.realm.solo) {
+      if (!homeMarker) {
+        homeMarker = tag(new THREE.Mesh(rockGeo(73, true, 0x7d8897), new THREE.MeshLambertMaterial({ vertexColors: true })), "prop");
+        homeMarker.scale.set(0.57, 1.26, 0.57);
+        world.root.add(homeMarker);
+      }
+      homeMarker.position.set(HOME.x, groundAt(HOME.x, HOME.z) + 0.6, HOME.z);
+      interacts.push({ x: HOME.x, z: HOME.z, r: 3, zone: HOME.zone,
+        label: () => "Use the Homestead Waystone", act: () => openMap(HOME.id) });
+    }
+    if (homeMarker) homeMarker.visible = !!online?.realm.solo;
     for (const sh of SHRINES) {
       if (sh.id === "hearthfen" || !zones.has(sh.zone)) continue;
       const w = sh.id === "forest" ? { x: a.shrine.x, z: a.shrine.z } : toWorld(sh.zone, sh.x, sh.z);
@@ -2177,6 +2196,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
 
   function gather(n: NodeDef) {
     if (P.action !== "none" && P.action !== "gather") return;
+    if (n.growTree && (P.action !== "none" || chopping)) return;
+    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     const tier = n.tier >= 2 ? toolTier() : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
@@ -2186,21 +2207,24 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       return;
     }
     P.yaw = Math.atan2(n.x - P.x, n.z - P.z);
-    startAction("gather", 0.62, 0.45);
+    startAction("gather", n.growTree ? chopSeconds(items) : 0.62, 0.45);
     pendingGather = n;
   }
   let pendingGather: NodeDef | null = null;
+  let chopping = false;
 
   function finishGather(n: NodeDef) {
     const st = nodeState.get(n.id) ?? { left: n.max, regrow: 0 };
     if (st.left <= 0) return;
+    if (soloSession() && !gatherFits(items, n.item, !hasEdge())) return say("Your material pack is full. Make room before gathering.");
     audio.gather(n.item);
     const col = n.kind === "wood" ? 0x8a6a48 : n.kind === "fibre" ? 0x9aa05a : n.kind === "copper" ? 0xc07a42 : n.kind === "iron" ? 0x8a9098 : 0x9a948a;
     dust.burst(12, n.x, n.y + 0.5, n.z, 3, col, 0.7, 0.16, { up: 2, grav: 8 });
     if (n.kind !== "wood" && n.kind !== "fibre") sparks.burst(6, n.x, n.y + 0.5, n.z, 4, 0xffe0b0, 0.3, 0.12, { up: 2 });
-    n.mesh.scale.setScalar(0.92);
+    if (!n.growTree) n.mesh.scale.setScalar(0.92);
     if (online) {
       // the server owns the node and the reward; the world sees the node shrink
+      if (n.growTree) chopping = true;
       rpc<{ items: StackJson[]; item: string; node: { id: string; left: number; regrow_at: string }; now: string }>("vm_gather", { p_node: n.id })
         .then((r) => {
           setItems(r.items);
@@ -2216,7 +2240,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             nodeState.set(n.id, { left: 0, regrow: 75 });
             say("Someone got there first. The node is spent for now.");
           } else if (!/too fast/.test(e.message)) netError(e);
-        });
+        })
+        .finally(() => { if (n.growTree) chopping = false; });
       return;
     }
     st.left -= 1;
@@ -2400,9 +2425,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   function mapView(): Hud["map"] {
+    const waystones = online?.realm.solo ? [...SHRINES, HOME] : SHRINES;
     return {
       here: mapHere,
-      shrines: SHRINES.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: discovered.has(sh.id), here: sh.id === mapHere })),
+      shrines: waystones.map((sh) => ({ id: sh.id, name: sh.name, zone: sh.zone, zoneName: ZONES[sh.zone].name, known: sh.id === HOME.id || discovered.has(sh.id), here: sh.id === mapHere })),
       chart: chart(),
     };
   }
@@ -2425,6 +2451,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   /** Fast travel: the server checks you stand at a shrine you know and moves you to another. */
   function fastTravel(id: string) {
     const o = online;
+    if (o?.realm.solo && mapHere && id !== mapHere && (mapHere === HOME.id || id === HOME.id)) {
+      const sh = SHRINES.find((s) => s.id === id && discovered.has(id));
+      if (id === HOME.id) void moveByWaystone(HOME.zone, { x: HOME.x, z: HOME.z + 1.5 });
+      else if (sh) {
+        const at = toWorld(sh.zone, sh.x, sh.z + 1.5);
+        void moveByWaystone(sh.zone, at, sh.id);
+      }
+      return;
+    }
     if (!o || !mapHere || id === mapHere || !discovered.has(id)) return;
     mode = "play";
     push();
@@ -2447,6 +2482,48 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         });
       })
       .catch(netError);
+  }
+
+  function recallSafe(): boolean {
+    const pursued = mobs.some((m) => m.zone === P.zone && m.alive && m.aggro &&
+      m.state !== "return" && m.state !== "flee" && Math.hypot(m.x - P.x, m.z - P.z) < m.cfg.leash);
+    return mayRecall(combatT, pursued, !!zoneBoss()?.fighting);
+  }
+
+  async function moveByWaystone(zone: ZoneId, at: { x: number; z: number }, shrine?: string) {
+    const o = online;
+    if (!o?.realm.solo || travelling || P.dead || P.action !== "none") return;
+    if (!recallSafe()) return say("The Home Stone won't answer during combat.");
+    travelling = true;
+    try {
+      if (!await ensureZone(zone)) return say("That road is not open yet.");
+      if (online !== o || P.dead) return;
+      if (!recallSafe()) return say("The Home Stone won't answer during combat.");
+      await (o.realm.backend as SoloBackend).moveByWaystone(o.charId, o.worldId, { zone, ...at });
+      if (online !== o) return;
+      const from = P.zone;
+      setZone(zone);
+      P.x = at.x;
+      P.z = at.z;
+      P.y = groundAt(P.x, P.z);
+      P.kx = P.kz = P.vx = P.vz = 0;
+      snapCam();
+      if (shrine) lastShrine = shrine;
+      mode = "play";
+      arrived(from, zone);
+      audio.bell(0.18, 523);
+      say(shrine ? "The waystone brings you through." : "Home again.");
+    } catch (e) {
+      netError(e);
+    } finally {
+      travelling = false;
+    }
+  }
+
+  function recallHome() {
+    if (mode !== "bag") return;
+    if (!online?.realm.solo) return say("Home Stone recall is available in Single Player only.");
+    void moveByWaystone(HOME.zone, { x: HOME.x, z: HOME.z + 1.5 });
   }
 
   /** Shows one zone, hides the rest, and tells the room (each zone has its own runner). */
@@ -3698,6 +3775,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.blocking) target = Math.min(target, 2.0);
       const wet = P.zone === "over" ? world.terrain.waterAt(P.x, P.z) : (zones.get(P.zone)?.waterAt?.(P.x, P.z) ?? 0);
       if (wet > 0.3) target *= 0.7;
+      if (soloSession() && packLoad(items) > LOAD_LIMIT) target *= 0.76;
     }
     if (P.sprint && inCombat && target > 0) {
       P.stam = Math.max(0, P.stam - 11 * (1 - marks.sprint) * dt);
@@ -3784,15 +3862,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const g of zoneGlowTimes.values()) g.value = t;
     if (P.zone !== "over" && P.zone !== "castle") zones.get(P.zone)?.update?.(dt, t);
     // nodes regrow
+    for (const st of nodeState.values()) st.regrow = Math.max(0, st.regrow - dt);
     for (const n of zones.get(P.zone)?.nodes ?? []) {
       const st = nodeState.get(n.id);
-      if (st && st.left < n.max) {
-        st.regrow -= dt;
-        if (st.regrow <= 0) {
-          st.left = n.max;
-        }
+      if (st && st.regrow <= 0) {
+        nodeState.delete(n.id);
       }
-      const left = st ? st.left : n.max;
+      const left = nodeLeft(n);
+      if (n.growTree) {
+        n.growTree(left, dt);
+        continue;
+      }
       const target = left <= 0 ? 0.35 : 1;
       const s = n.mesh.scale.x + (target - n.mesh.scale.x) * Math.min(1, dt * 6);
       n.mesh.scale.setScalar(s);
@@ -5519,6 +5599,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       push();
     },
     use: useItem,
+    recall: recallHome,
     craft: doCraft,
     enchant(uid: string, mod: string) {
       if (!online || stationNear !== "enchanter") return;
