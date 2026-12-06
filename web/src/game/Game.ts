@@ -6638,6 +6638,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     hazards: () => hazards.map((h) => ({ x: h.h.x, z: h.h.z, r: h.h.r, left: h.left })),
     theme: () => audio.theme,
     music: () => audio.soundtrackState, // AUD
+    sfx: () => audio.samplesState, // AUD recorded effects
     zoneMobs: (z: ZoneId) => mobs.filter((m) => m.zone === z).map((m) => ({ key: mobKey.get(m) ?? m.key, k: m.kind, x: m.x, z: m.z, hp: m.hp, alive: m.alive, st: m.state })),
     face: (yaw: number, pitch?: number, body?: number) => {
       P.yaw = body ?? yaw;
