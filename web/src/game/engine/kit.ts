@@ -845,7 +845,7 @@ export function watery<T extends THREE.Material>(mat: T, o: { flow?: [number, nu
         vec3 body = outgoingLight * (0.75 + 0.5 * cosV) + diffuseColor.rgb * hor * 0.18;
         outgoingLight = mix(body, skyC, wf * (1.0 - uWMurk)) + glit;
         float al = mix(diffuseColor.a, 1.0, clamp(wf * 1.4 + dot(glit, vec3(0.3)), 0.0, 1.0));
-        ${o.bank ? "float bk = smoothstep(0.0, 0.16, vWUv.x) * smoothstep(1.0, 0.84, vWUv.x); float foam = (1.0 - smoothstep(0.0, 0.3, bk)) * smoothstep(0.1, 0.6, rip.x + rip.y + 0.5); outgoingLight = mix(outgoingLight, hor * 1.1 + 0.08, foam * 0.35); al *= smoothstep(0.0, 0.5, bk);" : ""}
+        ${o.bank ? "float bk = smoothstep(0.0, 0.16, vWUv.x) * smoothstep(1.0, 0.84, vWUv.x); float edge = 1.0 - smoothstep(0.0, 0.3, bk); float lace = smoothstep(0.22, 0.62, rip.x + rip.y + 0.5 + 0.08 * sin(vWPos.x * 2.7 + vWPos.z * 1.9 + uWTime * 1.8)); float foam = edge * lace; outgoingLight = mix(outgoingLight, hor * 1.18 + vec3(0.12), foam * 0.5); al *= smoothstep(0.0, 0.42, bk);" : ""}
         diffuseColor.a = al;
       }
       #include <opaque_fragment>`,
