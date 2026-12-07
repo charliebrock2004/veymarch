@@ -46,8 +46,21 @@ try {
           if (!/[a-z]$/.test(base)) throw new Error(`two different atlases would both be named ${name}`);
           name = `shared_atlas_${base.slice(0, -1)}${String.fromCharCode(96 + n + 1)}`;
         }
-        const src = join(tmp, `${name}.${im.mime.split("/")[1]}`);
-        writeFileSync(src, im.bytes);
+        // A model whose atlas is already KTX2 (embedded BasisLZ, e.g. the market stall):
+        // transcode it back to PNG and run the normal path from there, so the manifest's
+        // 512/1k files stay consistent with the embedded texture. rgba8 keeps alpha when
+        // the source has it; a grey source still comes back grey and encodes as RGB.
+        let src;
+        if (im.mime === "image/ktx2") {
+          const ktxFile = join(tmp, `${name}.ktx2`);
+          writeFileSync(ktxFile, im.bytes);
+          const png = join(tmp, `${name}.png`);
+          execFileSync(KTX, ["extract", "--transcode", "rgba8", "--level", "0", ktxFile, png]);
+          src = png;
+        } else {
+          src = join(tmp, `${name}.${im.mime.split("/")[1]}`);
+          writeFileSync(src, im.bytes);
+        }
         const info = execFileSync(FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,pix_fmt", "-of", "csv=p=0", src], { encoding: "utf8" }).trim().split(",");
         const [w, h, fmt] = [Number(info[0]), Number(info[1]), info[2]];
         const alpha = /a/.test(fmt.replace("gray", ""));

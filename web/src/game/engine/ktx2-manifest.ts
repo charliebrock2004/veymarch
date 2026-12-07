@@ -38,10 +38,6 @@ export const KTX2_MANIFEST: Record<string, Record<number, Record<string, string>
     "1": {
       "512": "textures/shared_atlas_marketstallb_512.ktx2",
       "1k": "textures/shared_atlas_marketstallb_1k.ktx2"
-    },
-    "2": {
-      "512": "textures/shared_atlas_marketstallb_512.ktx2",
-      "1k": "textures/shared_atlas_marketstallb_1k.ktx2"
     }
   },
   "models/skeleton_mage.glb": {
