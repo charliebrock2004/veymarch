@@ -26,6 +26,7 @@ import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { buildSky } from "./engine/sky";
+import { installIbl } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
 import type { Dungeon } from "./world/dungeon";
 import { DUN, GATE, REGION_TITLE, SPAWN, regionAt } from "./world/layout";
@@ -300,15 +301,15 @@ type Projectile = { x: number; y: number; z: number; vx: number; vz: number; lif
 type Floater = { el: HTMLDivElement; x: number; y: number; z: number; life: number; max: number };
 
 const TIME_KEYS: { h: number; el: number; sun: number; si: number; hs: number; hg: number; hi: number; zen: number; hor: number; fog: number; ex: number }[] = [
-  { h: 0, el: -20, sun: 0x9ab0e0, si: 0.9, hs: 0x6a7aa8, hg: 0x2a2c38, hi: 1.0, zen: 0x101830, hor: 0x2e3a54, fog: 0x2a3448, ex: 1.35 },
-  { h: 5, el: -6, sun: 0x9ab0e0, si: 0.9, hs: 0x7080a8, hg: 0x2a2c38, hi: 1.05, zen: 0x1e2a48, hor: 0x52506a, fog: 0x444a5e, ex: 1.3 },
-  { h: 6.2, el: 4, sun: 0xffa868, si: 2.6, hs: 0xc0b8c8, hg: 0x5a4a3a, hi: 1.45, zen: 0x6080b0, hor: 0xf2c090, fog: 0xd0b090, ex: 1.12 },
+  { h: 0, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
+  { h: 5, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
+  { h: 6.2, el: 4, sun: 0xffa868, si: 2.1, hs: 0xb0a8b8, hg: 0x4a3c32, hi: 1.1, zen: 0x506c9c, hor: 0xd8a878, fog: 0xb89c86, ex: 0.95 },
   { h: 7.6, el: 16, sun: 0xffd6a4, si: 3.8, hs: 0xd8dce4, hg: 0x625440, hi: 1.7, zen: 0x6d94c4, hor: 0xeed8b8, fog: 0xd2c6ae, ex: 1.08 },
   { h: 12.5, el: 58, sun: 0xfff2e0, si: 4.2, hs: 0xdce4ec, hg: 0x6a5e4a, hi: 1.75, zen: 0x6a98cc, hor: 0xe4e0d2, fog: 0xcfd0c6, ex: 1.0 },
   { h: 17, el: 22, sun: 0xffd496, si: 3.8, hs: 0xd8d0c8, hg: 0x66543e, hi: 1.65, zen: 0x6a8cbc, hor: 0xeed4a8, fog: 0xd2bc9c, ex: 1.06 },
   { h: 19.4, el: 3, sun: 0xff9058, si: 2.4, hs: 0xb4a4b4, hg: 0x4a3c30, hi: 1.35, zen: 0x4a5480, hor: 0xeca070, fog: 0xb89078, ex: 1.15 },
-  { h: 20.6, el: -6, sun: 0x9ab0e0, si: 0.9, hs: 0x7080a8, hg: 0x2a2c38, hi: 1.05, zen: 0x182240, hor: 0x40405c, fog: 0x363c50, ex: 1.3 },
-  { h: 24, el: -20, sun: 0x9ab0e0, si: 0.9, hs: 0x6a7aa8, hg: 0x2a2c38, hi: 1.0, zen: 0x101830, hor: 0x2e3a54, fog: 0x2a3448, ex: 1.35 },
+  { h: 20.6, el: -6, sun: 0x7890c0, si: 0.12, hs: 0x566898, hg: 0x20243a, hi: 0.24, zen: 0x111b38, hor: 0x30385a, fog: 0x292f4a, ex: 0.68 },
+  { h: 24, el: -20, sun: 0x7890c0, si: 0.06, hs: 0x4a5a88, hg: 0x161b2a, hi: 0.16, zen: 0x070c1d, hor: 0x121d38, fog: 0x141c30, ex: 0.56 },
 ];
 
 const OBJ_RANGE = 4.2;
@@ -413,6 +414,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   scene.add(stage);
   const sky = buildSky();
   scene.add(sky.mesh);
+  // The HDR is local and filtered once into a PMREM; failure is non-fatal so a
+  // device with an unusual HDR decoder still gets the physical sky and lights.
+  void installIbl(renderer, scene).catch((error) => console.warn("IBL unavailable; continuing with sky lighting", error));
 
   const audio = new Audio();
   audio.setMuted(localStorage.getItem("veyrmarch.muted") === "1");
@@ -4098,9 +4102,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
     const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
     const azi = ((h - 6) / 14) * Math.PI;
-    const elR = THREE.MathUtils.degToRad(Math.max(el, 8));
-    if (el > -2) sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
-    else sunDir.set(-0.3, 0.8, 0.45);
+    const elR = THREE.MathUtils.degToRad(el);
+    sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
     sunDir.normalize();
     lerpHex(a.sun, b.sun, t, sun.color);
     sun.intensity = THREE.MathUtils.lerp(a.si, b.si, t);
@@ -4163,7 +4166,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     fog.color.lerp(fogC, Math.min(1, rdt * 2));
     fog.density += (density - fog.density) * Math.min(1, rdt * 1.5);
     renderer.toneMappingExposure += (exposure - renderer.toneMappingExposure) * Math.min(1, rdt * 2);
-    sky.set({ zenith: zen, horizon: fog.color, sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: 0.5 });
+    sky.set({ sunDir, sunColor: sun.color, night: 1 - dayK, time: wallT(), cloud: 0.5 });
     WATER.uWTime.value = wallT();
     WATER.uWSun.value.copy(sunDir);
     WATER.uWSunCol.value.copy(sun.color);
@@ -4174,7 +4177,18 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const sunSeen = sunNdc.z < 1 && Math.abs(sunNdc.x) < 1.5 && Math.abs(sunNdc.y) < 1.5;
     const openAir = !ZONES[P.zone].indoor || openSky || mode === "title";
     post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
-    post.setGrade(mode === "title" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE));
+    const night = 1 - dayK;
+    const baseGrade = mode === "title" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
+    const nightGrade = {
+      ...baseGrade,
+      tint: 0x9aadd2,
+      sat: baseGrade.sat * 0.82,
+      contrast: Math.max(1.04, baseGrade.contrast),
+      vignette: Math.min(0.42, baseGrade.vignette + 0.1),
+      bloom: baseGrade.bloom * 0.65,
+      lift: -0.018,
+    };
+    post.setGrade(night > 0.35 ? nightGrade : baseGrade);
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
     const snap = quality === "high" ? 110 / 4096 : 68 / 1024;
@@ -4182,7 +4196,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const sz = Math.round(fz / snap) * snap;
     sun.target.position.set(sx, 0, sz);
     sun.position.set(sx + sunDir.x * 100, sunDir.y * 100, sz + sunDir.z * 100);
-    const night = 1 - dayK;
     glowI.value = ZONES[P.zone].indoor ? 1.1 : 0.15 + night * 1.1;
     const wm = world.root.children.find((c) => c.name === "window") as THREE.Mesh | undefined;
     if (wm) (wm.material as THREE.MeshLambertMaterial).emissiveIntensity = 0.15 + night * 1.6;
