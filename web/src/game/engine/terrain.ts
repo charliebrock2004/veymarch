@@ -28,6 +28,56 @@ const COL = {
   village: C(0x667040),
 };
 
+/**
+ * A small, texture-free terrain splat pass.  It deliberately wraps the Batch 1
+ * MeshStandardMaterial supplied by the caller, so the terrain gets the same
+ * physical lighting as the rest of the world while the layers remain cheap.
+ * The vertex attributes are authored by the heightfield below; the fine breakup
+ * and the worn path decals happen in world space and therefore do not stretch
+ * with the terrain grid.
+ */
+export function splatTerrain<T extends THREE.Material>(mat: T): T {
+  const previous = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    previous?.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float terrainPath; attribute float terrainWet; attribute float terrainSlope; varying vec3 vTerrainW; varying float vTerrainPath; varying float vTerrainWet; varying float vTerrainSlope;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n vTerrainW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTerrainPath = terrainPath; vTerrainWet = terrainWet; vTerrainSlope = terrainSlope;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec3 vTerrainW; varying float vTerrainPath; varying float vTerrainWet; varying float vTerrainSlope;
+        float terrainHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float terrainNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(terrainHash(i), terrainHash(i + vec2(1.0, 0.0)), f.x), mix(terrainHash(i + vec2(0.0, 1.0)), terrainHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        {
+          vec2 tp = vTerrainW.xz;
+          float fine = terrainNoise(tp * 0.18) * 0.62 + terrainNoise(tp * 0.73 + 9.0) * 0.38;
+          float path = smoothstep(0.06, 0.88, vTerrainPath);
+          float stone = smoothstep(0.42, 0.92, vTerrainSlope);
+          float wet = smoothstep(0.08, 0.82, vTerrainWet);
+          vec3 grass = vec3(0.235, 0.34, 0.145);
+          vec3 dirt = vec3(0.38, 0.255, 0.145);
+          vec3 rock = vec3(0.40, 0.405, 0.37);
+          vec3 pathCol = vec3(0.43, 0.31, 0.19);
+          vec3 wetCol = vec3(0.20, 0.23, 0.16);
+          vec3 layer = mix(grass, dirt, path);
+          layer = mix(layer, rock, stone * (1.0 - path * 0.65));
+          layer = mix(layer, wetCol, wet * 0.45);
+          layer *= 0.82 + fine * 0.32;
+          // Broad, broken path stones are decals rather than extra meshes.
+          float pathMarks = smoothstep(0.58, 0.82, terrainNoise(tp * vec2(0.42, 0.12) + 33.0));
+          layer = mix(layer, pathCol * (0.78 + fine * 0.18), path * pathMarks * 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, layer, 0.78);
+          diffuseColor.rgb *= 0.94 + terrainNoise(tp * 0.035) * 0.12;
+        }`);
+  };
+  mat.customProgramCacheKey = () => "terrain-splat-v1";
+  return mat;
+}
+
 function pathDist(x: number, z: number) {
   return Math.min(
     distToPolyline(x, z, PATH_MAIN),
@@ -101,7 +151,7 @@ export type Terrain = {
   waterAt: (x: number, z: number) => number;
 };
 
-export function buildTerrain(): Terrain {
+export function buildTerrain(material?: THREE.Material): Terrain {
   const nx = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / STEP) + 1;
   const nz = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / STEP) + 1;
   const heights = new Float32Array(nx * nz);
@@ -109,6 +159,7 @@ export function buildTerrain(): Terrain {
   const waters = new Float32Array(nx * nz);
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);
+  const terrainSlope = new Float32Array(nx * nz);
   const uv = new Float32Array(nx * nz * 2);
   const samples: Sample[] = [];
   for (let j = 0; j < nz; j++)
@@ -141,6 +192,7 @@ export function buildTerrain(): Terrain {
       const hd = heights[Math.max(0, j - 1) * nx + i];
       const hu = heights[Math.min(nz - 1, j + 1) * nx + i];
       const slope = Math.hypot(hr - hl, hu - hd) / (STEP * 2);
+      terrainSlope[k] = slope;
 
       const n1 = fbm(x * 0.035, z * 0.035, 3);
       const n2 = fbm(x * 0.12 + 40, z * 0.12, 2);
@@ -184,11 +236,16 @@ export function buildTerrain(): Terrain {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  geo.setAttribute("terrainPath", new THREE.BufferAttribute(paths, 1));
+  geo.setAttribute("terrainWet", new THREE.BufferAttribute(waters, 1));
+  geo.setAttribute("terrainSlope", new THREE.BufferAttribute(terrainSlope, 1));
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const tex = detailTex();
-  const mat = painted(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex }), 0.85);
+  // Materials are shared by the prop batches. Clone before installing terrain
+  // attributes so those meshes keep their ordinary PBR shader.
+  const mat = material ? splatTerrain(material.clone()) : painted(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex }), 0.85);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = "terrain";
