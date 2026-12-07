@@ -1,6 +1,6 @@
 import { rng } from "../engine/rng";
 import type * as THREE from "three";
-import { Poser, buildHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
+import { Poser, buildHuman, buildRealisticHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import { weaponModel } from "./weapons";
 import { ADV, ADV_HEAD, ADV_HEIGHT, ModelActor, loadAdventurer, poseAdventurer } from "../engine/models";
 import type { ZoneId } from "../data/zones";
@@ -29,6 +29,8 @@ export type NpcDef = {
   lines?: string[];
   /** what they say instead once a world flag is set (e.g. after a boss falls) */
   after?: { flag: string; lines: string[] };
+  /** Phase 1 proof family: code-built grounded human, while other NPCs retain the KayKit fallback. */
+  realisticBase?: boolean;
 };
 
 export const NPCS: NpcDef[] = [
@@ -116,14 +118,14 @@ export const VOSS_NPCS: NpcDef[] = [
     night: "stay",
   },
   {
-    id: "guard1", name: "Kingdom guard", role: "Harrenvale road",
+    id: "guard1", name: "Kingdom guard", role: "Harrenvale road", realisticBase: true,
     look: { skin: 0xc8a088, hair: 0x2a2118, hairStyle: "short", shirt: 0x6e7378, coat: 0x2f3a4a, trousers: 0x2a2622, boots: 0x1c1916, frame: 1.05 },
     stops: [{ x: 197.5, z: -5, wait: 9, act: "none", face: -Math.PI / 2 }, { x: 197.5, z: -12, wait: 9, act: "none", face: -Math.PI / 2 }],
     night: "stay",
     hold: "spear",
   },
   {
-    id: "guard2", name: "Kingdom guard", role: "Harrenvale road",
+    id: "guard2", name: "Kingdom guard", role: "Harrenvale road", realisticBase: true,
     look: { skin: 0xd8b8a0, hair: 0x6a4a2a, hairStyle: "short", shirt: 0x6e7378, coat: 0x2f3a4a, trousers: 0x2a2622, boots: 0x1c1916, frame: 1.0 },
     stops: [{ x: 197.5, z: 7, wait: 12, act: "none", face: -Math.PI / 2 }],
     night: "stay",
@@ -156,7 +158,7 @@ export class Npc {
   }
 
   constructor(public def: NpcDef, parent: THREE.Object3D) {
-    this.rig = buildHuman(def.look);
+    this.rig = def.realisticBase ? buildRealisticHuman(def.look) : buildHuman(def.look);
     this.poser = new Poser(this.rig);
     const held = def.hold ? weaponModel(def.hold) : null;
     if (held) this.rig.sockets.gripR.add(held);
@@ -165,7 +167,7 @@ export class Npc {
     let h = 0;
     for (const c of def.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const url = L.armour?.chest ? ADV.knight : L.hairStyle === "hood" ? ADV.hooded : L.coatLong ? ADV.mage : [ADV.rogue, ADV.barbarian, ADV.hooded, ADV.rogue][h % 4];
-    loadAdventurer(url).then(([body, anim]) => {
+    if (!def.realisticBase) loadAdventurer(url).then(([body, anim]) => {
       if (this.disposed) return;
       for (const c of this.rig.group.children) c.visible = false;
       const tall = (L.height ?? 1.75) / ADV_HEIGHT;
