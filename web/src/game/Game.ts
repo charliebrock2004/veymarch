@@ -70,6 +70,7 @@ import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnab
 import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
+import { DogCompanion, readCompanion } from "./play/companion";
 
 // ------------------------------------------------------------------ public types
 
@@ -222,6 +223,7 @@ export type GameApi = {
   setKeys: (codes: string[]) => void;
   look: (dx: number, dy: number) => void;
   press: (p: Press) => void;
+  companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
   use: (uid: string) => void;
   craft: (id: string) => void;
@@ -892,6 +894,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     floater: (t, x, y, z, k) => floater(t, x, y, z, k),
     combat: () => (combatT = 3),
     parent: (zn) => zoneRoot(zn),
+  };
+  const companion = new DogCompanion(readCompanion(null));
+  let companionAttached = false;
+  const saveCompanion = () => {
+    try { localStorage.setItem("veyrmarch.companion." + codexId, JSON.stringify(companion.snapshot())); } catch { /* storage is optional */ }
   };
 
   // ------------------------------------------------------------ helpers
@@ -4862,6 +4869,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       };
       nanCheck("pre");
       playerUpdate(sim ? dt : 0.0001 + (mode === "create" ? rdt : 0));
+      if (!companionAttached && zones.get("over")) { zones.get("over")!.root.add(companion.animal.object); companionAttached = true; }
+      if (sim && P.zone === "over") companion.update(dt, P);
       nanCheck("player");
       if (P.dead) P.deadT += rdt;
       if (sim) {
@@ -6290,6 +6299,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cancelAnimationFrame(raf);
       perfHud.dispose();
       steed?.dispose();
+      companion.dispose();
       leaveOnline();
       homeView?.dispose();
       window.removeEventListener("keydown", onKeyDown);
@@ -6343,6 +6353,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lookT = 0;
     },
     press,
+    companion: (action) => {
+      if (action === "feed") companion.feed();
+      else if (action === "follow" || action === "stay") companion.command(action);
+      else if (action) void companion.action(action);
+      saveCompanion();
+      push();
+      return { state: companion.state, mode: companion.save.mode, trust: companion.save.trust };
+    },
     equip(id) {
       items = equip(items, id);
       if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
@@ -6492,6 +6510,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.mana = P.maxMana;
       for (const k of Object.keys(killCounts)) delete killCounts[k];
       codexId = c.id;
+      try {
+        const saved = localStorage.getItem("veyrmarch.companion." + codexId);
+        if (saved) Object.assign(companion.save, readCompanion(JSON.parse(saved)));
+      } catch { /* storage is optional */ }
       codex = loadCodex(codexId);
       talents = cleanTalents(codex.tal, c.level);
       baseMaxHp = c.max_hp;

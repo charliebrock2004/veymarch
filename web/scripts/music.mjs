@@ -42,7 +42,8 @@ try {
   await until(() => window.__veyr?.state?.().mode === "title");
   await page.waitForTimeout(5000);
   const requested = [];
-  page.on("request", (r) => /\/audio\//.test(r.url()) && requested.push(new URL(r.url()).pathname));
+  // recorded effects and ambience load after the first gesture by design (src/audio/samples.ts); these checks are about the music pieces
+  page.on("request", (r) => /\/audio\/music\//.test(r.url()) && requested.push(new URL(r.url()).pathname));
   const m0 = await music();
   check(!m0 || (sounding(m0).length === 0 && total(m0) === 0), `nothing plays before a gesture (${JSON.stringify(m0)})`);
   check(await page.evaluate(() => document.querySelectorAll("audio").length === 0 && !performance.getEntriesByType("resource").some((e) => /\/audio\//.test(e.name))), "no audio file is fetched before a gesture");

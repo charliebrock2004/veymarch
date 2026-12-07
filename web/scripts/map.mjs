@@ -44,7 +44,7 @@ async function readMap(page) {
       w: r.width, h: r.height, label: cv.getAttribute("aria-label"),
       name: document.querySelector(".vm-chart-name").textContent,
       explored: Number.parseInt(document.querySelector(".vm-chart-progress").textContent, 10),
-      lands: [...document.querySelectorAll(".vm-lands li")].map((l) => ({ t: l.textContent, here: l.classList.contains("here"), unseen: l.classList.contains("unseen") })),
+      lands: [...document.querySelectorAll(".vm-lands li")].map((l) => ({ id: l.dataset.zone, t: l.textContent, here: l.classList.contains("here"), unseen: l.classList.contains("unseen") })),
       key: [...document.querySelectorAll(".vm-chart-key span")].map((s) => s.textContent),
       pins: [...document.querySelectorAll(".vm-chart-pin")].map((b) => b.getAttribute("aria-label")),
       travel: [...document.querySelectorAll(".vm-craft button")].map((b) => b.disabled),
@@ -114,7 +114,10 @@ for (const [width, height, touch] of [[1280, 720, false], [390, 844, true], [844
       && !pointRevealed(initialBits, bounds, -7, 78), `starts partially explored (${initial.explored}%) without recording the cold open or distant forest`);
     ok(initial.w > 200 && initial.h > 120 && uncharted[3] === 255, `a map is drawn (${Math.round(initial.w)}×${Math.round(initial.h)})`);
     ok(initial.name === "Hearthfen & the Giant Forest", "names the land the player is in");
-    ok(initial.lands.length === 9 && initial.lands[0].here && initial.lands.filter((l) => l.here).length === 1, "nine lands in order, the current one marked");
+    // the nine lands in their order, then the optional mine appended after them (as src/game/data/chart.test.ts)
+    const NINE = ["over", "castle", "kingdom", "hunt", "kennel", "mire", "keep", "waste", "citadel"];
+    ok(initial.lands.map((l) => l.id).join() === [...NINE, "mine"].join() && initial.lands[0].here && initial.lands.filter((l) => l.here).length === 1,
+      `nine lands in order then the optional mine, the current one marked (${initial.lands.map((l) => l.id).join(", ")})`);
     ok(initial.lands.slice(1).every((l) => l.unseen && l.t === "Not yet reached"), "lands not visited are not named");
     ok(/Shrine found: Hearthfen bedroll/.test(initial.label) && !/Ruined shrine/.test(initial.label), "only the found shrine is on the chart");
     ok(/Way on: A way on/.test(initial.label) && !/Cookie|Kingdom/.test(initial.label), "ways on do not name unvisited lands");
