@@ -910,7 +910,11 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   const fernG = fernGeo();
   {
     const c = fernG.getAttribute("color");
-    for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * 0.7, c.getY(i) * 0.78, c.getZ(i) * 0.66);
+    // a deep green, with a little warm bronze in the older fronds near the root
+    for (let i = 0; i < c.count; i++) {
+      const k = c.getX(i);
+      c.setXYZ(i, k * 0.98 + (1 - k) * 0.2, k * 1.04 + (1 - k) * 0.1, k * 0.8);
+    }
   }
   const fernSet = new Scatter([{ geo: fernG, mat: M.fern }], 64, 75);
   scatters.push(fernSet);
@@ -968,7 +972,11 @@ export function buildHunt(env: ZoneEnv): ZoneBuild {
   const grassSets = [0, 1].map((i) => {
     const g = grassGeo(i + 71, 14, 0.4);
     const c = g.getAttribute("color");
-    for (let k = 0; k < c.count; k++) c.setXYZ(k, c.getX(k) * 0.72, c.getY(k) * 0.78, c.getZ(k) * 0.62);
+    // olive and moss rather than meadow green: Blackwood grass grows in half light
+    for (let k = 0; k < c.count; k++) {
+      const l = c.getX(k) * 0.3 + c.getY(k) * 0.59 + c.getZ(k) * 0.11;
+      c.setXYZ(k, c.getX(k) * 0.5 + l * 0.22, c.getY(k) * 0.56 + l * 0.12, c.getZ(k) * 0.42 + l * 0.08);
+    }
     return new Scatter([{ geo: g, mat: M.grass }], 48, 55);
   });
   for (let i = 0; i < 12000; i++) {

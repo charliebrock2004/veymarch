@@ -386,7 +386,8 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       put(ctx, "stoneDark", boxUV(1.3, 0.24, 0.7), f, Math.cos(a) * rr, y, Math.sin(a) * rr, 0, -a, 0, 0x3a3842);
     }
     for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + 0.4;
+      // offset so none stands in front of the door (local +z, angle π/2)
+      const a = (k / 5) * Math.PI * 2 + 0.95;
       put(ctx, "stoneDark", boxUV(1.0, 5.5, 2.2), f, Math.cos(a) * 4.4, 2.2, Math.sin(a) * 4.4, 0, -a, 0.12, 0x46444e);
     }
     // lit slits, the green fire showing through the stone all the way up
