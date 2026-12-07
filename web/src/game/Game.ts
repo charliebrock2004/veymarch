@@ -24,6 +24,8 @@ import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B0
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
+import { ElementsVisuals } from "./engine/elements";
+import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
 import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { buildSky } from "./engine/sky";
 import { installIbl } from "./engine/ibl";
@@ -393,10 +395,36 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const perfHud = createPerfHud(renderer, () => quality, passCounter.passes);
   passCounter.set(BENCH || perfHud.on);
   passCounter.arm(BENCH);
+  const fireLayer = new FireLayer(renderer, { resolution: quality === "low" ? 0.42 : 0.5, samples: 0, bloom: 0, exposure: 1 });
+  const elementsVisuals = new ElementsVisuals();
+  scene.add(elementsVisuals.points);
+  type FireEntry = { anchor: THREE.Vector3; fire: Fire; zone: ZoneId };
+  const fireEntries: FireEntry[] = [];
+  const addFireAnchors = (zone: ZoneId, root: THREE.Object3D, anchors: THREE.Vector3[]) => {
+    for (const anchor of anchors) {
+      const type = anchor.y >= 2.3 ? "torch" : anchor.y <= 0.7 ? "campfire" : "brazier";
+      const fire = fireLayer.add({ type, position: [anchor.x, anchor.y - (type === "torch" ? 0.08 : 0.18), anchor.z], shadow: false, lights: true });
+      fire.visible = false;
+      root.add(fire);
+      fireEntries.push({ anchor, fire, zone });
+    }
+  };
+  const updateFireFx = (dt: number) => {
+    const budget = quality === "low" ? 5 : quality === "medium" ? 9 : 14;
+    const candidates = fireEntries
+      .filter((e) => e.zone === P.zone)
+      .sort((a, b) => Math.hypot(a.anchor.x - P.x, a.anchor.z - P.z) - Math.hypot(b.anchor.x - P.x, b.anchor.z - P.z));
+    const active = new Set(candidates.slice(0, budget).map((e) => e.fire));
+    for (const e of fireEntries) e.fire.visible = active.has(e.fire);
+    fireLayer.update(dt);
+    elementsVisuals.update(dt);
+  };
+  post.setOverlay((color, depth, view, target) => fireLayer.drawOver(color, depth, view, target));
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   const draw = (rdt: number) => {
     passCounter.begin();
     if (post.enabled) post.render(rdt);
+    else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
     else renderer.render(scene, camera);
     passCounter.end();
   };
@@ -1503,6 +1531,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col);
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
@@ -1599,6 +1628,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           d.root.visible = P.zone === "castle";
           tagRest(d.root, "prop");
           scene.add(own(d.root, "castle"));
+          addFireAnchors("castle", d.root, d.fires);
           if (d.glows.length) {
             const gl = buildGlows(d.glows, pxScale, glowI);
             d.root.add(gl.points);
@@ -1639,6 +1669,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
+        addFireAnchors(z, b.root, b.fires);
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
           b.root.add(gl.points);
@@ -3438,7 +3469,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function launchBolt() {
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
-    bolts.push({ x: P.x + fx * 0.8, y: P.y + 1.3, z: P.z + fz * 0.8, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone });
+    const from = new THREE.Vector3(P.x + fx * 0.8, P.y + 1.3, P.z + fz * 0.8);
+    elementsVisuals.cast("Fireball", from, from.clone().add(new THREE.Vector3(fx, 0, fz).multiplyScalar(3.5)));
+    bolts.push({ x: from.x, y: from.y, z: from.z, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone });
   }
 
   function updateBolts(dt: number) {
@@ -3936,6 +3969,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (online) rpc<{ items: StackJson[] }>("vm_use", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       const heal = Math.round(d.heal * (1 + marks.draught));
       P.hp = Math.min(P.maxHp, P.hp + heal);
+      elementsVisuals.cast("Aegis", new THREE.Vector3(P.x, P.y + 1, P.z));
       floater("+" + heal, P.x, P.y + 2, P.z, "heal");
       audio.pickup();
       say("Bandaged. +" + d.heal);
@@ -4954,7 +4988,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         benchGate--;
         cull();
       }
-    } else if (!BATCH_STEPS || (!held && stepLeft === 0)) draw(rdt);
+    } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
+      updateFireFx(rdt);
+      draw(rdt);
+    }
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
