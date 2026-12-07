@@ -19,12 +19,13 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
+import { evictUnusedModels, ModelActor, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
-import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { advanceHumanGait } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { installIbl } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
@@ -1030,7 +1031,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
-    playerRig = buildHuman(lookToHuman(look, armourLook(equippedDefs())));
+    playerRig = buildRealisticHuman(lookToHuman(look, armourLook(equippedDefs())));
     if (pose) {
       playerRig.group.position.copy(pose.p);
       playerRig.group.rotation.y = pose.r;
@@ -1041,20 +1042,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     heldMain = heldOff = null;
     playerActor = null;
     syncGear();
-    // the modelled body replaces the code-built one once it has loaded
-    const rig = playerRig;
-    dressAdventurer(look.body, lookToHuman(look), armourLook(equippedDefs())).then((actor) => {
-      if (playerRig !== rig) return;
-      for (const c of rig.group.children) c.visible = false;
-      playerActor = actor;
-      rig.group.add(playerActor.root);
-      heldMain?.parent?.remove(heldMain);
-      heldOff?.parent?.remove(heldOff);
-      heldMain = heldOff = null;
-      syncGear();
-      beltKey = "";
-      syncBelt();
-    }, () => {});
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -4425,7 +4412,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * dt);
     // footsteps
-    P.phase += (sp / (P.sprint ? 1.6 : 1.15)) * dt * Math.PI;
+    P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
     if (sp > 1 && Math.floor(P.phase / Math.PI) !== P.lastStep) {
       P.lastStep = Math.floor(P.phase / Math.PI);
       const surf = P.zone === "castle" ? (P.z > DUN.doorZ && P.z < DUN.galleryZ1 ? "wood" : "stone") : P.zone !== "over" ? (zones.get(P.zone)?.surfaceAt?.(P.x, P.z) ?? "stone") : world.decks.some((d) => P.x >= d.minX && P.x <= d.maxX && P.z >= d.minZ && P.z <= d.maxZ) ? "wood" : world.terrain.pathAt(P.x, P.z) > 0.3 ? "dirt" : "grass";

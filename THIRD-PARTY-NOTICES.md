@@ -1,5 +1,13 @@
 # Third-party notices
 
+## Batch 8 Phase 1
+
+`web/src/game/engine/procedural-locomotion.ts` adapts the phase/cadence concept
+from [three-procedural-locomotion](https://github.com/PabloMesquida/three-procedural-locomotion),
+v0.11.1, MIT, Copyright 2026 Pablo Mesquida. The repository LICENSE was checked
+before use. Only the small gait phase adapter is included; no package install or
+runtime dependency is added.
+
 This file records the external sources used by Graphics Batch 1, following the
 reuse-plan format. The repository's existing dependency and asset inventory is
 kept in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
