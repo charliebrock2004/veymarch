@@ -16,6 +16,8 @@ import { atHomesteadBench, changeHomestead, craftAtHomestead, homesteadBed, load
  */
 
 const API = new Set(REALM_API);
+/** Calls that make or remove a character or world: they resolve only once the save holds the result. */
+const LASTING = new Set(["vm_create_character", "vm_import_character", "vm_delete_character", "vm_create_world", "vm_join", "vm_leave_world", "vm_delete_world"]);
 
 function hash(s: string) {
   let h = 2166136261;
@@ -90,6 +92,67 @@ function staged(op: "get" | "put" | "clear", v?: Staged): Promise<Staged | null>
 }
 
 /**
+ * The save is one compressed snapshot of the whole database (PGlite's dumpDataDir), kept as a single
+ * IndexedDB value. One put replaces it whole, so a save is either all there or not there at all.
+ */
+const SNAP_DB = "veyrmarch-solo-snapshot";
+function snapshotStore(op: "get"): Promise<Blob | null>;
+function snapshotStore(op: "put", v: Blob): Promise<null>;
+function snapshotStore(op: "get" | "put", v?: Blob): Promise<Blob | null> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(SNAP_DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("s");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("s", op === "get" ? "readonly" : "readwrite", { durability: "strict" });
+      const st = tx.objectStore("s");
+      const req = op === "get" ? st.get("db") : st.put(v, "db");
+      tx.oncomplete = () => {
+        db.close();
+        resolve(op === "get" ? ((req.result as Blob | undefined) ?? null) : null);
+      };
+      tx.onerror = tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
+    };
+  });
+}
+
+/** Whether this device has a save in the file-per-file store that single player used before snapshots. */
+function hasLegacySave(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let fresh = false;
+    const open = indexedDB.open("/pglite/veyrmarch-solo");
+    open.onupgradeneeded = () => {
+      fresh = true;
+      open.transaction?.abort();
+    };
+    open.onerror = () => {
+      if (fresh) indexedDB.deleteDatabase("/pglite/veyrmarch-solo");
+      resolve(false);
+    };
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains("FILE_DATA")) {
+        db.close();
+        return resolve(false);
+      }
+      const count = db.transaction("FILE_DATA").objectStore("FILE_DATA").count();
+      count.onsuccess = () => {
+        db.close();
+        resolve(count.result > 0);
+      };
+      count.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    };
+  });
+}
+
+/**
  * Saving runs behind the game (relaxedDurability), so Postgres can delete a temporary file
  * between a save listing it and copying it. That save fails with "no such file" and nobody
  * is waiting on it, so it used to surface as an uncaught error. Run the save again instead.
@@ -114,15 +177,14 @@ export function soloBackend(): Promise<SoloBackend> {
   opened = (async () => {
     await holdTabLock();
     let pg: PGlite;
+    // false when this browser keeps nothing (private browsing without IndexedDB): play in memory for this visit
+    let durable = true;
+    let swapped = false;
     try {
       const swap = await staged("get").catch(() => null);
+      const snap = swap ? null : await snapshotStore("get");
       if (swap) {
-        await new Promise<void>((resolve, reject) => {
-          const req = indexedDB.deleteDatabase("/pglite/veyrmarch-solo");
-          req.onsuccess = () => resolve();
-          req.onerror = () => reject(req.error);
-        });
-        pg = new PGlite({ fs: soloFs(), relaxedDurability: true, loadDataDir: swap.dump });
+        pg = new PGlite({ loadDataDir: swap.dump });
         await pg.waitReady;
         await pg.query("select 1");
         try {
@@ -136,13 +198,26 @@ export function soloBackend(): Promise<SoloBackend> {
         } catch {
           /* local storage blocked */
         }
-        await staged("clear");
+        swapped = true;
+      } else if (snap) {
+        pg = new PGlite({ loadDataDir: snap });
+        await pg.waitReady;
+      } else if (await hasLegacySave()) {
+        // A save from before snapshots: read it once from the old store and carry on from a snapshot.
+        // The old store is left as it was.
+        const legacy = new PGlite({ fs: soloFs(), relaxedDurability: true });
+        await legacy.waitReady;
+        const dump = await legacy.dumpDataDir("gzip");
+        void legacy.close().catch(() => {});
+        pg = new PGlite({ loadDataDir: dump });
+        await pg.waitReady;
+        await snapshotStore("put", dump);
       } else {
-        pg = new PGlite({ fs: soloFs(), relaxedDurability: true });
+        pg = new PGlite();
         await pg.waitReady;
       }
     } catch {
-      // private browsing without IndexedDB: play in memory for this visit
+      durable = false;
       pg = new PGlite();
       await pg.waitReady;
     }
@@ -155,11 +230,59 @@ export function soloBackend(): Promise<SoloBackend> {
       await pg.query("insert into vm_solo_meta (k, v) values ('schema', $1) on conflict (k) do update set v = excluded.v", [version]);
     }
     let chain = Promise.resolve();
-    const run = <T>(fn: () => Promise<T>) => {
+    const queue = <T>(fn: () => Promise<T>) => {
       const p = chain.then(fn);
       chain = p.then(() => {}, () => {});
       return p;
     };
+    // Saving: every change bumps `changes`; a snapshot taken after it is written shortly afterwards, at once
+    // when the page is hidden, and before a character or world is reported as made or removed.
+    let changes = 0;
+    let saved = 0;
+    let writing: Promise<void> | null = null;
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    let since = 0;
+    const writeSnapshot = async () => {
+      const upTo = changes;
+      const dump = await queue(() => pg.dumpDataDir("gzip"));
+      await snapshotStore("put", dump);
+      saved = Math.max(saved, upTo);
+    };
+    const persist = async (): Promise<void> => {
+      if (!durable) return;
+      if (soon) clearTimeout(soon);
+      soon = null;
+      const want = changes;
+      while (saved < want) {
+        writing ??= writeSnapshot().finally(() => (writing = null));
+        try {
+          await writing;
+        } catch (e) {
+          // kept in memory; the next change tries again
+          console.warn("Saving to this device failed; it will be tried again on the next change.", e);
+          return;
+        }
+      }
+    };
+    const changed = () => {
+      changes++;
+      if (!durable) return;
+      const now = Date.now();
+      if (!soon) since = now;
+      else clearTimeout(soon);
+      // shortly after the last change, and at least every 10 s while changes keep coming
+      soon = setTimeout(() => void persist(), now - since > 10000 ? 0 : 1500);
+    };
+    const run = <T>(fn: () => Promise<T>) => {
+      const p = queue(fn);
+      void p.then(changed, changed);
+      return p;
+    };
+    if (typeof document !== "undefined") {
+      const leave = () => void persist();
+      document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave());
+      addEventListener("pagehide", leave);
+    }
     // Codexes: bring the device copies into the save if they are newer, then keep the save written.
     const CODEX = "veyrmarch.codex.";
     const upsert = "insert into vm_solo_meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v";
@@ -193,6 +316,13 @@ export function soloBackend(): Promise<SoloBackend> {
       waiting.set(id, json);
       timer ??= setTimeout(() => void flush(), 500);
     });
+    // The opened state (new, restored from a file, carried over, or with a newer schema) is written once.
+    // A restored file stays staged until its snapshot is stored, so a failed write repeats the restore.
+    changes++;
+    if (swapped) {
+      await persist();
+      if (saved >= changes) await staged("clear");
+    } else void persist();
     const backend: SoloBackend = {
       kind: "solo",
       loadHomestead: (char) => run(() => loadHomestead(pg, char)),
@@ -206,7 +336,7 @@ export function soloBackend(): Promise<SoloBackend> {
           const v = args[k];
           return v !== null && typeof v === "object" ? JSON.stringify(v) : v;
         });
-        return run(async () => {
+        const done = run(async () => {
           try {
             if (fn === "vm_craft" && args.p_station === "bench" && typeof args.p_char === "string" && typeof args.p_world === "string") {
               const point = await atHomesteadBench(pg, args.p_char, args.p_world);
@@ -224,6 +354,8 @@ export function soloBackend(): Promise<SoloBackend> {
             throw new RealmError(err.message ?? String(e), err.code ?? "");
           }
         });
+        // a character or world is only reported as made or removed once that is saved on this device
+        return LASTING.has(fn) ? done.then(async (r) => (await persist(), r)) : done;
       },
       async wakeAtHomestead(char, world) {
         await run(() => pg.transaction(async (tx) => {
@@ -249,7 +381,7 @@ export function soloBackend(): Promise<SoloBackend> {
       async backup() {
         if (timer) clearTimeout(timer);
         await flush();
-        const dump = await run(() => pg.dumpDataDir("gzip"));
+        const dump = await queue(() => pg.dumpDataDir("gzip"));
         let ident = "";
         try {
           ident = localStorage.getItem(SOLO_IDENT) ?? "";
