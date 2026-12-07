@@ -44,7 +44,9 @@ import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bos
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
-import { NPCS, Npc, VOSS_NPCS, type NpcDef } from "./play/npcs";
+import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
+import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
+import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
@@ -402,6 +404,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
+  setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -548,6 +551,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   const mobs: Mob[] = [];
   const npcs: Npc[] = [];
+  /** background villagers per village zone (play/crowd.ts): scenery, outside the NPC list */
+  const crowds = new Map<ZoneId, Crowd>();
+  const addCrowd = (z: ZoneId, defs: NpcDef[], parent: THREE.Object3D) => {
+    if (crowds.has(z)) return;
+    const spots = crowdSpots(defs.flatMap((d) => d.stops), CROWD_BUDGET[quality].people);
+    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt));
+  };
   const fakePeers: RemotePlayer[] = [];
 
   // ------------------------------------------------------------ zones
@@ -1518,8 +1528,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.75;
     push();
     await tick();
+    npcQuality.detail = quality === "low" ? 0 : 1;
     for (const d of NPCS) npcs.push(new Npc(d, world.root));
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
+    addCrowd("over", NPCS, world.root);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -1648,7 +1660,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         zones.set(z, b);
         lastZonePresent.set(z, simNow());
+        npcQuality.detail = quality === "low" ? 0 : 1;
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
+        if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
         for (const d of Object.values(BOSSES)) {
           const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
           if (!make) continue;
@@ -2066,6 +2080,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       npcs[i].dispose(deferDispose);
       npcs.splice(i, 1);
     }
+    crowds.get(z)?.dispose(deferDispose);
+    crowds.delete(z);
     for (const [id, boss] of bosses) {
       if (boss.def.zone !== z) continue;
       boss.dispose(deferDispose);
@@ -4690,6 +4706,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 70;
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
     unloadIdleZones();
     void rdt;
   }
@@ -6878,6 +6895,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     Object.assign(window.__veyr!, {
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
+      /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */
+      instancedNames: () => { const n = new Map<string, number>(); scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.visible) n.set((o.name || m.geometry.name || o.parent?.name || "?") + "#" + m.count, (n.get(o.name) ?? 0) + 1); }); return [...n.keys()]; },
+      hideInstanced: (minCount: number) => { let k = 0; scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count >= minCount && o.name !== "crowd") { m.layers.set(5); k++; } }); return k; },
       bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
       unloadWhy: () => {
         const now = simNow();

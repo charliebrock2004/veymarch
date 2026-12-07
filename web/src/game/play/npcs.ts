@@ -1,8 +1,10 @@
 import { rng } from "../engine/rng";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Poser, buildHuman, poseHuman, type HumanAction, type HumanLook, type Rig } from "../engine/rig";
 import { weaponModel } from "./weapons";
-import { ADV, ADV_HEAD, ADV_HEIGHT, ModelActor, loadAdventurer, poseAdventurer } from "../engine/models";
+import type { ModelActor } from "../engine/models";
+import { dressNpc } from "../engine/npcdress";
+import { planNpc } from "./npcplan";
 import type { ZoneId } from "../data/zones";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 
@@ -11,6 +13,9 @@ import { selectDisposable, type DisposeLater } from "../engine/dispose";
  * (hammering, sweeping, tending hives, playing), goes indoors at night, and turns to
  * face you when you speak. Not quest-arrow machines: they are there whether you talk or not.
  */
+
+/** Set by the game before NPCs are built: 0 on the Low tier (head props only, no recolour), 1 otherwise. */
+export const npcQuality: { detail: 0 | 1 } = { detail: 1 };
 
 export type Stop = { x: number; z: number; wait: number; act?: HumanAction; face?: number };
 
@@ -147,6 +152,8 @@ export class Npc {
   indoors = false;
   act: HumanAction = "none";
   private actor: ModelActor | null = null;
+  private undress: ((defer?: DisposeLater) => void) | null = null;
+  private pose: ((p: { move: number; action: string; at: number; block: boolean; armed: boolean }, dt: number) => void) | null = null;
   private disposed = false;
   private stuck = 0;
   private lastD = 0;
@@ -160,24 +167,27 @@ export class Npc {
     this.poser = new Poser(this.rig);
     const held = def.hold ? weaponModel(def.hold) : null;
     if (held) this.rig.sockets.gripR.add(held);
-    // a modelled body takes over from the code-built one once it has loaded
-    const L = def.look;
-    let h = 0;
-    for (const c of def.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    const url = L.armour?.chest ? ADV.knight : L.hairStyle === "hood" ? ADV.hooded : L.coatLong ? ADV.mage : [ADV.rogue, ADV.barbarian, ADV.hooded, ADV.rogue][h % 4];
-    loadAdventurer(url).then(([body, anim]) => {
-      if (this.disposed) return;
+    // a modelled body takes over from the code-built one once it has loaded: its own body, head, stock pieces,
+    // proportions and props (engine/npcdress.ts), planned from the same look (play/npcplan.ts)
+    const plan = planNpc(def);
+    dressNpc(plan, def.look, npcQuality.detail).then(({ actor: a, pose, dispose: undress }) => {
+      if (this.disposed) {
+        a.dispose();
+        undress();
+        return;
+      }
       for (const c of this.rig.group.children) c.visible = false;
-      const tall = (L.height ?? 1.75) / ADV_HEIGHT;
-      const tint = ((0x80 + ((L.coat >> 16) & 255) / 2) << 16) | ((0x80 + ((L.coat >> 8) & 255) / 2) << 8) | (0x80 + (L.coat & 255) / 2);
-      const a = new ModelActor(body, tall, ADV_HEAD, tint, anim).emptyHands();
       if (held && a.handR) {
-        held.scale.multiplyScalar(1 / tall);
+        // the hand sits inside a body scaled by the root's scale; the weapon keeps its own proportions
+        const k = a.root.scale;
+        held.scale.multiply(new THREE.Vector3(1 / k.x, 1 / k.y, 1 / k.z));
         a.handR.add(held);
         a.ownGeometry(held);
       }
       this.rig.group.add(a.root);
       this.actor = a;
+      this.undress = undress;
+      this.pose = pose;
     }, () => {});
     const s = def.stops[0];
     this.x = s.x;
@@ -193,6 +203,9 @@ export class Npc {
     this.rig.group.parent?.remove(this.rig.group);
     const actor = this.actor;
     actor?.dispose(defer);
+    this.undress?.(defer);
+    this.undress = null;
+    this.pose = null;
     this.actor = null;
     const actorObjects = new Set<THREE.Object3D>();
     actor?.root.traverse((o) => actorObjects.add(o));
@@ -279,7 +292,7 @@ export class Npc {
     this.rig.group.position.set(this.x, this.y, this.z);
     this.rig.group.rotation.y = this.yaw;
     const hp = { t: t + this.x, move: this.speed / 1.35, phase: this.phase, action: act, at: 0, block: false, armed: !!def.hold && act === "none" };
-    if (this.actor) poseAdventurer(this.actor, act === "hammer" || act === "gather" ? { ...hp, at: (t * 0.4) % 1 } : hp, dt);
+    if (this.actor && this.pose) this.pose(act === "hammer" || act === "gather" ? { ...hp, at: (t * 0.4) % 1 } : hp, dt);
     else poseHuman(this.poser, hp, dt);
   }
 }

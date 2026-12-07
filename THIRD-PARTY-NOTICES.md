@@ -29,3 +29,26 @@ All files were downloaded on 2026-12-07 at 1K resolution. Gobkit's embedded PNGs
 were removed from the GLBs and the existing vertex/material tint path is retained;
 the model geometry and source licence are unchanged. No purchases or subscriptions
 were used.
+
+## NPC artwork 01 — villagers
+
+| Asset/source | Source | Licence | Used in |
+| --- | --- | --- | --- |
+| `web/public/models/shared_npc_{druid,ranger,engineer}_a.glb` and `web/public/textures/shared_atlas_{druid,ranger,engineer}_{a,b,c,d}.ktx2` | KayKit Character Pack: Adventurers 2.0 (Druid, Ranger, Engineer and the base and alt A/B/C colourways), Kay Lousberg, https://kaylousberg.itch.io/kaykit-adventurers. Licence file: KayKit Complete Collection v6, "Creative Commons Zero, CC0" (`vendor-assets/kaykit/KayKit-CC0-License.txt` on branch `assets/free-packs`) | CC0 1.0 | `engine/npcdress.ts`: the Medium and High bodies of named NPCs |
+| `web/public/models/shared_npc_anim_{general,move}.glb` | KayKit Adventurers 2.0 `Rig_Medium_General.glb` and `Rig_Medium_MovementBasic.glb` (clips only) | CC0 1.0 | `engine/npcdress.ts` |
+
+The PNG atlases were re-encoded to 512 px KTX2 (ETC1S) and the geometry quantised by `web/scripts/build-npc-bodies.mjs`
+(it uses `@gltf-transform/*` and `ktx2-encoder`, both MIT, as build tools only; neither ships to the browser). The
+source pack came from branch `assets/free-packs` (commit ae1d793), which mirrors the pack from
+https://github.com/GeorgeQLe/assets-kaykit-3d-characters. No AI generation, purchase or subscription was involved.
+
+Not used, recorded so the decision is not repeated:
+
+- `@adatechnology/game-characters-three` (MIT): imports five sibling workspace packages (audio, contracts, characters,
+  render, shapes), targets three `^0.160` against this game's 0.186, and its crowd body is a fixed stylised build. The
+  crowd renderer in `engine/crowd.ts` is written for this game instead (baked idle and walk frames played from a float
+  texture, 700 to 850 triangles a person, measured); the package was a design reference only.
+- smooth-physics (MIT) and TalkingHead (MIT): not adopted. Cloth for capes and robes and lip-sync are separate work; the
+  KayKit capes are rigid meshes, and no NPC has a talking face in the 3D scene (portraits stay 2D).
+- Quaternius: no Quaternius asset was added. (Its licence is QAL v1.0, not CC0, and the shipped `animal_*.glb` rows are a
+  separate matter for the owner.)
