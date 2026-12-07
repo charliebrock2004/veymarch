@@ -14,6 +14,13 @@ kept in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 The Poly Haven HDRI was downloaded from its 1K HDR endpoint on 2026-12-07;
 SHA-256: `9cd21b7c45380368a87fe6a0251461faae5dd94a81b9d570762a74972d553f12`.
 
+## Asset Upgrade 2
+
+| Asset/source | Source | Licence | Web delivery |
+| --- | --- | --- | --- |
+| patch.gg Fire (`web/src/game/vendor/patch-fire/index.js`, `shader.js`) | https://patch.gg/patch/fire / https://git.patch.gg/patch/fire | MIT, Patch © 2026 | Vendored shader source; no external files |
+| patch.gg Elements / Ultra Elements visual bridge | https://patch.gg/patch/elements / https://github.com/Humpalumps/ultra-elements | MIT, Humpalumps © 2026; Patch adapter MIT | In-house pooled bridge uses existing Fireball/Aegis cues; upstream LICENSE retained at `web/src/game/vendor/patch-elements/LICENSE` |
+
 ## Graphics Batch 4 — companion animals
 
 | Source | Source URL | Licence | Commit pin | Where used |

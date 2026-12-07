@@ -89,6 +89,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   // the scene is drawn once into its own multisampled target, whose depth feeds the ambient occlusion
   const depth = new THREE.DepthTexture(1, 1);
   const sceneRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth });
+  const overlayRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   const input = new TexturePass(sceneRT.texture);
   composer.addPass(input);
   const ao = new GTAOPass(scene, camera, 1, 1);
@@ -109,6 +110,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let flash = 0;
   let rays = 0;
   let bloomScale = 0.5;
+  let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null = null;
   return {
     enabled: false,
     /** the composer's passes in order, named for the per-pass counter (engine/perfhud.ts) */
@@ -131,9 +133,13 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
       sceneRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
+      overlayRT.setSize(Math.floor(w * pr), Math.floor(h * pr));
       ao.setSize(Math.floor(w * pr * 0.5), Math.floor(h * pr * 0.5));
       bloom.resolution.set(w * pr * bloomScale, h * pr * bloomScale);
       u.uPx.value.set(1 / (w * pr), 1 / (h * pr));
+    },
+    setOverlay(fn: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null) {
+      overlay = fn;
     },
     setGrade(g: Grade) {
       Object.assign(target, g);
@@ -156,6 +162,11 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       u.uTime.value = (u.uTime.value + dt) % 100;
       renderer.setRenderTarget(sceneRT);
       renderer.render(scene, camera);
+      input.map = sceneRT.texture;
+      if (overlay) {
+        overlay(sceneRT.texture, depth, camera, overlayRT);
+        input.map = overlayRT.texture;
+      }
       renderer.setRenderTarget(null);
       composer.render(dt);
     },
