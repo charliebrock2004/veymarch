@@ -939,7 +939,7 @@ input {
   color: #f0e2c1;
   background: #211b16f5;
   border: 1px solid #a5824d;
-  border-radius: 10px;
+  border-radius: var(--r-2xl);
   box-shadow: 0 8px 26px #120d0880;
 }
 .vm-home-entry {
@@ -949,7 +949,7 @@ input {
   max-width: min(280px, 72vw);
   z-index: 8;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: var(--fs-body);
 }
 .vm-home-toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .vm-builder {
@@ -963,7 +963,7 @@ input {
 .vm-home-panel header, .vm-build-pricing { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .vm-home-panel h2 { margin: 0; font: 700 20px Cinzel, serif; }
 .vm-home-panel h2 span { font: 400 13px "Alegreya Sans", sans-serif; color: #bca47a; }
-.vm-home-panel small { color: #ceb078; font-size: 11px; letter-spacing: .08em; }
+.vm-home-panel small { color: #ceb078; font-size: var(--fs-caption); letter-spacing: .08em; }
 .vm-home-panel button {
   display: flex;
   align-items: center;
@@ -973,22 +973,22 @@ input {
   color: inherit;
   background: #3e3023;
   border: 1px solid #725a39;
-  border-radius: 5px;
+  border-radius: var(--r-md-l);
 }
 .vm-home-panel header button { width: 40px; }
 .vm-home-panel button[aria-pressed="true"] { border-color: #e4bd67; background: #604826; }
 .vm-home-panel button:focus-visible, .vm-home-toggle:focus-visible { outline: 2px solid #ebc879; outline-offset: 2px; }
 .vm-home-panel button:disabled { opacity: .45; }
 .vm-build-picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
-.vm-build-picker button { flex-direction: column; font-size: 11px; line-height: 1; min-height: 47px; padding: 3px 1px; }
-.vm-build-pricing { justify-content: flex-start; flex-wrap: wrap; font-size: 13px; }
-.vm-build-pricing span { padding: 1px 4px; background: #392f21; border-radius: 4px; }
-.vm-build-status { color: #ffae95; font-size: 13px; margin: 4px 0; min-height: 1.2em; }
+.vm-build-picker button { flex-direction: column; font-size: var(--fs-caption); line-height: 1; min-height: 47px; padding: 3px 1px; }
+.vm-build-pricing { justify-content: flex-start; flex-wrap: wrap; font-size: var(--fs-body-s); }
+.vm-build-pricing span { padding: 1px 4px; background: #392f21; border-radius: var(--r-md); }
+.vm-build-status { color: #ffae95; font-size: var(--fs-body-s); margin: 4px 0; min-height: 1.2em; }
 .vm-build-status.is-valid { color: #c6e4a4; }
 .vm-build-pricing .is-invalid { color: #ffae95; }
-.vm-build-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: 13px; }
+.vm-build-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: var(--fs-body-s); }
 .vm-build-actions button:last-child { color: #1d2216; background: #b7cd8e; }
-.vm-home-panel kbd, .vm-home-toggle kbd { font-size: 11px; opacity: .8; }
+.vm-home-panel kbd, .vm-home-toggle kbd { font-size: var(--fs-caption); opacity: .8; }
 .vm-home-reticle {
   position: absolute;
   z-index: 6;

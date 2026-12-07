@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { SFX, LOOPS, sfxFiles, loopFile, type SfxId } from "./samples.ts";
+import { SFX, LOOPS, sfxFiles, loopFile, level, type SfxId } from "./samples.ts";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -24,4 +24,17 @@ test("no stray files under audio/sfx or audio/amb", () => {
   for (const id of LOOPS) known.add(loopFile(id).split("/").pop()!);
   for (const dir of ["audio/sfx", "audio/amb"])
     for (const f of readdirSync(join(pub, dir))) assert.ok(known.has(f.replace(/\.(opus|m4a)$/, "")), `${dir}/${f} is not declared in samples.ts`);
+});
+
+test("level follows the loud part of a take, not its silence", () => {
+  const make = (amp: number, pad: number) => {
+    const n = 4800 + pad;
+    const d = new Float32Array(n);
+    for (let i = 0; i < 4800; i++) d[i] = amp * Math.sin(i * 0.3);
+    return { numberOfChannels: 1, sampleRate: 48000, length: n, getChannelData: () => d };
+  };
+  // the same hit with a second of silence after it reads the same
+  assert.ok(Math.abs(level(make(0.5, 0)) - level(make(0.5, 48000))) < 1e-3);
+  // twice the amplitude reads twice as loud
+  assert.ok(Math.abs(level(make(0.5, 0)) / level(make(0.25, 0)) - 2) < 1e-3);
 });

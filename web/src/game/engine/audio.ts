@@ -43,6 +43,8 @@ export class Audio {
   private dripNext = 0;
   private thunderNext = 0;
   private gust = 0;
+  /** how far the ambience is pulled down under a fight, 0..1 */
+  private duck = 0;
   private vol = { music: 0.7, sfx: 0.8 };
   enabled = true;
   muted = false;
@@ -56,6 +58,10 @@ export class Audio {
   private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
+  /** ambience sits under the effects at a fixed share of the effects level */
+  private get ambLevel() {
+    return 0.62 * this.vol.sfx;
+  }
   private get musicOn() {
     return this.enabled && !this.muted && !this.musicMuted && this.vol.music > 0;
   }
@@ -85,7 +91,8 @@ export class Audio {
       const air = c.createBiquadFilter();
       air.type = "highshelf";
       air.frequency.value = 6500;
-      air.gain.value = 2.5;
+      // only a touch of air: more made birdsong and bright effects shrill on small speakers
+      air.gain.value = 1;
       const comp = c.createDynamicsCompressor();
       comp.threshold.value = -16;
       comp.knee.value = 12;
@@ -111,7 +118,7 @@ export class Audio {
       this.sfx.connect(comp);
       send(this.sfx, 0.55);
       this.amb = c.createGain();
-      this.amb.gain.value = 0.5;
+      this.amb.gain.value = this.ambLevel;
       this.amb.connect(comp);
       send(this.amb, 0.35);
       this.mus = c.createGain();
@@ -142,7 +149,7 @@ export class Audio {
       this.bed = {
         wind: sm.loop("amb_wind", this.amb),
         rain: sm.loop("amb_rain", this.amb),
-        forest: sm.loop("amb_forest", this.amb),
+        forest: sm.loop("amb_forest", this.birdChain()),
         night: sm.loop("amb_night", this.amb),
         crypt: sm.loop("amb_crypt", this.amb),
         water: sm.loop("amb_water", this.amb),
@@ -180,7 +187,7 @@ export class Audio {
     if (kind === "music") this.musicLevel();
     else {
       this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
-      this.amb.gain.setTargetAtTime(0.62 * this.vol.sfx, t, 0.05);
+      this.amb.gain.setTargetAtTime(this.ambLevel * (1 - this.duck), t, 0.05);
     }
   }
   setMusicMuted(m: boolean) {
@@ -200,6 +207,35 @@ export class Audio {
   }
   get volume() {
     return this.vol;
+  }
+
+  /**
+   * The recorded forest bed carries its songbirds close-mic'd and bright, peaking some 20 dB over
+   * its own average. Before it reaches the ambience bus it is darkened above 3.5 kHz, the piercing
+   * chirp band around 5 kHz is notched down, and a fast compressor flattens the peaks, so the birds
+   * sit back in the trees instead of in the player's ear.
+   */
+  private birdChain(): AudioNode {
+    const c = this.ctx!;
+    const shelf = c.createBiquadFilter();
+    shelf.type = "highshelf";
+    shelf.frequency.value = 3500;
+    shelf.gain.value = -7;
+    const notch = c.createBiquadFilter();
+    notch.type = "peaking";
+    notch.frequency.value = 5200;
+    notch.Q.value = 0.9;
+    notch.gain.value = -5;
+    const tame = c.createDynamicsCompressor();
+    tame.threshold.value = -30;
+    tame.knee.value = 6;
+    tame.ratio.value = 6;
+    tame.attack.value = 0.002;
+    tame.release.value = 0.12;
+    const lift = c.createGain();
+    lift.gain.value = 1.4; // make up a little of what the compressor took from the leaves
+    shelf.connect(notch).connect(tame).connect(lift).connect(this.amb);
+    return shelf;
   }
 
   /** A stereo room impulse: decaying noise with early taps, the top end dying first. */
@@ -397,7 +433,7 @@ export class Audio {
     } else if (kind === "mat_fibre") {
       this.hiss(0.18, 3200, 0.22, { to: 1800 });
     } else {
-      this.tone(1400 + Math.random() * 300, 0.18, "square", 0.08, { to: 900 });
+      this.ring(1400 + Math.random() * 300, 0.25, 0.06);
       this.tone(260, 0.12, "triangle", 0.25, { to: 160 });
       this.hiss(0.08, 4200, 0.3);
     }
@@ -411,7 +447,7 @@ export class Audio {
   }
   craft() {
     if (this.rec1("craft", 0.55, { spread: 0.03 })) return;
-    for (let i = 0; i < 3; i++) this.tone(800 + i * 150, 0.15, "square", 0.06, { delay: i * 0.12 });
+    for (let i = 0; i < 3; i++) this.ring(800 + i * 150, 0.3, 0.05, i * 0.12);
     this.tone(523, 0.4, "triangle", 0.15, { delay: 0.38 });
     this.tone(784, 0.5, "triangle", 0.12, { delay: 0.45 });
   }
@@ -436,21 +472,24 @@ export class Audio {
     this.hiss(0.5, 300, 0.15, { type: "lowpass" });
   }
   yelp() {
-    this.tone(900, 0.18, "triangle", 0.15, { to: 500 });
+    this.tone(900, 0.18, "triangle", 0.12, { to: 500, attack: 0.01 });
+    this.hiss(0.1, 1200, 0.06, { to: 700 });
   }
   shriek() {
-    this.tone(700, 0.25, "sawtooth", 0.08, { to: 1100 });
+    this.tone(700, 0.25, "triangle", 0.1, { to: 1100, attack: 0.02 });
+    this.tone(706, 0.25, "sawtooth", 0.03, { to: 1110, attack: 0.02 });
   }
   wind() {
-    this.tone(1800, 0.06, "square", 0.04);
-    this.tone(2100, 0.06, "square", 0.04, { delay: 0.08 });
-    this.tone(1900, 0.06, "square", 0.04, { delay: 0.16 });
+    for (const [f, d] of [[1800, 0], [2100, 0.08], [1900, 0.16]] as const) this.tone(f, 0.07, "triangle", 0.05, { delay: d, attack: 0.004 });
   }
+  /** a wooden knock: a short body and a click, not a buzz */
   clack() {
-    this.tone(500 + Math.random() * 200, 0.07, "square", 0.08, { to: 300 });
+    const f = 420 + Math.random() * 160;
+    this.tone(f, 0.08, "triangle", 0.14, { to: f * 0.62 });
+    this.hiss(0.025, 2400, 0.12, { q: 1.4 });
   }
   squeak() {
-    this.tone(1100, 0.15, "sine", 0.18, { to: 1600 });
+    this.tone(1100, 0.15, "sine", 0.12, { to: 1600, attack: 0.01 });
   }
   bell(vol = 0.25, base = 392) {
     for (const [m, v] of [[1, 1], [2.76, 0.4], [5.4, 0.2], [0.5, 0.5]] as const) this.tone(base * m, 2.4, "sine", vol * v, { attack: 0.002 });
@@ -469,8 +508,9 @@ export class Audio {
     this.tone(300, 0.6, "sawtooth", 0.07, { to: 1200, attack: 0.3 });
   }
   beam() {
-    this.tone(1400, 0.5, "square", 0.06, { to: 1300 });
-    this.hiss(0.5, 5000, 0.12);
+    this.tone(1400, 0.5, "triangle", 0.07, { to: 1300 });
+    this.tone(700, 0.5, "sawtooth", 0.025, { to: 650 });
+    this.hiss(0.5, 4200, 0.08);
   }
   death() {
     if (this.rec1("death", 0.8, { spread: 0 })) return;
@@ -548,8 +588,17 @@ export class Audio {
     this.rainGain.gain.setTargetAtTime(storm ? 0.16 * (recRain ? 0 : 1) : 0, t, 1.5);
     this.bed.rain.gain.setTargetAtTime(storm ? 0.6 * recRain : 0, t, 1.5);
     const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
-    this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.15 + 0.45 * o.forest) * daylight * recForest : 0, t, 1.2);
-    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.4 * (1 - daylight) * recNight : 0, t, 1.2);
+    // birdsong comes and goes in long, uneven swells (periods near 40 s and 70 s), so the 15 s loop
+    // never sounds like one flock that never pauses for breath
+    const chorus = Math.max(0.3, Math.min(1, 0.62 + 0.28 * Math.sin(t * 0.157 + 0.7) + 0.16 * Math.sin(t * 0.09 + 2.1)));
+    this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.07 + 0.2 * o.forest) * chorus * daylight * recForest : 0, t, 1.5);
+    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.3 * (1 - daylight) * recNight : 0, t, 1.2);
+    // the world steps back while there is fighting, so the blows read clearly
+    const duck = Math.min(1, Math.max(0, o.intensity)) * 0.4;
+    if (Math.abs(duck - this.duck) > 0.01) {
+      this.duck = duck;
+      this.amb.gain.setTargetAtTime(this.ambLevel * (1 - duck), t, 0.8);
+    }
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);
     if (storm && t > this.thunderNext) {
@@ -581,20 +630,29 @@ export class Audio {
     this.bed.water.gain.setTargetAtTime(o.water * 0.8 * recWater, t, 0.3);
     this.boxGain.gain.setTargetAtTime(o.box, t, 0.4);
     this.boxRate = o.boxRate;
+    // stand-in birdsong until the forest bed loads: an occasional short phrase from somewhere off to
+    // one side, soft and set back, never a constant twitter
     if (!o.indoor && o.day > 0.4 && !recForest && t > this.birdNext) {
-      this.birdNext = t + 0.8 + Math.random() * (o.forest > 0.5 ? 2 : 4);
-      const base = 2200 + Math.random() * 1800;
-      const n = 2 + Math.floor(Math.random() * 4);
-      for (let i = 0; i < n; i++) this.tone(base * (1 + Math.random() * 0.2), 0.08, "sine", 0.025, { to: base * (0.8 + Math.random() * 0.5), delay: i * 0.11, dest: this.amb });
+      this.birdNext = t + 2.5 + Math.random() * (o.forest > 0.5 ? 5 : 9);
+      const base = 1700 + Math.random() * 1300;
+      const n = 2 + Math.floor(Math.random() * 3);
+      const pan = Math.random() * 1.6 - 0.8;
+      const vol = 0.008 + 0.006 * o.forest;
+      for (let i = 0; i < n; i++) {
+        const f = base * (0.94 + Math.random() * 0.12);
+        this.tone(f, 0.1, "sine", vol * (1 - i * 0.15), { to: f * (Math.random() < 0.5 ? 1.18 : 0.85), attack: 0.015, delay: i * 0.14, dest: this.amb, pan });
+      }
     }
     if (!o.indoor && o.day < 0.3 && !recNight && t > this.birdNext) {
-      this.birdNext = t + 0.3 + Math.random() * 0.6;
-      for (let i = 0; i < 3; i++) this.tone(4300, 0.03, "square", 0.008, { delay: i * 0.05, dest: this.amb });
+      this.birdNext = t + 0.5 + Math.random() * 0.9;
+      const pan = Math.random() * 1.2 - 0.6;
+      for (let i = 0; i < 3; i++) this.tone(4100, 0.035, "sine", 0.006, { delay: i * 0.055, dest: this.amb, pan });
     }
     if (o.forge > 0.02 && t > this.forgeNext) {
       this.forgeNext = t + 0.62 + Math.random() * 0.1;
-      this.tone(1250, 0.25, "square", 0.05 * o.forge, { to: 1150, dest: this.amb });
-      this.tone(2900, 0.2, "sine", 0.06 * o.forge, { dest: this.amb });
+      const f = 1150 + Math.random() * 60;
+      for (const [m, v] of [[1, 1], [2.4, 0.5], [4.1, 0.22]] as const) this.tone(f * m, 0.32 - m * 0.04, "sine", 0.05 * v * o.forge, { attack: 0.002, dest: this.amb });
+      this.hiss(0.03, 3000, 0.05 * o.forge, { dest: this.amb });
     }
     if (o.box > 0.01 && t > this.boxNext) {
       this.boxNext = t + 0.42 / Math.max(0.2, this.boxRate);

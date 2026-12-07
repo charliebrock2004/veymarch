@@ -60,6 +60,8 @@ export class Samples {
   private ctx: AudioContext;
   private bufs = new Map<string, AudioBuffer[]>();
   private last = new Map<string, number>();
+  /** each take's loudness (see `level`), parallel to `bufs` */
+  private levels = new Map<string, number[]>();
   private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
   private exts: string[];
   loaded = 0;
@@ -90,6 +92,9 @@ export class Samples {
         const list = this.bufs.get(id) ?? [];
         list.push(buf);
         this.bufs.set(id, list);
+        const lv = this.levels.get(id) ?? [];
+        lv.push(level(buf));
+        this.levels.set(id, lv);
         this.loaded++;
         const l = this.loops.get(id as LoopId);
         if (l && !l.started) this.startLoop(id as LoopId, l);
@@ -130,7 +135,7 @@ export class Samples {
     src.buffer = list[i];
     src.playbackRate.value = o.rate ?? 1;
     const g = c.createGain();
-    g.gain.value = o.vol ?? 1;
+    g.gain.value = (o.vol ?? 1) * this.trim(id, i);
     src.connect(g);
     if (o.pan && c.createStereoPanner) {
       const p = c.createStereoPanner();
@@ -140,6 +145,17 @@ export class Samples {
     src.start(t);
     src.onended = () => g.disconnect();
     return true;
+  }
+
+  /**
+   * Gain that brings take `i` to the loudness of its siblings (their geometric mean), so that one
+   * take of a cue is never a jump louder or quieter than the other; at most +-6 dB.
+   */
+  private trim(id: string, i: number) {
+    const lv = this.levels.get(id);
+    if (!lv || lv.length < 2 || !(lv[i] > 0)) return 1;
+    const mean = Math.exp(lv.reduce((a, v) => a + Math.log(Math.max(v, 1e-6)), 0) / lv.length);
+    return Math.max(0.5, Math.min(2, mean / lv[i]));
   }
 
   /** A looping bed on `dest`, silent until its level is set; it starts as soon as its file arrives. */
@@ -171,4 +187,25 @@ export class Samples {
     src.start(0, Math.random() * buf.duration);
     l.started = true;
   }
+}
+
+/**
+ * How loud a take sounds: the RMS of its loudest 50 ms window, which follows the impact a player
+ * hears rather than the silence around it (whole-file averages call a short footstep near-silent).
+ */
+export function level(buf: { numberOfChannels: number; sampleRate: number; length: number; getChannelData(ch: number): Float32Array }) {
+  const win = Math.max(1, Math.floor(buf.sampleRate * 0.05));
+  const sq = new Float64Array(buf.length);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) sq[i] += d[i] * d[i];
+  }
+  let sum = 0;
+  let best = 0;
+  for (let i = 0; i < sq.length; i++) {
+    sum += sq[i];
+    if (i >= win) sum -= sq[i - win];
+    if (sum > best) best = sum;
+  }
+  return Math.sqrt(best / (Math.min(win, sq.length) * buf.numberOfChannels));
 }
