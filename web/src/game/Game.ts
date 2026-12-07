@@ -23,6 +23,8 @@ import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdve
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
+import { applyLoomMaterials } from "./engine/loom-materials";
+import { addKilnVillageDisplay } from "./world/kiln-props";
 import { Particles, buildGlows } from "./engine/particles";
 import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
 import { buildSky } from "./engine/sky";
@@ -1494,6 +1496,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     push();
     await tick();
     const M = makeMaterials();
+    applyLoomMaterials(M);
     mats = M;
     for (const material of Object.values(M)) own(material, "shared");
     loading = 0.15;
@@ -1503,6 +1506,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    await addKilnVillageDisplay(world.root, world.groundAt).catch(() => undefined);
     homeView = createHomesteadView(world.col);
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);

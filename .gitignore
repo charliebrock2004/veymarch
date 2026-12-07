@@ -52,5 +52,7 @@ credentials.json
 # Browser client
 web/node_modules/
 web/dist/
+web/scripts/loom-materials/out/
+web/scripts/kiln-props/out/
 .claude/worktrees/
 __pycache__/
