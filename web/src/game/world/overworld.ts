@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { tag } from "../engine/tag";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { watery, Batch, ChunkBatch, Scatter, bushGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
+import { watery, Batch, ChunkBatch, Scatter, bushGeo, cliffGeo, flatten, type Cullable, fernGeo, flowerGeo, grassGeo, logGeo, mushroomGeo, prep, reedGeo, rockGeo, rootGeo, stumpGeo, tint, treeGeo, wheatGeo, type TreeKind } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { distToPolyline, fbm, rng, smoothstep } from "../engine/noise";
 import { DOOR_H, buildTerrain, rawHeight, type Terrain } from "../engine/terrain";
@@ -55,7 +55,7 @@ export type Overworld = {
 export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overworld {
   const root = new THREE.Group();
   root.name = "overworld";
-  const terrain = buildTerrain();
+  const terrain = buildTerrain(M.flat);
   root.add(terrain.mesh);
   const col = new Colliders();
   const batch = new Batch();
@@ -142,7 +142,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   clutter.cat = "prop";
   scatters.push(forest, clutter);
   const treeGeos: Record<string, ReturnType<typeof treeGeo>[]> = {};
-  for (const k of kinds) treeGeos[k] = [0, 1].map((v) => treeGeo(k, v + 1));
+  for (const k of kinds) treeGeos[k] = [0, 1, 2].map((v) => treeGeo(k, v + 1));
   const sway = (k: TreeKind) => ({ from: k === "pine" ? 6 : k === "young" ? 2 : 5, scale: 10 });
   const giant = treeGeo("giant", 7);
   const radiusOf = (k: TreeKind) => (k === "oak" ? 0.7 : k === "pine" ? 0.4 : k === "beech" ? 0.3 : 0.2);
@@ -150,6 +150,8 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   const fernSet = new Scatter([{ geo: fernGeo(), mat: M.fern }], 64, 70);
   const bushGeos = [0, 1].map((i) => bushGeo(i + 3, 1, true));
   const rockGeos = [0, 1].map((i) => rockGeo(i + 1));
+  const cliffGeos = [0, 1, 2].map((i) => cliffGeo(i + 11, 2.6 + i * 0.7, 2.4 + i * 0.5, 1.8 + i * 0.45));
+  const reedSet = new Scatter([0, 1].map((i) => ({ geo: reedGeo(i + 41, 7 + i * 2, 1.0 + i * 0.2), mat: M.grass })), 48, 80);
   const logG = logGeo(5, 0.42);
   const stumpG = stumpGeo(0.5, 0.6);
   const mushG = mushroomGeo(3);
@@ -157,6 +159,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   const bushAdd = (i: number, x: number, y: number, z: number, ry: number, sc: number) => forest.add("leaf", M.foliage, bushGeos[i % 2], x, y, z, ry, sc, sc, false, { from: 0.2, scale: 5 });
   const flat = (g: THREE.BufferGeometry, x: number, y: number, z: number, ry: number, sc: number, sy = sc) => clutter.add("flat", M.clutter, g, x, y, z, ry, sc, sy);
   scatters.push(fernSet);
+  scatters.push(reedSet);
   const grassSets = [0, 1].map((i) => new Scatter([{ geo: grassGeo(i + 21, 14, 0.34), mat: M.grass }], 48, 55));
   // low, wide tufts that knit the taller clumps into one continuous sward
   const meadow = new Scatter([{ geo: grassGeo(29, 16, 0.2, 1.15), mat: M.grass }], 48, 45);
@@ -199,7 +202,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       if (nearVillage && r() < 0.55) k = r() < 0.6 ? "young" : "beech";
       else if (edge < 22 || dh < HILL.r || r() < 0.12) k = "pine";
       else k = dens > 0.55 ? (r() < 0.3 ? "beech" : "oak") : r() < 0.55 ? "beech" : "oak";
-      const tg = treeGeos[k][Math.floor(r() * 2)];
+      const tg = treeGeos[k][Math.floor(r() * treeGeos[k].length)];
       const s = k === "young" ? 0.8 + r() * 0.5 : 0.8 + r() * 0.45;
       const yaw = r() * Math.PI * 2;
       const sy = s * (0.9 + r() * 0.25);
@@ -256,6 +259,17 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
       if (!plot) flat(mushG, x, y, z, yaw, s);
     }
   }
+
+  // Exposed outcrops reinforce the high ground and the hard forest boundary.
+  for (let i = 0; i < 34; i++) {
+    const edge = i % 2 === 0;
+    const x = edge ? BOUNDS.minX + 3 + r() * 24 : HILL.x + (r() - 0.5) * HILL.r * 1.7;
+    const z = edge ? BOUNDS.minZ + 8 + r() * (BOUNDS.maxZ - BOUNDS.minZ - 16) : HILL.z + (r() - 0.5) * HILL.r * 1.7;
+    if (blockedForTree(x, z) && !edge) continue;
+    const s = 0.7 + r() * 0.55;
+    clutter.add("stoneGrey", M.stoneGrey, cliffGeos[i % cliffGeos.length], x, h(x, z) - 0.25, z, r() * 6, s, 0.8 + r() * 0.35, true);
+    col.circle(x, z, 1.4 * s);
+  }
   // grass: village verges, clearings, path edges, the road
   for (let i = 0; i < 34000; i++) {
     const x = BOUNDS.minX + 10 + r() * (GATE.x - BOUNDS.minX - 14);
@@ -281,6 +295,15 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
     if (r() > keep) continue;
     const s = 0.8 + r() * 0.6;
     meadow.add(x, h(x, z) - 0.015, z, r() * 6, s, s * (0.7 + r() * 0.7));
+  }
+
+  // Reeds are sparse and chunked like the rest of the undergrowth; they give
+  // creek banks a distinct silhouette without adding per-stem draw calls.
+  for (let i = 0; i < 900; i++) {
+    const x = BOUNDS.minX + 8 + r() * (GATE.x - BOUNDS.minX - 14);
+    const z = BOUNDS.minZ + 8 + r() * (BOUNDS.maxZ - BOUNDS.minZ - 16);
+    if (terrain.waterAt(x, z) < 0.08 || terrain.waterAt(x, z) > 0.8 || terrain.pathAt(x, z) > 0.1) continue;
+    reedSet.add(x, h(x, z) - 0.02, z, r() * 6, 0.75 + r() * 0.45, 0.8 + r() * 0.35);
   }
 
   // giant roots arching over the main path

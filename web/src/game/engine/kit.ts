@@ -508,6 +508,27 @@ export function grassGeo(seed: number, blades = 7, height = 0.55, spread = 0.5) 
   return prep(g);
 }
 
+/** A low-cost wetland tuft, used beside streams and in shaded forest hollows. */
+export function reedGeo(seed: number, stems = 8, height = 1.15) {
+  const r = rng(seed * 17 + 91);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < stems; i++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r()) * 0.55;
+    const h = height * (0.65 + r() * 0.55);
+    const g = new THREE.CylinderGeometry(0.018, 0.028, h, 4, 1);
+    g.translate(Math.cos(a) * d, h / 2, Math.sin(a) * d);
+    g.rotateZ((r() - 0.5) * 0.18);
+    parts.push(tint(g, r() < 0.5 ? 0x647d3d : 0x81944b));
+    if (r() < 0.42) {
+      const head = new THREE.CylinderGeometry(0.045, 0.055, 0.18, 5);
+      head.translate(Math.cos(a) * d, h + 0.08, Math.sin(a) * d);
+      parts.push(tint(head, 0x6b5139));
+    }
+  }
+  return merge(parts);
+}
+
 export function wheatGeo() {
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 3; i++) {
@@ -544,6 +565,25 @@ export function rockGeo(seed: number, mossy = true, tone = 0x8a847a) {
     out.multiplyScalar(0.7 + 0.3 * Math.min(1, (y + 0.3) * 1.6));
     return out;
   });
+  return prep(g);
+}
+
+/** A broader, broken outcrop for terrain edges.  It shares the rock palette but
+ * has a flatter foot and a taller face so it reads as a cliff at gameplay range. */
+export function cliffGeo(seed: number, width = 4, height = 2.8, depth = 2.4) {
+  const r = rng(seed * 43 + 7);
+  const g = new THREE.DodecahedronGeometry(1, 1);
+  const p = g.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = 0.84 + r() * 0.22;
+    p.setXYZ(i, x * width * n, Math.max(-0.42, y) * height * n, z * depth * n);
+  }
+  g.computeVertexNormals();
+  const stone = new THREE.Color(seed % 2 ? 0x77766f : 0x89847a);
+  const moss = new THREE.Color(0x596947);
+  const out = new THREE.Color();
+  tint(g, (_x, y, _z, _nx, ny) => out.copy(stone).lerp(moss, Math.max(0, ny - 0.45) * 0.7).multiplyScalar(0.78 + Math.min(1, (y + 0.4) / height) * 0.22));
   return prep(g);
 }
 
