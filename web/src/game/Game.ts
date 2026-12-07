@@ -21,7 +21,7 @@ import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
 import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
-import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
+import { WATER, installHeightFog, rockGeo, shared, type Cullable } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
 import { ElementsVisuals } from "./engine/elements";
@@ -400,7 +400,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const fireLayer = new FireLayer(renderer, { resolution: quality === "low" ? 0.42 : 0.5, samples: 0, bloom: 0, exposure: 1 });
   const elementsVisuals = new ElementsVisuals();
   scene.add(elementsVisuals.points);
-  type FireEntry = { anchor: THREE.Vector3; fire: Fire; zone: ZoneId };
+  type FireEntry = { anchor: THREE.Vector3; fire: Fire; zone: ZoneId; d: number };
   const fireEntries: FireEntry[] = [];
   const addFireAnchors = (zone: ZoneId, root: THREE.Object3D, anchors: THREE.Vector3[]) => {
     for (const anchor of anchors) {
@@ -408,26 +408,70 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const fire = fireLayer.add({ type, position: [anchor.x, anchor.y - (type === "torch" ? 0.08 : 0.18), anchor.z], shadow: false, lights: true });
       fire.visible = false;
       root.add(fire);
-      fireEntries.push({ anchor, fire, zone });
+      fireEntries.push({ anchor, fire, zone, d: Infinity });
     }
   };
+  const fireNear: FireEntry[] = [];
+  const nearestFirst = (a: FireEntry, b: FireEntry) => a.d - b.d;
   const updateFireFx = (dt: number) => {
     const budget = quality === "low" ? 5 : quality === "medium" ? 9 : 14;
-    const candidates = fireEntries
-      .filter((e) => e.zone === P.zone)
-      .sort((a, b) => Math.hypot(a.anchor.x - P.x, a.anchor.z - P.z) - Math.hypot(b.anchor.x - P.x, b.anchor.z - P.z));
-    const active = new Set(candidates.slice(0, budget).map((e) => e.fire));
-    for (const e of fireEntries) e.fire.visible = active.has(e.fire);
+    // A fire further than this is a few pixels under the fog, and while any fire is lit the fire layer draws the whole scene
+    // through its own HDR target (the low tier otherwise has no post pass at all): so a fire only counts when it can be seen.
+    const reach = quality === "low" ? 45 : quality === "medium" ? 70 : 100;
+    fireNear.length = 0;
+    for (const e of fireEntries) {
+      const dx = e.anchor.x - P.x, dz = e.anchor.z - P.z;
+      e.d = e.zone === P.zone ? dx * dx + dz * dz : Infinity;
+      e.fire.visible = false;
+      if (e.d <= reach * reach) fireNear.push(e);
+    }
+    fireNear.sort(nearestFirst);
+    for (let i = 0; i < fireNear.length && i < budget; i++) fireNear[i].fire.visible = true;
     fireLayer.update(dt);
     elementsVisuals.update(dt);
   };
   post.setOverlay((color, depth, view, target) => fireLayer.drawOver(color, depth, view, target));
+  // Skinned actors keep `frustumCulled = false` (their bind-pose bounds are wrong once they move), so three would draw every
+  // villager, foe and peer in range, a draw call per body part, even those behind the camera. Here each actor group is
+  // tested against the view frustum as a padded sphere, and the ones outside are hidden for this render only (restored right
+  // after, so no game code ever sees the change). Shadow casters get a wider margin: a figure just out of frame can still
+  // throw its shadow into it.
+  const actorFrustum = new THREE.Frustum();
+  const actorProj = new THREE.Matrix4();
+  const actorSphere = new THREE.Sphere();
+  const actorOff: THREE.Object3D[] = [];
+  const cullActors = (): THREE.Object3D[] => {
+    actorOff.length = 0;
+    actorProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    actorFrustum.setFromProjectionMatrix(actorProj);
+    const pad = quality === "low" ? 1.5 : 8;
+    const test = (g: THREE.Object3D, reach: number) => {
+      if (!g.visible) return;
+      actorSphere.center.set(g.position.x, g.position.y + reach * 0.4, g.position.z);
+      actorSphere.radius = reach + pad;
+      if (!actorFrustum.intersectsSphere(actorSphere)) {
+        g.visible = false;
+        actorOff.push(g);
+      }
+    };
+    for (const n of npcs) test(n.rig.group, 3);
+    for (const m of mobs) test(m.rig.group, Math.max(3, m.cfg.height * 1.5 + m.cfg.radius));
+    if (online) for (const r of online.remotes.values()) test(r.rig.group, 3);
+    for (const r of fakePeers) test(r.rig.group, 3);
+    return actorOff;
+  };
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   const draw = (rdt: number) => {
     passCounter.begin();
-    if (post.enabled) post.render(rdt);
-    else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
-    else renderer.render(scene, camera);
+    const off = cullActors();
+    try {
+      if (post.enabled) post.render(rdt);
+      else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
+      else renderer.render(scene, camera);
+    } finally {
+      for (let i = 0; i < off.length; i++) off[i].visible = true;
+      off.length = 0;
+    }
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
@@ -4752,12 +4796,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function cull() {
     if (!world) return;
     const d = quality === "low" ? 95 : quality === "medium" ? 150 : 200;
-    const gd = quality === "low" ? 0 : quality === "medium" ? 40 : 60;
-    for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
+    // the grass ring: none on low, 25 m on medium (Docs/perf/README.md §2); the chunk padding in Scatter.cull still applies
+    const gd = quality === "low" ? 0 : quality === "medium" ? 25 : 60;
+    // ground cover (ferns, clutter, reeds, wheat) is a pixel or two past this, and costs a draw call per chunk and its triangles
+    const detail = quality === "low" ? 50 : quality === "medium" ? 100 : Infinity;
+    const range = (s: Cullable) => Math.min(s.maxDist, d, s.detail ? detail : Infinity);
+    for (const s of world.scatters) s.cull(camera.position.x, camera.position.z, range(s));
     for (const s of world.grass) s.cull(camera.position.x, camera.position.z, gd);
     const zb = zones.get(P.zone);
     if (zb && P.zone !== "over") {
-      for (const s of zb.scatters ?? []) s.cull(camera.position.x, camera.position.z, Math.min(s.maxDist, d));
+      for (const s of zb.scatters ?? []) s.cull(camera.position.x, camera.position.z, range(s));
       for (const s of zb.grass ?? []) s.cull(camera.position.x, camera.position.z, gd);
     }
   }

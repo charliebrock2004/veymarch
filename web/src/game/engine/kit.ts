@@ -208,7 +208,11 @@ export function painted<T extends THREE.Material>(mat: T, amount = 1): T {
   return mat;
 }
 
-export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number };
+/**
+ * `detail` marks small ground cover (ferns, clutter, reeds, wheat): scatter the game may draw over a shorter range than the
+ * trees on the low and medium tiers, where distant ground cover is under a pixel and only costs draw calls and triangles.
+ */
+export type Cullable = { cull: (x: number, z: number, d?: number) => void; maxDist: number; detail?: boolean };
 
 /**
  * Static scatter baked into one mesh per chunk per material. All tree species share one
@@ -218,6 +222,10 @@ export class ChunkBatch implements Cullable {
   private buckets = new Map<string, { cx: number; cz: number; mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[]; key: string }>();
   /** budget category of every mesh this batch builds (engine/tag.ts) */
   cat: Cat = "foliage";
+  /** ground clutter (the "prop" batch) is detail; tree chunks are not */
+  get detail() {
+    return this.cat === "prop";
+  }
   private meshes: { mesh: THREE.Mesh; cx: number; cz: number }[] = [];
   constructor(private chunk = 64, public maxDist = 180) {}
   add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }) {
@@ -256,7 +264,8 @@ export class ChunkBatch implements Cullable {
     this.buckets.clear();
   }
   cull(px: number, pz: number, dist = this.maxDist) {
-    const lim = dist + this.chunk * 0.75;
+    // a range of 0 means "none": the chunk padding below must not keep the nearest chunks alive
+    const lim = dist > 0 ? dist + this.chunk * 0.75 : 0;
     for (const m of this.meshes) m.mesh.visible = Math.hypot(m.cx - px, m.cz - pz) < lim;
   }
 }
@@ -635,6 +644,8 @@ export class Scatter {
   private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number }[] = [];
   /** budget category of every mesh this scatter builds (engine/tag.ts) */
   cat: Cat = "foliage";
+  /** instanced scatter is ground cover (ferns, grass, reeds, wheat): see Cullable.detail */
+  readonly detail = true;
   constructor(private parts: Part[], private chunk = 48, public maxDist = 160) {}
 
   add(x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, tiltX = 0, tiltZ = 0) {
@@ -674,9 +685,9 @@ export class Scatter {
     this.items.clear();
   }
 
-  /** Hide chunks beyond the draw distance. */
+  /** Hide chunks beyond the draw distance. A distance of 0 hides them all (the low tier's grass ring is none). */
   cull(px: number, pz: number, dist = this.maxDist) {
-    const lim = dist + this.chunk * 0.75;
+    const lim = dist > 0 ? dist + this.chunk * 0.75 : 0;
     for (const m of this.meshes) m.mesh.visible = Math.hypot(m.cx - px, m.cz - pz) < lim;
   }
 }
