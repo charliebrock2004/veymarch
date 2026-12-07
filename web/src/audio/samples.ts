@@ -1,19 +1,25 @@
 /**
- * Recorded sound effects and ambience beds (ElevenLabs Sound Effects, see Docs/audio/SFX_MANIFEST.md).
+ * Recorded sound effects and ambience beds: ElevenLabs Sound Effects (Docs/audio/SFX_MANIFEST.md) and
+ * CC0 recordings from OpenGameArt (AUDIO_ASSET_CREDITS.md in the repository root), mixed in one pool
+ * per cue.
  *
  * Every cue in engine/audio.ts asks here first and falls back to its synthesised version when the
  * recording is not loaded yet (or failed to load), so the game never waits on a download and is
  * never silent. Files are small (a few KB each) and are fetched once, after the first gesture.
  */
 
-/** one-shot effects: name -> number of takes (files are /audio/sfx/<name>_<n>.<ext>, n from 1) */
+/**
+ * one-shot effects: name -> number of takes (files are /audio/sfx/<name>_<n>.<ext>, n from 1).
+ * Takes 1-2 (hit_l 1-3, block 1, ui 1) are the ElevenLabs originals; the higher numbers are the CC0
+ * takes listed in AUDIO_ASSET_CREDITS.md.
+ */
 export const SFX = {
   swing_l: 2,
   swing_h: 2,
-  hit_l: 3,
-  hit_h: 2,
+  hit_l: 5,
+  hit_h: 4,
   hurt: 2,
-  block: 1,
+  block: 3,
   parry: 2,
   crit: 2,
   dodge: 2,
@@ -23,17 +29,19 @@ export const SFX = {
   quest: 2,
   gate: 2,
   craft: 2,
-  chop: 2,
-  mine: 2,
+  chop: 5,
+  mine: 5,
   fibre: 2,
   ember: 2,
   growl: 2,
   thud: 2,
-  ui: 1,
-  step_grass: 2,
-  step_dirt: 2,
-  step_stone: 2,
-  step_wood: 2,
+  ui: 3,
+  /** an action the game refuses (locked recipe, missing materials, pack full, the realm said no) */
+  deny: 2,
+  step_grass: 5,
+  step_dirt: 5,
+  step_stone: 5,
+  step_wood: 5,
 } as const;
 export type SfxId = keyof typeof SFX;
 
@@ -52,6 +60,18 @@ export function sfxFiles(id: SfxId): string[] {
 }
 export function loopFile(id: LoopId): string {
   return `/audio/amb/${id}`;
+}
+
+/**
+ * Which of `n` takes to play: random, but never `last` again when there is a choice.
+ * `r` is a number in [0, 1), Math.random() in the game.
+ */
+export function pickTake(n: number, last: number | undefined, r: number): number {
+  if (n <= 1) return 0;
+  if (last === undefined || last < 0 || last >= n) return Math.min(n - 1, Math.floor(r * n));
+  // choose among the other n - 1 takes, evenly
+  const i = Math.min(n - 2, Math.floor(r * (n - 1)));
+  return i >= last ? i + 1 : i;
 }
 
 export type PlayOpts = { vol?: number; rate?: number; pan?: number; delay?: number; dest?: AudioNode };
@@ -126,8 +146,7 @@ export class Samples {
     const list = this.bufs.get(id);
     if (!list?.length) return false;
     // never the same take twice running when there is a choice
-    let i = Math.floor(Math.random() * list.length);
-    if (list.length > 1 && i === this.last.get(id)) i = (i + 1) % list.length;
+    const i = pickTake(list.length, this.last.get(id), Math.random());
     this.last.set(id, i);
     const c = this.ctx;
     const t = c.currentTime + (o.delay ?? 0);

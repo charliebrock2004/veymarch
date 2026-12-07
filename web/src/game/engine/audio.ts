@@ -4,7 +4,7 @@ import type { Scene } from "../../audio/manifest";
 import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 
 /**
- * Sound effects and ambience. Recorded effects and beds (ElevenLabs, audio/samples.ts) load after
+ * Sound effects and ambience. Recorded effects and beds (ElevenLabs and CC0, audio/samples.ts) load after
  * the first gesture; until they arrive, or if they fail, every cue is built from oscillators and
  * filtered noise, so sound starts instantly on a phone and is never missing. iOS only allows audio
  * after a touch, so `unlock` is called from the Start button.
@@ -454,6 +454,13 @@ export class Audio {
   ui() {
     if (this.rec1("ui", 0.35, { spread: 0.1 })) return;
     this.tone(880, 0.05, "triangle", 0.08);
+  }
+  /** the game refuses an action (locked recipe, missing materials, pack full, the realm said no) */
+  deny() {
+    if (this.rec1("deny", 0.4, { spread: 0.05 })) return;
+    // a dull falling pair, so a refusal never sounds like a blow landing on a shield
+    this.tone(330, 0.09, "triangle", 0.14, { to: 250 });
+    this.tone(247, 0.14, "triangle", 0.12, { delay: 0.09, to: 185 });
   }
   ember() {
     if (this.rec1("ember", 0.65, { spread: 0.03 })) return;
