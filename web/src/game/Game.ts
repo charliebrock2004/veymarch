@@ -4,7 +4,8 @@ import { selectDisposable, type Disposable, type DisposeLater, type DisposeResou
 import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
-import { ATMOSPHERE, WeatherScaffold, type WeatherKind } from "./engine/atmosphere";
+import { ATMOSPHERE, WeatherScaffold, type WeatherBiome, type WeatherKind } from "./engine/atmosphere";
+import { solarForDate } from "./engine/seasons";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
@@ -467,7 +468,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
   const sparks = new Particles(700, true, pxScale);
-  const weather = new WeatherScaffold(quality);
+  const weather = new WeatherScaffold(quality, (amount) => post.flash(0xfff4cf, amount));
   scene.add(dust.points, sparks.points);
   scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
@@ -478,6 +479,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const subs = new Set<(h: Hud) => void>();
   let mode: Mode = "loading";
   let requestedWeather: WeatherKind | "zone" = "zone";
+  let seasonDate = new Date();
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let loadingZone: ZoneId | null = null;
@@ -4160,8 +4162,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const b = TIME_KEYS[i + 1];
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
-    const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
-    const azi = ((h - 6) / 14) * Math.PI;
+    const solar = solarForDate(seasonDate, h);
+    const dayK = THREE.MathUtils.clamp((solar.elevation + 6) / 48, 0, 1);
+    const sunrise = 12 - solar.daylight * 0.5;
+    const azi = ((h - sunrise) / Math.max(1, solar.daylight)) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
     sunDir.normalize();
@@ -4250,11 +4254,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lift: -0.018,
     };
     post.setGrade(night > 0.35 ? nightGrade : baseGrade);
+    const biome: WeatherBiome = requestedWeather === "snow" || (requestedWeather === "zone" && solar.season === "winter" && P.zone === "hunt") ? "frost" : P.zone === "mire" ? "mire" : P.zone === "waste" ? "waste" : "temperate";
     const weatherKind: WeatherKind = requestedWeather === "zone"
-      ? (P.zone === "keep" ? "rain" : "clear")
+      ? (P.zone === "mire" || P.zone === "keep" ? "rain" : P.zone === "waste" ? "ash" : solar.season === "winter" && P.zone === "hunt" ? "snow" : "clear")
       : requestedWeather;
-    weather.setWeather(weatherKind);
-    post.setWeatherGrade(weatherKind === "rain" ? { tint: profile.weatherTint, haze: profile.haze, lift: -profile.haze * 0.02 } : {});
+    weather.setWeather(weatherKind, biome);
+    const weatherGrade = weather.grade();
+    post.setWeatherGrade({ tint: weatherGrade.tint, haze: weatherGrade.haze, lift: weatherGrade.lift });
+    density += weatherGrade.haze * (openAir ? 0.012 : 0.004);
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
     const snap = quality === "high" ? 110 / 4096 : 68 / 1024;
@@ -6665,8 +6672,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   window.__veyr = {
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
-    /** Batch 4 weather scaffold: grade + particles only; full weather rules land in Batch 7. */
+    /** Live weather control used by QA and by the in-game environment bus. */
     setWeather: (kind: WeatherKind | "zone") => { requestedWeather = kind; },
+    weather: () => weather.state(),
+    setDate: (iso: string) => { const d = new Date(iso); if (!Number.isNaN(d.getTime())) seasonDate = d; },
     combatLog: () => combatLog.slice(),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */

@@ -1,4 +1,5 @@
 path,source_url,licence,author,version_or_date,modifications,ai_assisted,notes,class,web_delivery_ok,rights_evidence,placement
+weather-sources.txt,this repository,project,Veyrmarch,2026-12-07,"Attribution manifest for the in-house TypeScript weather adaptation",n,"References MIT/BSD design sources; no third-party source files copied. Source licences are recorded in THIRD-PARTY-NOTICES.md.",app_file,yes,,web/public/weather-sources.txt
 art/keyart-sm.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,
 art/keyart.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,
 art/panel.webp,provenance: ask owner,provenance: ask owner,provenance: ask owner,2026-11-22,unknown,provenance: ask owner,added in commit 3cc6221 with no source recorded,ui_art,unknown,,

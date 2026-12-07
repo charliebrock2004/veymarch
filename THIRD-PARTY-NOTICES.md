@@ -70,3 +70,11 @@ Not used, recorded so the decision is not repeated:
 Rescaled to metres, seven unused face blendshapes removed (default weights baked in) and the PNG atlas re-encoded to
 KTX2 by `web/scripts/build-npc-gobkit.mjs`. The source files came from branch `muse/artwork-handover-assets`
 (`Docs/art/handover/npc/`). No Quaternius (QAL) asset is used and no AI generation, purchase or subscription was involved.
+
+## Graphics Batch 7 — living weather
+
+| Source | Source URL | Licence | Use in Veyrmarch |
+| --- | --- | --- | --- |
+| CK42BB procedural weather | https://github.com/CK42BB/procedural-weather-threejs | MIT (LICENSE verified 2026-12-07) | Weather state/profile transition vocabulary and biome-driven weather tuning; no source files copied. |
+| MengTo `threejs-weather` skill | https://github.com/MengTo/Skills/tree/main/threejs-weather | MIT (repository LICENSE verified 2026-12-07) | Camera-anchored precipitation, fixed draw budgets, storm-as-rain and lightning presentation guidance. |
+| SunCalc | https://github.com/mourner/suncalc | BSD-2-Clause (LICENSE verified 2026-12-07) | Seasonal solar/day-length reference; Veyrmarch uses a dependency-free equivalent hook in `web/src/game/engine/seasons.ts`, not SunCalc code. |

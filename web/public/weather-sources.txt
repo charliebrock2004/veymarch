@@ -1,0 +1,12 @@
+Veyrmarch Batch 7 weather attribution
+
+CK42BB procedural-weather-threejs — MIT
+https://github.com/CK42BB/procedural-weather-threejs
+
+MengTo/Skills threejs-weather — MIT
+https://github.com/MengTo/Skills/tree/main/threejs-weather
+
+SunCalc — BSD-2-Clause
+https://github.com/mourner/suncalc
+
+These are design references only; no third-party source files are copied.
