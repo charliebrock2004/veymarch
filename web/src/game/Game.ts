@@ -3,6 +3,8 @@ import { attribute, own, tag, tagOf, tagRest } from "./engine/tag";
 import { selectDisposable, type Disposable, type DisposeLater, type DisposeResource } from "./engine/dispose";
 import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
+import { cuesDue, hitFeedback, isSwing, stepIndex, strideFor, swingHit, trailOn } from "./systems/combat/cues";
+import type { HitEvent } from "./systems/combat/types";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
@@ -845,7 +847,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   const _tb = new THREE.Vector3(), _tt = new THREE.Vector3();
   function updateTrail(dt: number) {
-    const cutting = heldMain && (P.action.startsWith("light") || P.action === "heavy") && P.at > P.dur * P.hitAt * 0.45 && P.at < P.dur * Math.min(0.95, P.hitAt + 0.3);
+    const cutting = !!heldMain && isSwing(P.action) && trailOn(P.action, P.at / P.dur, mainWeapon().id !== "wpn_fists");
     const grip = playerActor?.handR ?? playerRig?.sockets.gripR;
     if (!cutting || !grip) return swingTrail.update(dt);
     grip.updateWorldMatrix(true, false);
@@ -3337,8 +3339,17 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const a: HumanAction = P.combo === 1 ? "light1" : P.combo === 2 ? "light2" : "light3";
       startAction(a, (P.combo === 3 ? 0.5 : 0.38) * swingScale(w), hitWindow(a, w.id !== "wpn_fists").at);
     }
-    audio.swing(heavy);
+    swingCues(-1, 0);
   }
+
+  /** Sounds the swing's clip asks for between two fractions of the action (markers `sfxAt`). */
+  function swingCues(prev: number, next: number) {
+    if (!isSwing(P.action)) return;
+    for (const c of cuesDue(P.action, prev, next, mainWeapon().id !== "wpn_fists")) if (c.id === "swing") audio.swing(P.action === "heavy");
+  }
+
+  /** The last blows that connected, newest last (test hook `hits`; the shape MP-07 will validate). */
+  const hitEvents: HitEvent[] = [];
 
   /** A strike, made harder by the marks this character has earned against that kind of foe. */
   const marked = (d: number, kind: string, heavy: boolean) => Math.max(1, Math.round(d * (1 + markVs(marks, kind) + (heavy ? marks.heavy : 0))));
@@ -3357,7 +3368,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     // level, the Black Knight's Oath and a Finlay riposte all add to the weapon's own number
     const ripo = riposte > 0 ? (w.id === "wpn_finlay_longsword" ? 2 : 1) + tm.riposte : 1;
     const dmgBase = strikeDamage({ weapon: w, heavy, skillRank: 0, weakness: false, blocking: false, shield: false, defence: 0 }) * statsFor(level).power * (setWorn("bk") ? 1.15 : 1) * ripo * tm.dmg * (1 + (MODIFIERS[mainMod()]?.dmg ?? 0));
-    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false) => {
+    const tryHit = (x: number, z: number, r: number, hit: (dmg: number) => number, open = false, target = "foe") => {
       const dx = x - P.x;
       const dz = z - P.z;
       const d = Math.hypot(dx, dz);
@@ -3377,17 +3388,21 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const dealt = hit(dmg);
       if (combatLog.length < 2000) combatLog.push({ dmg, dealt, crit, open });
       if (dealt <= 0) return;
-      if (crit || open) {
-        sparks.burst(crit ? 16 : 10, x, P.y + 1.3, z, 6, crit ? 0xfff2a0 : 0xffb070, 0.4, 0.2, { up: 2, grav: 5 });
+      const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
+      const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
+      const ev = swingHit({ attacker: online?.charId ?? "local", target: target, family: w.family, slot: P.action as "light1", t: playTime, at: { x: hx, y: P.y + 1.2, z: hz }, dmg });
+      hitEvents.push(ev);
+      if (hitEvents.length > 32) hitEvents.shift();
+      const fb = hitFeedback(ev, { crit, open });
+      if (fb.burst) {
+        sparks.burst(fb.burst[0], x, P.y + 1.3, z, 6, fb.burst[1], 0.4, 0.2, { up: 2, grav: 5 });
         if (crit) audio.crit();
         shake = Math.max(shake, 0.18);
       }
       if (hits === 0) hitChain++;
       hits++;
-      const hx = P.x + (dx / (d || 1)) * Math.min(d, 1.2);
-      const hz = P.z + (dz / (d || 1)) * Math.min(d, 1.2);
-      sparks.burst(heavy ? 14 : 8, hx, P.y + 1.2, hz, heavy ? 6 : 4, 0xffe6b8, 0.35, 0.16, { up: 1, grav: 6 });
-      floater(crit ? dealt + "!" : String(dealt), x, P.y + 2.0, z, heavy || chain > 1 || crit || open ? "crit" : "dmg");
+      sparks.burst(fb.sparks[0], ev.at.x, ev.at.y, ev.at.z, fb.sparks[1], 0xffe6b8, 0.35, 0.16, { up: 1, grav: 6 });
+      floater(crit ? dealt + "!" : String(dealt), x, P.y + 2.0, z, fb.floater);
       if (open && !crit) floater(openWord, x, P.y + 2.6, z, "info");
     };
     let openWord = "Opening";
@@ -3399,18 +3414,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (behind && (m.state === "idle" || m.state === "tell" || m.state === "active" || m.state === "recover")) return ((openWord = "Backstab"), true);
       return false;
     };
-    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m));
+    for (const m of mobs) if (m.alive && m.zone === P.zone) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind);
     const zb = zoneBoss();
     if (zb) {
-      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false));
-      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m));
+      if (zb.fighting) tryHit(zb.x, zb.z, 1.1, (d) => bossHit(zb, marked(d, "boss_" + zb.def.id, heavy), heavy, false), false, "boss_" + zb.def.id);
+      for (const m of zb.adds) if (m.alive) tryHit(m.x, m.z, m.cfg.radius, (d) => onMobHit(m, marked(d, m.kind, heavy), heavy), opening(m), m.key || m.kind);
     }
     flashes.arc(ax, P.y + 1.15, az, P.yaw, reach * 0.8, P.action === "light3" || heavy, w.id === "wpn_cookie_blade" ? 0xffb0a0 : 0xffe6b8, P.action === "light2");
     if (hits) {
       if (riposte > 0) riposte = 0;
       audio.hit(heavy);
-      hitStop = heavy ? 0.09 : 0.055;
-      shake = Math.max(shake, heavy ? 0.22 : 0.1);
+      const fb = hitFeedback(hitEvents[hitEvents.length - 1]);
+      hitStop = fb.hitStop;
+      shake = Math.max(shake, fb.shake);
       combatT = 3;
     }
   }
@@ -4346,8 +4362,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     let canMove = true;
     let speedMul = 1;
     if (P.action !== "none") {
+      const was = P.at / P.dur;
       P.at += dt;
       const k = P.at / P.dur;
+      swingCues(was, k);
       if (P.action === "dodge") {
         canMove = false;
         const sp = 9 * (1 - k * 0.55);
@@ -4482,8 +4500,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * dt);
     // footsteps
     P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
-    if (sp > 1 && Math.floor(P.phase / Math.PI) !== P.lastStep) {
-      P.lastStep = Math.floor(P.phase / Math.PI);
+    const footfall = stepIndex(P.phase / (2 * Math.PI), P.sprint);
+    if (sp > 1 && footfall !== P.lastStep) {
+      P.lastStep = footfall;
       const surf = P.zone === "castle" ? (P.z > DUN.doorZ && P.z < DUN.galleryZ1 ? "wood" : "stone") : P.zone !== "over" ? (zones.get(P.zone)?.surfaceAt?.(P.x, P.z) ?? "stone") : world.decks.some((d) => P.x >= d.minX && P.x <= d.maxX && P.z >= d.minZ && P.z <= d.maxZ) ? "wood" : world.terrain.pathAt(P.x, P.z) > 0.3 ? "dirt" : "grass";
       audio.step(surf);
       if (P.sprint && !ZONES[P.zone].indoor && Math.random() < 0.5) dust.emit({ x: P.x, y: P.y + 0.1, z: P.z, vx: (Math.random() - 0.5) * 0.6, vy: 0.5, vz: (Math.random() - 0.5) * 0.6, life: 0.7, size: 0.35, grow: 0.4, color: 0x9a8a70, a: 0.35, grav: 0 });
@@ -6914,6 +6933,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
             for (const [id, n] of materials) await backend.exec("select vm_add_item($1, $2, $3)", [o.charId, id, n]);
             setItems((await o.realm.character(o.charId)).items);
           },
+          /** the last blows that connected, as `HitEvent`s (CB-00) */
+          hits: () => hitEvents.map((e) => ({ ...e, at: { ...e.at } })),
           mining: () => ({
             available: online?.mining === true,
             nodes: (zones.get(P.zone)?.nodes ?? []).filter((n): n is SeamNode => !!n.seam)

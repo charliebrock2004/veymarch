@@ -498,3 +498,24 @@
     - no effect is fetched before the gesture;
     - all 85 files decode;
     - walking, chopping, gathering stone, striking a wolf, an unbreakable vein, pause and the bag each play their takes, never the same one twice running.
+## 2026-12-07 — CB-00 (combat rework Stage 1): consumers on the timing and hit contract
+
+- **Scope:** the "Missing" note on CB-00 in `Docs/programme/backlog-src/status.py`. The swing trail, swing sound and footsteps still used their own numbers instead of `engine/anim/markers.ts`, and nothing produced a `HitEvent`.
+- **What changed:**
+  - New `systems/combat/cues.ts`:
+    - `trailOn` reads `trail()`.
+    - `cuesDue` reads `sfxAt()`, so an authored sound cue plays once when its time passes.
+    - `strideFor` and `stepIndex` read `stride()` and `steps()`.
+    - `swingHit` builds a `HitEvent` for each connecting blow.
+    - `hitFeedback` turns a `HitEvent` into sparks, floater style, hit-stop and shake.
+  - `Game.ts` uses these in place of its inline fractions.
+  - The last 32 hit events are exposed as `__veyr.hits()`.
+  - Named `cues.ts` because the backlog reserves `systems/combat/attack.ts` for T-02.
+- **Behaviour is identical:**
+  - Unit tests pin the old numbers: trail window, swing sound at the start, footstep cadence against the old `floor(phase / PI)` rule, and the sparks, hit-stop and shake values.
+  - Seeded `qa.mjs --seed 1 --fixed` combat logs were compared between main and this branch.
+- **Not done:**
+  - T-02: swing resolution still lives in `Game.ts`.
+  - The `hitAt` lint rule (after CB-01).
+  - BS-00 bosses on the marker interface.
+  - `HitEvent.poise` stays 0 until CB-03.
