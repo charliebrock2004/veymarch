@@ -70,3 +70,22 @@ Not used, recorded so the decision is not repeated:
 Rescaled to metres, seven unused face blendshapes removed (default weights baked in) and the PNG atlas re-encoded to
 KTX2 by `web/scripts/build-npc-gobkit.mjs`. The source files came from branch `muse/artwork-handover-assets`
 (`Docs/art/handover/npc/`). No Quaternius (QAL) asset is used and no AI generation, purchase or subscription was involved.
+
+## Graphics Batch 5
+
+The existing animal GLBs are converted Quaternius Ultimate Animated Animal
+Pack files. The official pack page was checked on 2026-12-07 and lists this
+exact pack as CC0; Quaternius' FAQ notes that licensing is per-pack, so this
+is not generalized to other Quaternius releases.
+
+| Asset/source | Source | Licence | Web delivery |
+| --- | --- | --- | --- |
+| `web/public/models/animal_{deer,horse,husky,stag,wolf}.glb` | https://quaternius.com/packs/ultimateanimatedanimals.html | CC0 1.0 | Yes |
+| `web/public/models/adv_*.glb` | https://kaylousberg.itch.io/kaykit-adventurers | CC0 1.0 | Yes |
+| `web/public/models/skeleton_*.glb` | https://kaylousberg.itch.io/kaykit-skeletons | CC0 1.0 | Yes |
+| `web/public/models/weapon_*.glb` | Authored in this repository by Veyrmarch | Project-owned | Yes |
+
+The weapon kit was authored from primitive meshes in Blender 5.3.0 by
+`web/scripts/build-weapon-glbs.py`; it contains no third-party geometry or
+textures. KayKit's Adventurers and Skeletons pages were re-checked on
+2026-12-07 and identify the free packs as CC0.
