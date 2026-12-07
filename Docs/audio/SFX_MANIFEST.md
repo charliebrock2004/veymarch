@@ -29,9 +29,15 @@ Generated with ElevenLabs Sound Effects v2 on 2026-12-06 (rights: `RIGHTS_ELEVEN
 | `step(surface)` | `sfx/step_<grass,dirt,stone,wood>_1..2` | One single footstep, leather boot on soft grass / dry dirt path / a stone floor / wooden floorboards | |
 | wind bed | `amb/amb_wind` | Cold wind blowing across open moorland, steady soft gusts (12 s loop) | follows the old gust maths; synth wind kept at a quarter for movement |
 | rain bed | `amb/amb_rain` | Steady heavy rainfall on grass and stone (12 s loop) | the Keep and Finlay's storm; synth thunder kept |
-| forest bed | `amb/amb_forest` | Daytime forest ambience, songbirds and gently rustling leaves (15 s loop) | by day, scaled by forest density; replaces synth birdsong |
+| forest bed | `amb/amb_forest` | Daytime forest ambience, songbirds and gently rustling leaves (15 s loop) | by day, scaled by forest density; replaces synth birdsong. Darkened above 3.5 kHz, notched at 5.2 kHz and peak-compressed before the ambience bus, and swelled in and out over ~40-70 s so the birds are never constant |
 | night bed | `amb/amb_night` | Night countryside ambience, crickets chirping, calm (12 s loop) | by night; replaces synth crickets |
 | crypt bed | `amb/amb_crypt` | Dark crypt ambience, low eerie drone with distant water drips (15 s loop) | the Waste, the Citadel, the Grave King and the Kennel |
 | water bed | `amb/amb_water` | Gentle stream flowing over rocks, close (10 s loop) | near water |
 
 Cues not listed (bell, clack, squeak, yelp, shriek, charge, beam, burn, music box, the forge hammer, far-off owls and wolves) stay synthesised.
+
+## Mix notes
+
+- Takes of one cue are matched in loudness when they load (loudest-50 ms RMS, to their geometric mean, at most +-6 dB), so repeats never jump in level.
+- The ambience bus ducks by up to 40 % while fighting (music intensity), so blows read clearly.
+- The mix bus high shelf is +1 dB at 6.5 kHz (was +2.5), which made birdsong and bright effects shrill on small speakers.
