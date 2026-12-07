@@ -16,9 +16,13 @@ export type VillageHouseSpec = {
 export type VillageHouse = { frame: Frame; door: THREE.Vector3; base: number };
 
 const WOOD = 0x4a3f34;
+const bevelCache = new Map<string, THREE.BufferGeometry>();
 
 /** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. */
 export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
+  const key = `${w}|${h}|${d}|${bevel}`;
+  const cached = bevelCache.get(key);
+  if (cached) return cached.clone();
   const s = new THREE.Shape();
   const x = w / 2, y = h / 2, b = Math.min(bevel, x * 0.35, y * 0.35);
   s.moveTo(-x + b, -y); s.lineTo(x - b, -y); s.quadraticCurveTo(x, -y, x, -y + b);
@@ -27,7 +31,8 @@ export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {
   const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bevel * 0.45, bevelThickness: bevel * 0.35, bevelSegments: 1, curveSegments: 1 });
   g.translate(0, 0, -d / 2);
   g.rotateX(Math.PI / 2);
-  return g;
+  bevelCache.set(key, g);
+  return g.clone();
 }
 
 export function wallPanel(ctx: Ctx, f: Frame, w: number, h: number, d: number, y: number, stone = false) {
