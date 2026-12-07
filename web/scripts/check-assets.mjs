@@ -18,6 +18,8 @@ export const CLASSES = {
   kit_piece: model(1500), hero_prop: model(3000), rock: model(5000), tree: model(10000),
   impostor: { kind: "impostor", ext: [".glb", ".ktx2"], edge: EDGE },
   texture: { kind: "texture", ext: [".ktx2"], edge: EDGE },
+  // Source PBR maps remain JPG because the existing KTX2 build step only handles model atlases.
+  texture_source: { kind: "texture", ext: [".jpg"], edge: EDGE },
   ui_art: { kind: "image", ext: [".webp", ".png", ".jpg", ".jpeg", ".avif", ".svg"], edge: EDGE },
   app_icon: { kind: "image", ext: [".png", ".svg", ".ico"], edge: EDGE },
   audio: { kind: "file", ext: [".mp3", ".ogg", ".opus", ".m4a", ".wav"] },
