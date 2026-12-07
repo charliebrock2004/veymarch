@@ -35,6 +35,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { loadNatureGeometry } from "./world/nature";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
@@ -1499,7 +1500,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.15;
     push();
     await tick();
-    world = buildOverworld(M, { gate: () => flags.gate || (gateOpening && gateT > 0.8) });
+    const nature = await loadNatureGeometry();
+    world = buildOverworld(M, { gate: () => flags.gate || (gateOpening && gateT > 0.8) }, nature);
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
