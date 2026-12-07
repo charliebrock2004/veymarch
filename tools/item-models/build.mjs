@@ -29,7 +29,7 @@ const MODELS = {
   shared_misc_bucket_a: [{ f: H("bucket_empty"), scale: 2.2 }],
   shared_furniture_table_a: [{ f: D("table_medium"), scale: [0.75, 0.85, 0.45] }],
   shared_furniture_chair_a: [{ f: D("chair"), scale: 0.75 }],
-  shared_furniture_bed_a: [{ f: D("bed_floor"), scale: [0.73, 0.7, 0.6] }],
+  shared_furniture_bed_a: [{ f: D("bed_floor"), scale: [0.73, 0.7, 0.6], rotY: Math.PI }],
   shared_furniture_bench_a: [{ f: W("bench"), scale: 0.8 }],
   shared_furniture_workbench_a: [
     { f: D("table_medium"), scale: [1.3, 0.92, 0.5] },

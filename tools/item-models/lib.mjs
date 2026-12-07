@@ -82,10 +82,11 @@ export function bounds(g) {
 
 /** Uniform scale, then rotate about Y, then translate. */
 export function place(g, { scale = 1, rotY = 0, at = [0, 0, 0] } = {}) {
+  const [sx, sy, sz] = Array.isArray(scale) ? scale : [scale, scale, scale];
   const c = Math.cos(rotY), s = Math.sin(rotY);
   const pos = [], nor = [];
   for (let i = 0; i < g.pos.length; i += 3) {
-    const x = g.pos[i] * scale, y = g.pos[i + 1] * scale, z = g.pos[i + 2] * scale;
+    const x = g.pos[i] * sx, y = g.pos[i + 1] * sy, z = g.pos[i + 2] * sz;
     pos.push(x * c + z * s + at[0], y + at[1], -x * s + z * c + at[2]);
     const nx = g.nor[i], nz = g.nor[i + 2];
     nor.push(nx * c + nz * s, g.nor[i + 1], -nx * s + nz * c);
@@ -109,7 +110,19 @@ export function ground(g) {
   return place(g, { at: [-(b.lo[0] + b.hi[0]) / 2, -b.lo[1], -(b.lo[2] + b.hi[2]) / 2] });
 }
 
+/** KayKit's palette is bright and saturated; Veyrmarch is dark-medieval. Pull colour toward grey and down a little (linear space). */
+export function mute(col, sat = 0.7, gain = 0.82) {
+  const out = [];
+  for (let i = 0; i < col.length; i += 3) {
+    const l = 0.2126 * col[i] + 0.7152 * col[i + 1] + 0.0722 * col[i + 2];
+    for (let k = 0; k < 3; k++) out.push((l + (col[i + k] - l) * sat) * gain);
+  }
+  return out;
+}
+
 export async function write(file, g, name) {
+  g = { ...g, col: mute(g.col) };
+  for (const a of [g.pos, g.nor, g.col]) if (a.some((v) => !Number.isFinite(v))) throw new Error(name + ": non-finite vertex data");
   const doc = new Document();
   const buf = doc.createBuffer();
   const mat = doc.createMaterial(name).setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.88).setMetallicFactor(0);
