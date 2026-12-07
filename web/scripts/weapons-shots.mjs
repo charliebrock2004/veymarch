@@ -1,6 +1,6 @@
 // Held weapon and tool screenshots at a normal gameplay angle (third person, behind the player), for before/after comparison.
 //   node scripts/weapons-shots.mjs --url http://127.0.0.1:4173/ --out ./shots --tag after [--quality high] [--w 1280 --h 720]
-// Each frame is the player wielding one item (plus a shield where listed), camera 3 m back. Software WebGL: slow, colours near a phone GPU's.
+// Each frame is the player wielding one item (plus a shield where listed), camera --cam metres back (default 3). Software WebGL: slow, colours near a phone GPU's.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -31,7 +31,7 @@ try {
   await page.addStyleTag({ content: '.vm-hud,.vm-touch,.vm-stick,.vm-tip,.vm-vignette,.vm-hint-overlay,.vm-toast,.vm-region{opacity:0!important}' });
   await V("setHour", 11);
   await V("teleport", 1.5, -16);
-  await V("camDistance", 3);
+  await V("camDistance", +arg("cam", 3));
   for (const [name, main, off] of SETS) {
     if (only && !only.split(",").includes(name)) continue;
     await V("wield", main);

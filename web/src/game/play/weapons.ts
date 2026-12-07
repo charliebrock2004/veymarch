@@ -268,6 +268,18 @@ function buildWeapon(id: string): THREE.Group {
       g.add(mesh(new THREE.BoxGeometry(0.16, 0.08, 0.08), phong(0x55595e), 0, 0.34, 0));
       break;
     }
+    case "bow": {
+      // A longbow held at the riser: limbs arc out from it to the nocks at ±0.5 m, the string runs straight between the nocks.
+      // No game item uses it yet; a GLB, when one arrives, goes in heldAsset (the code model is the fallback).
+      const limb = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.12, -0.5, 0), new THREE.Vector3(-0.03, -0.3, 0), new THREE.Vector3(0.02, -0.1, 0), new THREE.Vector3(0.02, 0, 0),
+        new THREE.Vector3(0.02, 0.1, 0), new THREE.Vector3(-0.03, 0.3, 0), new THREE.Vector3(-0.12, 0.5, 0),
+      ]);
+      g.add(mesh(new THREE.TubeGeometry(limb, 20, 0.012, 6, false), lam(0x7a5e40)));
+      g.add(mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 4), lam(0xd8ccb4), -0.12, 0, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), lam(0x5b4632), 0, 0, 0));
+      break;
+    }
     default:
       familyModel(g, id, grip);
   }
