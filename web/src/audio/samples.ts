@@ -1,0 +1,174 @@
+/**
+ * Recorded sound effects and ambience beds (ElevenLabs Sound Effects, see Docs/audio/SFX_MANIFEST.md).
+ *
+ * Every cue in engine/audio.ts asks here first and falls back to its synthesised version when the
+ * recording is not loaded yet (or failed to load), so the game never waits on a download and is
+ * never silent. Files are small (a few KB each) and are fetched once, after the first gesture.
+ */
+
+/** one-shot effects: name -> number of takes (files are /audio/sfx/<name>_<n>.<ext>, n from 1) */
+export const SFX = {
+  swing_l: 2,
+  swing_h: 2,
+  hit_l: 3,
+  hit_h: 2,
+  hurt: 2,
+  block: 1,
+  parry: 2,
+  crit: 2,
+  dodge: 2,
+  death: 2,
+  pickup: 2,
+  reward: 2,
+  quest: 2,
+  gate: 2,
+  craft: 2,
+  chop: 2,
+  mine: 2,
+  fibre: 2,
+  ember: 2,
+  growl: 2,
+  thud: 2,
+  ui: 1,
+  step_grass: 2,
+  step_dirt: 2,
+  step_stone: 2,
+  step_wood: 2,
+} as const;
+export type SfxId = keyof typeof SFX;
+
+/** seamless ambience loops (files are /audio/amb/<name>.<ext>) */
+export const LOOPS = ["amb_wind", "amb_rain", "amb_forest", "amb_night", "amb_crypt", "amb_water"] as const;
+export type LoopId = (typeof LOOPS)[number];
+
+/** delivery formats, best first: Ogg Opus where the browser decodes it, AAC in MP4 everywhere else */
+const FORMATS = [
+  { ext: "opus", type: 'audio/ogg; codecs="opus"' },
+  { ext: "m4a", type: 'audio/mp4; codecs="mp4a.40.2"' },
+];
+
+export function sfxFiles(id: SfxId): string[] {
+  return Array.from({ length: SFX[id] }, (_, i) => `/audio/sfx/${id}_${i + 1}`);
+}
+export function loopFile(id: LoopId): string {
+  return `/audio/amb/${id}`;
+}
+
+export type PlayOpts = { vol?: number; rate?: number; pan?: number; delay?: number; dest?: AudioNode };
+
+export class Samples {
+  private ctx: AudioContext;
+  private bufs = new Map<string, AudioBuffer[]>();
+  private last = new Map<string, number>();
+  private loops = new Map<LoopId, { gain: GainNode; started: boolean }>();
+  private exts: string[];
+  loaded = 0;
+  failed: string[] = [];
+
+  constructor(ctx: AudioContext) {
+    this.ctx = ctx;
+    const probe = typeof document !== "undefined" ? document.createElement("audio") : null;
+    this.exts = FORMATS.filter((f) => !probe || probe.canPlayType(f.type) !== "").map((f) => f.ext);
+    if (!this.exts.includes("m4a")) this.exts.push("m4a");
+  }
+
+  /** Fetch and decode everything, small and frequent sounds first. Never rejects. */
+  async load() {
+    const jobs: [string, string][] = [];
+    for (const id of Object.keys(SFX) as SfxId[]) for (const f of sfxFiles(id)) jobs.push([id, f]);
+    for (const id of LOOPS) jobs.push([id, loopFile(id)]);
+    // a few at a time, so the first fight does not queue behind the ambience beds
+    let next = 0;
+    const worker = async () => {
+      while (next < jobs.length) {
+        const [id, base] = jobs[next++];
+        const buf = await this.fetchOne(base);
+        if (!buf) {
+          this.failed.push(base);
+          continue;
+        }
+        const list = this.bufs.get(id) ?? [];
+        list.push(buf);
+        this.bufs.set(id, list);
+        this.loaded++;
+        const l = this.loops.get(id as LoopId);
+        if (l && !l.started) this.startLoop(id as LoopId, l);
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  private async fetchOne(base: string): Promise<AudioBuffer | null> {
+    for (const ext of this.exts) {
+      try {
+        const r = await fetch(`${base}.${ext}`);
+        if (!r.ok) continue;
+        const data = await r.arrayBuffer();
+        return await new Promise<AudioBuffer>((ok, bad) => this.ctx.decodeAudioData(data, ok, bad));
+      } catch {
+        // try the next format
+      }
+    }
+    return null;
+  }
+
+  has(id: string) {
+    return (this.bufs.get(id)?.length ?? 0) > 0;
+  }
+
+  /** Play one take of a recorded effect; false when it is not available (the caller synthesises instead). */
+  play(id: SfxId, dest: AudioNode, o: PlayOpts = {}): boolean {
+    const list = this.bufs.get(id);
+    if (!list?.length) return false;
+    // never the same take twice running when there is a choice
+    let i = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && i === this.last.get(id)) i = (i + 1) % list.length;
+    this.last.set(id, i);
+    const c = this.ctx;
+    const t = c.currentTime + (o.delay ?? 0);
+    const src = c.createBufferSource();
+    src.buffer = list[i];
+    src.playbackRate.value = o.rate ?? 1;
+    const g = c.createGain();
+    g.gain.value = o.vol ?? 1;
+    src.connect(g);
+    if (o.pan && c.createStereoPanner) {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, o.pan));
+      g.connect(p).connect(o.dest ?? dest);
+    } else g.connect(o.dest ?? dest);
+    src.start(t);
+    src.onended = () => g.disconnect();
+    return true;
+  }
+
+  /** A looping bed on `dest`, silent until its level is set; it starts as soon as its file arrives. */
+  loop(id: LoopId, dest: AudioNode): GainNode {
+    const have = this.loops.get(id);
+    if (have) return have.gain;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(dest);
+    const l = { gain, started: false };
+    this.loops.set(id, l);
+    if (this.has(id)) this.startLoop(id, l);
+    return gain;
+  }
+
+  /** whether a bed is actually sounding (so the synthesised stand-in can step back) */
+  looping(id: LoopId) {
+    return this.loops.get(id)?.started ?? false;
+  }
+
+  private startLoop(id: LoopId, l: { gain: GainNode; started: boolean }) {
+    const buf = this.bufs.get(id)?.[0];
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(l.gain);
+    // a random start point, so two visits never begin on the same bird
+    src.start(0, Math.random() * buf.duration);
+    l.started = true;
+  }
+}

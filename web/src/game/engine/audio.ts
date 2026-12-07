@@ -1,10 +1,12 @@
 import type { Music, ThemeId } from "./music";
 import { Soundtrack, type SoundtrackState } from "../../audio/player";
 import type { Scene } from "../../audio/manifest";
+import { Samples, type SfxId, type PlayOpts } from "../../audio/samples";
 
 /**
- * Synthesised sound. No files: every cue is built from oscillators and filtered noise,
- * which keeps the build small and starts instantly on a phone. iOS only allows audio
+ * Sound effects and ambience. Recorded effects and beds (ElevenLabs, audio/samples.ts) load after
+ * the first gesture; until they arrive, or if they fail, every cue is built from oscillators and
+ * filtered noise, so sound starts instantly on a phone and is never missing. iOS only allows audio
  * after a touch, so `unlock` is called from the Start button.
  */
 
@@ -49,6 +51,9 @@ export class Audio {
   /** recorded music: straight to the master, past the room and the compressor it was not mixed for */
   private rec!: GainNode;
   private soundtrack: Soundtrack | null = null;
+  /** recorded effects and ambience beds; null until the first gesture */
+  private samples: Samples | null = null;
+  private bed!: Record<"wind" | "rain" | "forest" | "night" | "crypt" | "water", GainNode>;
   /** the scene of the last frame, so that a gesture can start its music at once */
   private scene: Scene | null = null;
   private get musicOn() {
@@ -132,6 +137,17 @@ export class Audio {
       this.rec.gain.value = this.musicMuted ? 0 : this.vol.music;
       this.rec.connect(this.master);
       this.soundtrack = new Soundtrack(c, this.rec);
+      this.samples = new Samples(c);
+      const sm = this.samples;
+      this.bed = {
+        wind: sm.loop("amb_wind", this.amb),
+        rain: sm.loop("amb_rain", this.amb),
+        forest: sm.loop("amb_forest", this.amb),
+        night: sm.loop("amb_night", this.amb),
+        crypt: sm.loop("amb_crypt", this.amb),
+        water: sm.loop("amb_water", this.amb),
+      };
+      void sm.load();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
     this.loadMusic();
@@ -276,6 +292,17 @@ export class Audio {
     src.stop(t + dur + 0.05);
   }
 
+  /** A recorded effect, slightly varied in pitch so repeats never sound identical; false when not loaded. */
+  private rec1(id: SfxId, vol: number, o: PlayOpts & { spread?: number } = {}) {
+    if (!this.ctx || !this.enabled || !this.samples) return false;
+    const spread = o.spread ?? 0.06;
+    return this.samples.play(id, this.sfx, { ...o, vol, rate: (o.rate ?? 1) * (1 - spread / 2 + Math.random() * spread) });
+  }
+  /** what the recorded sounds are doing (for tests and the debug overlay) */
+  get samplesState() {
+    return this.samples ? { loaded: this.samples.loaded, failed: [...this.samples.failed] } : null;
+  }
+
   // ------------------------------------------------------------ cues
   /** struck metal: a few inharmonic partials that ring out */
   private ring(base: number, dur: number, vol: number, delay = 0) {
@@ -283,6 +310,7 @@ export class Audio {
       this.tone(base * m * (0.99 + Math.random() * 0.02), dur * (1 - m * 0.08), "sine", vol * v, { delay, attack: 0.002, pan: (Math.random() - 0.5) * 0.5 });
   }
   swing(heavy: boolean) {
+    if (this.rec1(heavy ? "swing_h" : "swing_l", heavy ? 0.6 : 0.45, { pan: (Math.random() - 0.5) * 0.4 })) return;
     const pan = (Math.random() - 0.5) * 0.4;
     this.hiss(heavy ? 0.34 : 0.18, heavy ? 700 : 1300, heavy ? 0.4 : 0.28, { to: heavy ? 2600 : 3400, q: 2.4, pan: -pan });
     this.hiss(heavy ? 0.3 : 0.15, heavy ? 2200 : 3800, heavy ? 0.22 : 0.16, { to: heavy ? 500 : 900, q: 1.2, delay: heavy ? 0.08 : 0.04, pan });
@@ -290,6 +318,11 @@ export class Audio {
   }
   hit(heavy: boolean, soft = false) {
     const r = 0.92 + Math.random() * 0.16;
+    if (this.rec1(heavy ? "hit_h" : "hit_l", heavy ? 0.85 : 0.7, { rate: soft ? 0.85 : 1, spread: 0.12 })) {
+      // a little synthesised weight under the recording, so every blow lands in the chest
+      this.tone((heavy ? 90 : 140) * r, heavy ? 0.22 : 0.14, "sine", heavy ? 0.45 : 0.3, { to: 42 });
+      return;
+    }
     this.tone((heavy ? 95 : 150) * r, heavy ? 0.26 : 0.17, "sine", heavy ? 0.75 : 0.55, { to: 42 });
     this.tone((heavy ? 190 : 260) * r, 0.09, "triangle", 0.32, { to: 80 });
     this.hiss(0.05, soft ? 1400 : 3400, 0.5, { type: "bandpass", q: 0.7 });
@@ -298,22 +331,32 @@ export class Audio {
     if (heavy) this.hiss(0.4, 180, 0.35, { type: "lowpass", delay: 0.02 });
   }
   hurt() {
+    if (this.rec1("hurt", 0.6, { spread: 0.1 })) {
+      this.tone(84, 0.25, "sine", 0.3, { to: 40 });
+      return;
+    }
     this.tone(170, 0.26, "sawtooth", 0.16, { to: 62 });
     this.tone(84, 0.3, "sine", 0.5, { to: 40 });
     this.hiss(0.16, 800, 0.36, { type: "lowpass", to: 250 });
     this.hiss(0.05, 2600, 0.3);
   }
   block() {
+    if (this.rec1("block", 0.7)) return;
     this.tone(210, 0.14, "triangle", 0.35, { to: 110 });
     this.hiss(0.07, 2600, 0.4, { q: 0.8 });
     this.ring(540 + Math.random() * 80, 0.35, 0.07);
   }
   crit() {
+    if (this.rec1("crit", 0.8)) {
+      this.tone(70, 0.22, "sine", 0.35, { to: 38 });
+      return;
+    }
     this.hiss(0.04, 5200, 0.3, { type: "highpass" });
     this.ring(1560, 0.45, 0.08);
     this.tone(70, 0.22, "sine", 0.5, { to: 38 });
   }
   parry() {
+    if (this.rec1("parry", 0.75, { spread: 0.04 })) return;
     this.hiss(0.05, 6000, 0.4, { type: "highpass" });
     this.ring(1320, 0.9, 0.11);
     this.ring(1976, 0.7, 0.06, 0.03);
@@ -321,6 +364,7 @@ export class Audio {
     this.tone(90, 0.2, "sine", 0.4, { to: 50 });
   }
   dodge() {
+    if (this.rec1("dodge", 0.5)) return;
     this.hiss(0.26, 420, 0.3, { to: 1900, type: "bandpass", q: 0.9, pan: -0.3 });
     this.hiss(0.2, 1800, 0.14, { to: 500, type: "bandpass", q: 0.9, delay: 0.1, pan: 0.3 });
     this.hiss(0.09, 700, 0.2, { type: "lowpass", delay: 0.24 });
@@ -328,6 +372,7 @@ export class Audio {
   step(surface: "grass" | "dirt" | "stone" | "wood") {
     const r = 0.85 + Math.random() * 0.3;
     const pan = (Math.random() - 0.5) * 0.24;
+    if (this.rec1(`step_${surface}`, surface === "grass" ? 0.22 : 0.28, { pan, spread: 0.16 })) return;
     if (surface === "grass") {
       this.hiss(0.09, 2600 * r, 0.07, { q: 0.7, pan });
       this.hiss(0.05, 500, 0.08, { type: "lowpass", pan });
@@ -345,6 +390,7 @@ export class Audio {
     }
   }
   gather(kind: string) {
+    if (this.rec1(kind === "mat_wood" ? "chop" : kind === "mat_fibre" ? "fibre" : "mine", 0.6, { spread: 0.1 })) return;
     if (kind === "mat_wood") {
       this.tone(180, 0.1, "triangle", 0.3, { to: 120 });
       this.hiss(0.1, 1100, 0.3);
@@ -357,20 +403,24 @@ export class Audio {
     }
   }
   pickup() {
+    if (this.rec1("pickup", 0.45)) return;
     this.tone(660, 0.14, "triangle", 0.14);
     this.tone(990, 0.2, "triangle", 0.11, { delay: 0.07 });
     this.tone(1980, 0.3, "sine", 0.04, { delay: 0.07 });
     this.hiss(0.05, 5000, 0.08);
   }
   craft() {
+    if (this.rec1("craft", 0.55, { spread: 0.03 })) return;
     for (let i = 0; i < 3; i++) this.tone(800 + i * 150, 0.15, "square", 0.06, { delay: i * 0.12 });
     this.tone(523, 0.4, "triangle", 0.15, { delay: 0.38 });
     this.tone(784, 0.5, "triangle", 0.12, { delay: 0.45 });
   }
   ui() {
+    if (this.rec1("ui", 0.35, { spread: 0.1 })) return;
     this.tone(880, 0.05, "triangle", 0.08);
   }
   ember() {
+    if (this.rec1("ember", 0.65, { spread: 0.03 })) return;
     this.hiss(0.6, 350, 0.45, { to: 2800, type: "bandpass", q: 0.7 });
     this.hiss(0.9, 2400, 0.16, { to: 700, type: "bandpass", q: 0.6, delay: 0.3 });
     this.tone(220, 0.45, "sawtooth", 0.08, { to: 440 });
@@ -380,6 +430,7 @@ export class Audio {
     this.hiss(0.35, 1800, 0.3, { to: 600 });
   }
   growl() {
+    if (this.rec1("growl", 0.55, { spread: 0.12 })) return;
     this.tone(85, 0.55, "sawtooth", 0.12, { to: 68, attack: 0.08 });
     this.tone(88, 0.55, "sawtooth", 0.09, { to: 73, attack: 0.08, detune: 35 });
     this.hiss(0.5, 300, 0.15, { type: "lowpass" });
@@ -405,6 +456,10 @@ export class Audio {
     for (const [m, v] of [[1, 1], [2.76, 0.4], [5.4, 0.2], [0.5, 0.5]] as const) this.tone(base * m, 2.4, "sine", vol * v, { attack: 0.002 });
   }
   thud() {
+    if (this.rec1("thud", 0.75, { spread: 0.1 })) {
+      this.tone(60, 0.5, "sine", 0.35, { to: 30 });
+      return;
+    }
     this.tone(64, 0.75, "sine", 0.7, { to: 30 });
     this.tone(128, 0.18, "triangle", 0.3, { to: 50 });
     this.hiss(0.5, 260, 0.45, { type: "lowpass", to: 90 });
@@ -418,22 +473,29 @@ export class Audio {
     this.hiss(0.5, 5000, 0.12);
   }
   death() {
+    if (this.rec1("death", 0.8, { spread: 0 })) return;
     this.tone(220, 1.6, "triangle", 0.2, { to: 55 });
     this.tone(110, 2.2, "sine", 0.3, { to: 41, attack: 0.05 });
     this.bell(0.14, 98);
     this.hiss(1.4, 900, 0.14, { type: "lowpass", to: 120 });
   }
   reward() {
+    if (this.rec1("reward", 0.55, { spread: 0 })) return;
     const notes = [62, 66, 69, 74, 78, 81];
     notes.forEach((n, i) => this.tone(midi(n), 0.9, "triangle", 0.14, { delay: i * 0.11 }));
     this.bell(0.2, midi(74));
   }
   gate() {
+    if (this.rec1("gate", 0.6, { spread: 0.02 })) {
+      this.bell(0.16, 196);
+      return;
+    }
     this.bell(0.3, 196);
     this.bell(0.22, 247);
     for (let i = 0; i < 6; i++) this.tone(midi(62 + i * 5), 2.5, "sine", 0.05, { delay: 0.4 + i * 0.25, attack: 0.3 });
   }
   quest() {
+    if (this.rec1("quest", 0.45, { spread: 0 })) return;
     this.tone(midi(69), 0.25, "triangle", 0.12);
     this.tone(midi(74), 0.4, "triangle", 0.12, { delay: 0.12 });
   }
@@ -472,10 +534,22 @@ export class Audio {
     this.gust = 0.55 + 0.3 * Math.sin(t * 0.21) + 0.15 * Math.sin(t * 0.53 + 1.3);
     const grave = o.theme === "waste" || o.theme === "citadel" || o.theme === "grave_king";
     const storm = o.theme === "keep" || o.theme === "finlay";
-    this.windGain.gain.setTargetAtTime(o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust), t, 0.8);
-    this.leafGain.gain.setTargetAtTime(!o.indoor && o.forest > 0.5 ? 0.035 * Math.max(0, this.gust - 0.3) * 2 : 0, t, 0.6);
-    this.moanGain.gain.setTargetAtTime(grave ? 0.5 * this.gust : 0, t, 1.2);
-    this.rainGain.gain.setTargetAtTime(storm ? 0.16 : 0, t, 1.5);
+    // recorded beds take over from the filtered noise as soon as they have loaded
+    const sm = this.samples;
+    const has = (id: Parameters<Samples["looping"]>[0]) => (sm?.looping(id) ? 1 : 0);
+    const recWind = has("amb_wind"), recRain = has("amb_rain"), recForest = has("amb_forest");
+    const recNight = has("amb_night"), recCrypt = has("amb_crypt"), recWater = has("amb_water");
+    const wind = o.indoor && !storm ? 0.05 : (0.2 + o.forest * 0.2 + (grave ? 0.2 : 0)) * (0.5 + this.gust);
+    this.windGain.gain.setTargetAtTime(wind * (recWind ? 0.25 : 1), t, 0.8);
+    this.bed.wind.gain.setTargetAtTime(wind * 0.9 * recWind, t, 0.8);
+    this.leafGain.gain.setTargetAtTime(!o.indoor && o.forest > 0.5 && !recForest ? 0.035 * Math.max(0, this.gust - 0.3) * 2 : 0, t, 0.6);
+    this.moanGain.gain.setTargetAtTime(grave ? 0.5 * this.gust * (recCrypt ? 0.3 : 1) : 0, t, 1.2);
+    this.bed.crypt.gain.setTargetAtTime(grave || o.theme === "kennel" ? 0.55 * recCrypt : 0, t, 1.5);
+    this.rainGain.gain.setTargetAtTime(storm ? 0.16 * (recRain ? 0 : 1) : 0, t, 1.5);
+    this.bed.rain.gain.setTargetAtTime(storm ? 0.6 * recRain : 0, t, 1.5);
+    const daylight = Math.max(0, Math.min(1, (o.day - 0.3) / 0.2));
+    this.bed.forest.gain.setTargetAtTime(!o.indoor && !grave ? (0.15 + 0.45 * o.forest) * daylight * recForest : 0, t, 1.2);
+    this.bed.night.gain.setTargetAtTime(!o.indoor && !grave ? 0.4 * (1 - daylight) * recNight : 0, t, 1.2);
     const hall = o.theme === "citadel" || o.theme === "grave_king" || o.theme === "kennel" || o.theme === "boe" ? 0.5 : o.indoor ? 0.38 : o.forest > 0.5 ? 0.2 : 0.14;
     this.wet.gain.setTargetAtTime(hall, t, 0.8);
     if (storm && t > this.thunderNext) {
@@ -503,16 +577,17 @@ export class Audio {
         for (const [d, l] of [[0, 0.22], [0.42, 0.12], [0.62, 0.4]] as const) this.tone(392, l, "sine", 0.03, { to: 340, attack: 0.04, delay: d, dest: this.amb, pan });
       }
     }
-    this.waterGain.gain.setTargetAtTime(o.water * 0.35, t, 0.3);
+    this.waterGain.gain.setTargetAtTime(o.water * 0.35 * (recWater ? 0 : 1), t, 0.3);
+    this.bed.water.gain.setTargetAtTime(o.water * 0.8 * recWater, t, 0.3);
     this.boxGain.gain.setTargetAtTime(o.box, t, 0.4);
     this.boxRate = o.boxRate;
-    if (!o.indoor && o.day > 0.4 && t > this.birdNext) {
+    if (!o.indoor && o.day > 0.4 && !recForest && t > this.birdNext) {
       this.birdNext = t + 0.8 + Math.random() * (o.forest > 0.5 ? 2 : 4);
       const base = 2200 + Math.random() * 1800;
       const n = 2 + Math.floor(Math.random() * 4);
       for (let i = 0; i < n; i++) this.tone(base * (1 + Math.random() * 0.2), 0.08, "sine", 0.025, { to: base * (0.8 + Math.random() * 0.5), delay: i * 0.11, dest: this.amb });
     }
-    if (!o.indoor && o.day < 0.3 && t > this.birdNext) {
+    if (!o.indoor && o.day < 0.3 && !recNight && t > this.birdNext) {
       this.birdNext = t + 0.3 + Math.random() * 0.6;
       for (let i = 0; i < 3; i++) this.tone(4300, 0.03, "square", 0.008, { delay: i * 0.05, dest: this.amb });
     }
