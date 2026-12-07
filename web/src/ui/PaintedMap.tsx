@@ -115,7 +115,7 @@ export function PaintedMap({ chart }: { chart: Chart }) {
       {chart.alliesElsewhere.map((a) => <p className="vm-chart-note" key={a.name}><b>{a.name}:</b> in {a.land}</p>)}
       <ol className="vm-lands">
         {chart.lands.map((l) => (
-          <li key={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
+          <li key={l.id} data-zone={l.id} className={`${l.here ? "here" : ""} ${l.visited ? "" : "unseen"}`} aria-current={l.here ? "location" : undefined}>
             {l.visited ? l.name : "Not yet reached"}
           </li>
         ))}
