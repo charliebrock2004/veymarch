@@ -1,8 +1,7 @@
 import * as THREE from "three";
-import { flatten } from "../engine/kit";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { loadModel, modelReady } from "../engine/models";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
-
-const heldMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50, specular: 0x444444 });
 
 /** Held-item models. Built along +y from the grip; the hand socket turns +y forward. */
 
@@ -31,13 +30,46 @@ function blade(len: number, w: number, color: number, shininess = 70) {
 }
 
 export function weaponModel(id: string): THREE.Group {
-  const raw = buildWeapon(id);
   const out = new THREE.Group();
-  if (!raw.children.length) return out;
-  const m = flatten(raw, heldMat);
-  m.castShadow = true;
-  out.add(m);
+  const url = weaponAsset(id);
+  const attach = (template: Awaited<ReturnType<typeof loadModel>>) => {
+    if (!out.parent && out.userData.disposed) return;
+    const model = cloneSkinned(template.scene);
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; }
+    });
+    out.add(model);
+  };
+  const ready = modelReady(url);
+  if (ready) attach(ready);
+  else loadModel(url).then(attach, () => {
+    const raw = buildWeapon(id);
+    if (!raw.children.length) return;
+    raw.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+    out.add(raw);
+  });
   return out;
+}
+
+/** Weapon assets are authored low-poly GLBs with a grip at the origin and the blade/head on +Y. */
+function weaponAsset(id: string) {
+  if (id === "shield" || ITEMS[id]?.family === "shield") return "/models/shared_weapon_shield_a.glb";
+  if (id === "club") return "/models/shared_weapon_club_a.glb";
+  if (id === "bigclub") return "/models/shared_weapon_bigclub_a.glb";
+  if (id === "musket") return "/models/shared_weapon_musket_a.glb";
+  if (id === "hammer") return "/models/shared_weapon_hammer_a.glb";
+  if (id === "lantern") return "/models/shared_weapon_lantern_a.glb";
+  switch (ITEMS[id]?.family) {
+    case "greatsword": return "/models/shared_weapon_greatsword_a.glb";
+    case "sword": return "/models/shared_weapon_sword_a.glb";
+    case "dagger": return "/models/shared_weapon_dagger_a.glb";
+    case "axe": return "/models/shared_weapon_axe_a.glb";
+    case "mace": return "/models/shared_weapon_mace_a.glb";
+    case "spear": return "/models/shared_weapon_spear_a.glb";
+    case "pick": return "/models/shared_weapon_pick_a.glb";
+    default: return "/models/shared_weapon_sword_a.glb";
+  }
 }
 
 function buildWeapon(id: string): THREE.Group {
