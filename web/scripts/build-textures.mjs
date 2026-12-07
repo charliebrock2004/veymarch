@@ -37,8 +37,15 @@ try {
       if (!im.colour) throw new Error(`${model}: texture ${im.index} is not a colour map; add a UASTC path before converting it`);
       const hash = createHash("sha256").update(im.bytes).digest("hex");
       if (!done.has(hash)) {
-        const name = `shared_atlas_${atlasName(model)}`;
-        if ([...done.values()].some((d) => d.name === name)) throw new Error(`two different atlases would both be named ${name}`);
+        let name = `shared_atlas_${atlasName(model)}`;
+        // A model with two distinct colour textures (e.g. the market stall's wood + painted maps) would otherwise collide on one atlas name. Suffix a letter on the atlas family (marketstalla -> marketstallb) so the name still matches the gate's region_family_name_variant shape (exactly three groups after the region, size label included). Single-texture models keep their existing names.
+        let n = 0;
+        const base = atlasName(model);
+        while ([...done.values()].some((d) => d.name === name)) {
+          n++;
+          if (!/[a-z]$/.test(base)) throw new Error(`two different atlases would both be named ${name}`);
+          name = `shared_atlas_${base.slice(0, -1)}${String.fromCharCode(96 + n + 1)}`;
+        }
         const src = join(tmp, `${name}.${im.mime.split("/")[1]}`);
         writeFileSync(src, im.bytes);
         const info = execFileSync(FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,pix_fmt", "-of", "csv=p=0", src], { encoding: "utf8" }).trim().split(",");

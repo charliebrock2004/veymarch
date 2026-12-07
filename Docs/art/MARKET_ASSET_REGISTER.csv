@@ -1,5 +1,0 @@
-asset,status,source_url,licence,what_it_is,where_used,download_note
-village_market_stall_a.glb,blocked-not-shipped,https://3dassets.dev/assets/fantasy-mmo-city-and-townsfolk-market-stall-5d9f093b,CC0-1.0,Covered Market Stall (2,428 triangles),Hearthfen market stall at (6.4,-4.5),CDN binary https://cdn.3dassets.dev/assets/32750/v1/model.glb blocked by sandbox egress proxy on 2026-12-07; no local SHA-256 because no bytes were received
-
-# Low-tier counters (offline fallback; same placement density and cached batch geometry)
-# before: hearthfen_square 254 calls / 779425 tris; after: 254 calls / 779425 tris

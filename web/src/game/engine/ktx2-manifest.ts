@@ -30,6 +30,20 @@ export const KTX2_MANIFEST: Record<string, Record<number, Record<string, string>
       "1k": "textures/shared_atlas_rogue_1k.ktx2"
     }
   },
+  "models/over_market_stall_a.glb": {
+    "0": {
+      "512": "textures/shared_atlas_marketstalla_512.ktx2",
+      "1k": "textures/shared_atlas_marketstalla_1k.ktx2"
+    },
+    "1": {
+      "512": "textures/shared_atlas_marketstallb_512.ktx2",
+      "1k": "textures/shared_atlas_marketstallb_1k.ktx2"
+    },
+    "2": {
+      "512": "textures/shared_atlas_marketstallb_512.ktx2",
+      "1k": "textures/shared_atlas_marketstallb_1k.ktx2"
+    }
+  },
   "models/skeleton_mage.glb": {
     "0": {
       "512": "textures/shared_atlas_skeleton_512.ktx2",

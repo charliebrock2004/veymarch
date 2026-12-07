@@ -19,25 +19,38 @@ export type VillageHouse = { frame: Frame; door: THREE.Vector3; base: number };
 const WOOD = 0x4a3f34;
 const bevelCache = new Map<string, THREE.BufferGeometry>();
 
-const COVERED_MARKET_STALL_URL = "https://cdn.3dassets.dev/assets/32750/v1/model.glb";
+const COVERED_MARKET_STALL_URL = "/models/over_market_stall_a.glb";
 
-/** Add the verified CC0 stall; retain the synchronous stall as an offline fallback. */
+type StallTemplate = Awaited<ReturnType<typeof loadModel>>;
+let stallTemplate: StallTemplate | null = null;
+let stallFailed = false;
+
+/** Preload the CC0 stall GLB before the overworld builds, so it can replace the code-built stall synchronously. Call once from the world-build path. */
+export async function preloadCoveredMarketStall(): Promise<void> {
+  if (stallTemplate || stallFailed) return;
+  try {
+    stallTemplate = await loadModel(COVERED_MARKET_STALL_URL);
+  } catch {
+    stallFailed = true;
+  }
+}
+
+/** Add the verified CC0 stall; the code-built stall is the fallback when the GLB is unavailable. The two are never built together — the GLB would overlap the code-built stall. */
 export function coveredMarketStall(ctx: Ctx, x: number, z: number, rot: number) {
-  stall(ctx, x, z, rot);
-  if (!ctx.assetRoot) return;
-  const y = ctx.h(x, z);
-  loadModel(COVERED_MARKET_STALL_URL).then((template) => {
-    const model = template.scene.clone(true);
+  if (stallTemplate && ctx.assetRoot) {
+    const model = stallTemplate.scene.clone(true);
+    const y = ctx.h(x, z);
     model.position.set(x, y, z);
     model.rotation.y = rot;
     model.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; }
     });
-    ctx.assetRoot?.add(model);
-  }).catch(() => {
-    // The code-built stall is the intentional fallback for offline/blocked delivery.
-  });
+    ctx.assetRoot.add(model);
+    ctx.col.box(x, z, 3.2, 2.0, rot);
+    return;
+  }
+  stall(ctx, x, z, rot);
 }
 
 /** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. */
