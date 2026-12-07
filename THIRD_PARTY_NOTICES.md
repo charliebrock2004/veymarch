@@ -43,7 +43,7 @@ Poly Haven 1K HDR endpoint on 2026-12-07; SHA-256:
 
 ## Graphics Batch 4 — companion animals
 
-`threejs-procedural-animals` — https://github.com/majidmanzarpour/threejs-procedural-animals — MIT, commit `c95ae49` (LICENSE verified). The adapter boundary is `web/src/game/play/procedural-animals.ts`; it is used by the tamed dog companion and is the replacement point for wolf/deer/horse wildlife. The GitHub install was blocked by sandbox DNS, so no external package is shipped; the fallback uses existing procedural in-repo quads.
+`threejs-procedural-animals` — https://github.com/majidmanzarpour/threejs-procedural-animals — MIT, commit `c95ae49` (LICENSE verified at `web/src/game/vendor/procedural-animals/LICENSE`). The library is vendored under `web/src/game/vendor/procedural-animals/` and used through `web/src/game/play/procedural-animals.ts`; dog uses medium quality and wildlife uses crowd quality. The high tier is not used.
 
 ## Development-only tools
 

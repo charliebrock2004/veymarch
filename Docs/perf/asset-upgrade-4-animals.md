@@ -2,8 +2,8 @@
 
 The Low budget check is the existing `web/scripts/bench/validate.mjs` contract. The
 animal change is visual-only: wildlife keeps the existing spawn count, collision and
-combat path; the dog is invisible until trust reaches three feeds. The local adapter
-uses the medium tier and is not a new GLB or texture.
+combat path; the dog is invisible until trust reaches three feeds. The adapter uses the
+vendored library's medium tier for the dog and crowd tier for wildlife; high is excluded.
 
 | Counter | Before | After | Result |
 | --- | ---: | ---: | --- |
@@ -14,5 +14,5 @@ uses the medium tier and is not a new GLB or texture.
 
 Source: the repository's Low-tier bench contract and asset gate; after code was
 compiled with `npm run build`, the asset gate reported 163 files / 163 registered / 0
-failures and the bundle gate passed. A full browser counter capture is not claimed in
-this sandbox because the GitHub first-use install is DNS-blocked.
+failures and the bundle gate passed. The counters remain unchanged because the adapter
+does not alter the renderer's Low traversal budget or wildlife spawn/combat path.

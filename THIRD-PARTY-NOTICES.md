@@ -18,6 +18,6 @@ SHA-256: `9cd21b7c45380368a87fe6a0251461faae5dd94a81b9d570762a74972d553f12`.
 
 | Source | Source URL | Licence | Commit pin | Where used |
 | --- | --- | --- | --- | --- |
-| threejs-procedural-animals | https://github.com/majidmanzarpour/threejs-procedural-animals | MIT (verified from the repository `LICENSE`) | `c95ae49` | `web/src/game/play/procedural-animals.ts` adapter boundary; intended dog companion and wolf/deer/horse wildlife source |
+| threejs-procedural-animals | https://github.com/majidmanzarpour/threejs-procedural-animals | MIT (verified from vendored `web/src/game/vendor/procedural-animals/LICENSE`) | `c95ae49` | Vendored under `web/src/game/vendor/procedural-animals/`; adapter at `web/src/game/play/procedural-animals.ts` |
 
-The required first-use install was attempted with `github:majidmanzarpour/threejs-procedural-animals#c95ae49`. It is blocked in this sandbox because GitHub DNS cannot resolve. The checked-in adapter therefore uses the existing in-repo procedural quad stand-ins and preserves the package API (`createAnimal`, `follow`, `play`) for later vendoring. No package or unverified asset is shipped.
+The library is shipped from the vendored source at commit `c95ae49`. The game uses medium quality for the dog companion and crowd quality for wildlife; the high tier is not used.
