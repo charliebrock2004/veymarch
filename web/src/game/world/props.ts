@@ -449,7 +449,8 @@ export function smithy(ctx: Ctx, x: number, z: number, rot: number) {
   put(ctx, "metal", new THREE.ConeGeometry(0.17, 0.45, 6), f, 1.2, 1.2, -0.2, 0, 0, Math.PI / 2, C.iron);
   put(ctx, "metal", boxUV(0.4, 0.25, 0.25, 1, 1), f, 0.6, 0.95, -0.2, 0, 0, 0, C.iron);
   const rack = itemGeometry("swordRack");
-  if (rack) put(ctx, "flat", rack, f, 1.0, 0.34, -1.98);
+  // the rack stands against the back wall (wall face at local z -2.05; the rack is 0.5 deep)
+  if (rack) put(ctx, "flat", rack, f, 1.0, 0.34, -1.8);
   barrel(ctx, f.at(2.4, 0, -1.4).x, f.at(2.4, 0, -1.4).z, 1, true);
   put(ctx, "planks", boxUV(2.2, 1.4, 0.08, 1, 1), f, 1.6, 2.2, -2.0);
   for (let i = 0; i < 5; i++) put(ctx, "metal", new THREE.BoxGeometry(0.05, 0.6, 0.05), f, 0.8 + i * 0.4, 2.2, -1.93, 0, 0, 0.2, C.iron, false);

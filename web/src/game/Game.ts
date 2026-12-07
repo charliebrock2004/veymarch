@@ -6574,6 +6574,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
     state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
+    /** test hook: lay pieces out in the homestead plot (the view only, nothing is saved) */
+    homesteadPieces: (pieces: { kind: string; i: number; j: number; turn: number }[]) => {
+      homestead = { ...homestead, pieces: pieces as typeof homestead.pieces };
+      homeReady = true;
+      homeView?.refresh(homestead, true);
+    },
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
       if (zn !== P.zone) setZone(zn);
