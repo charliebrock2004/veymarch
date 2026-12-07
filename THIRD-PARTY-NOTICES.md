@@ -70,3 +70,19 @@ Not used, recorded so the decision is not repeated:
 Rescaled to metres, seven unused face blendshapes removed (default weights baked in) and the PNG atlas re-encoded to
 KTX2 by `web/scripts/build-npc-gobkit.mjs`. The source files came from branch `muse/artwork-handover-assets`
 (`Docs/art/handover/npc/`). No Quaternius (QAL) asset is used and no AI generation, purchase or subscription was involved.
+
+## Graphics Batch 3 — nature asset upgrade 1
+
+| Asset/source | Source | Licence | Used in |
+| --- | --- | --- | --- |
+| Gobkit Nature Kit tree, rock and grass GLBs | https://gobkit.com/freebies | CC0 1.0 | `web/src/game/world/nature.ts`, overworld foliage/rock/grass batches |
+| Poly Haven Bark Brown 01 | https://polyhaven.com/a/bark_brown_01 | CC0 1.0 | bark PBR slots in `engine/materials.ts` |
+| Poly Haven Leafy Grass | https://polyhaven.com/a/leafy_grass | CC0 1.0 | leaf/canopy PBR slots in `engine/materials.ts` |
+| Poly Haven Rock Ground | https://polyhaven.com/a/rock_ground | CC0 1.0 | rock PBR slots in `engine/materials.ts` |
+| Poly Haven Grass Ground | https://polyhaven.com/a/grass_ground | CC0 1.0 | grass PBR slots in `engine/materials.ts` |
+| Poly Haven Brown Mud | https://polyhaven.com/a/brown_mud | CC0 1.0 | dirt PBR source maps registered for terrain use |
+
+All files were downloaded on 2026-12-07 at 1K resolution. Gobkit's embedded PNGs
+were removed from the GLBs and the existing vertex/material tint path is retained;
+the model geometry and source licence are unchanged. No purchases or subscriptions
+were used.
