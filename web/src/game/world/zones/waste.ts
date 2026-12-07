@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { tag } from "../../engine/tag";
 import { CACHE_DEFS } from "../../data/world.ts";
 import { ZONES } from "../../data/zones.ts";
-import { Batch, boxUV, grassGeo, rockGeo, tint, treeGeo } from "../../engine/kit";
+import { Batch, boxUV, grassGeo, merge, rockGeo, tint, treeGeo, watery } from "../../engine/kit";
 import { fbm, noise2, rng, smoothstep } from "../../engine/noise";
-import { glowTex } from "../../engine/textures";
+import { glowTex, waterNormalTex } from "../../engine/textures";
 import { buildFieldTerrain } from "../../engine/terrain";
 import type { NpcDef, Stop } from "../../play/npcs";
 import { zoneNodes } from "../nodes";
@@ -69,8 +69,13 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     h += smoothstep(GATE.z + 6, GATE.z + 30, z) * 18 * (1 - smoothstep(3, 8, Math.abs(x)) * 0.0);
     return h;
   };
-  const cc = { ash: new THREE.Color(0x8f897e), dark: new THREE.Color(0x4c4842), road: new THREE.Color(0x3a3631), bed: new THREE.Color(0x282522) };
+  const cc = {
+    ash: new THREE.Color(0x8f897e), dark: new THREE.Color(0x4c4842), road: new THREE.Color(0x3a3631), bed: new THREE.Color(0x1e2220),
+    pale: new THREE.Color(0xb4aea2), rust: new THREE.Color(0x7a5e48), scorch: new THREE.Color(0x2c2826), blight: new THREE.Color(0x4a5a46),
+  };
   const tc = new THREE.Color();
+  /** 0..1, how close to a necromancer tower (the ground there is burned and green-sick) */
+  const towerNear = (x: number, z: number) => TOWERS.reduce((m, t) => Math.max(m, 1 - smoothstep(6, 30, Math.hypot(x - t.x, z - t.z))), 0);
   const terrain = buildFieldTerrain({
     ox: X,
     bounds: { minX: B.minX - 30, maxX: B.maxX + 30, minZ: B.minZ - 30, maxZ: B.maxZ + 40 },
@@ -79,7 +84,16 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       const h = heightLocal(x, z);
       const path = 1 - smoothstep(2.5, 4.5, Math.abs(x - roadX(z)));
       tc.copy(cc.ash).lerp(cc.dark, fbm(x * 0.05, z * 0.05, 2) * 0.8);
+      // pale wind-drifted ash on the rises, rust where old iron bled into it, burned black in patches
+      tc.lerp(cc.pale, smoothstep(0.55, 0.75, fbm(x * 0.03 + 7, z * 0.03 - 3, 3)) * 0.7);
+      tc.lerp(cc.rust, smoothstep(0.58, 0.72, fbm(x * 0.07 - 11, z * 0.07 + 5, 2)) * 0.45);
+      tc.lerp(cc.scorch, smoothstep(0.62, 0.78, fbm(x * 0.045 + 31, z * 0.045 + 17, 3)) * 0.8);
+      const tn = towerNear(x, z);
+      if (tn > 0) tc.lerp(cc.scorch, tn * 0.6).lerp(cc.blight, tn * tn * 0.5);
       if (h < -1) tc.lerp(cc.bed, smoothstep(-1, -3, h));
+      // a dark wet line where the dead river's water meets the bank
+      const bank = Math.abs(z - riverZ(x));
+      tc.multiplyScalar(1 - (1 - smoothstep(5, 9, bank)) * smoothstep(3, 5, bank) * 0.35);
       tc.lerp(cc.road, path * 0.85);
       tc.multiplyScalar(0.88 + noise2(x * 0.5, z * 0.5) * 0.24);
       return { h, color: tc.clone(), path };
@@ -184,18 +198,146 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   }
 
   // ------------------------------------------------------------ the rib causeway over the dead river
+  // the bones of something enormous: ribs that taper to sharp tips, a vertebra for every pair,
+  // and the skull lying where it fell, half sunk in the far bank. Old bone: ivory at the crown,
+  // grey-brown where the ash and the river have stained it.
+  const boneShade = (y0: number, y1: number, base = 0xe2d8bf) => {
+    const c = new THREE.Color(base);
+    const stain = new THREE.Color(0x6a6052);
+    const out = new THREE.Color();
+    return (x: number, y: number, z: number) => {
+      const t = Math.min(1, Math.max(0, (y - y0) / (y1 - y0 || 1)));
+      const n = noise2(x * 1.7 + z * 0.9, y * 2.3);
+      return out.copy(stain).lerp(c, smoothstep(0, 0.75, t) * (0.82 + n * 0.18));
+    };
+  };
   {
     const zr = riverZ(roadX(20));
+    const ry = H(roadX(zr), zr) - 0.3;
     for (let k = -4; k <= 4; k++) {
       const z = zr + k * 2.6;
       const rx = roadX(z);
-      const rib = new THREE.TorusGeometry(4.6 - Math.abs(k) * 0.2, 0.2, 5, 14, Math.PI);
-      put(ctx, "flat", rib, F(rx, z, 0, H(rx, z) - 0.3), 0, 0, 0, 0, 0, 0, 0xe0d8c4);
+      const R0 = 4.6 - Math.abs(k) * 0.2;
+      // each rib is a tapering arc in segments, tips driven into the ash
+      for (const side of [-1, 1]) {
+        const segs = 9;
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * (Math.PI / 2);
+          const a1 = ((i + 1) / segs) * (Math.PI / 2);
+          const p0 = new V3(side * Math.cos(a0) * R0 * 1.02, Math.sin(a0) * R0 * 1.08, 0);
+          const p1 = new V3(side * Math.cos(a1) * R0 * 1.02, Math.sin(a1) * R0 * 1.08, 0);
+          const len = p0.distanceTo(p1);
+          const rad0 = 0.07 + (i / segs) * 0.2;
+          const rad1 = 0.07 + ((i + 1) / segs) * 0.2;
+          const g = new THREE.CylinderGeometry(rad1, rad0, len + 0.04, 6, 1);
+          tint(g, boneShade(-len / 2, len / 2));
+          const mid = p0.clone().add(p1).multiplyScalar(0.5);
+          const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) - Math.PI / 2;
+          // re-tint by world height after placing: darker low down
+          put(ctx, "flat", g, F(rx, z, 0, ry), mid.x, mid.y, mid.z, 0, 0, ang, 0xffffff);
+        }
+      }
       col.circle(X + rx - 4.4, z, 0.35);
       col.circle(X + rx + 4.4, z, 0.35);
+      // the vertebra this pair hangs from: a body and a blade of spine above it
+      const vf = F(rx, z, 0, ry + R0 * 1.08);
+      const vb = new THREE.CylinderGeometry(0.62, 0.62, 1.5, 9);
+      tint(vb, boneShade(-0.6, 0.6, 0xd8ceb4));
+      put(ctx, "flat", vb, vf, 0, 0.1, 0, Math.PI / 2, 0, 0, 0xffffff);
+      const sp = new THREE.ConeGeometry(0.32, 1.6 - Math.abs(k) * 0.08, 5);
+      tint(sp, boneShade(-0.8, 0.8, 0xe6dcc4));
+      put(ctx, "flat", sp, vf, 0, 1.2, 0, -0.25, 0, 0, 0xffffff);
     }
-    const spine = new THREE.CylinderGeometry(0.35, 0.35, 26, 6);
-    put(ctx, "flat", spine, F(roadX(zr), zr, 0, H(roadX(zr), zr) + 4.4), 0, 0, 0, Math.PI / 2, 0, 0, 0xd8d0bc);
+    // the skull: a long, heavy brow, empty sockets, a jaw lying open on the bank
+    const sx = roadX(zr + 15) + 9.5;
+    const sz = zr + 15;
+    const sf = F(sx, sz, 0.5, H(sx, sz) - 0.8);
+    const cran = new THREE.SphereGeometry(2.4, 14, 10);
+    cran.scale(1, 0.78, 1.5);
+    tint(cran, boneShade(-1.6, 1.8));
+    put(ctx, "flat", cran, sf, 0, 1.2, 0, 0.15, 0, 0.1, 0xffffff);
+    const snout = new THREE.CylinderGeometry(0.9, 1.6, 3.4, 8);
+    tint(snout, boneShade(-1.5, 1.5, 0xd6ccb2));
+    put(ctx, "flat", snout, sf, 0, 0.6, -3.0, Math.PI / 2 - 0.2, 0, 0, 0xffffff);
+    const jaw = new THREE.BoxGeometry(2.4, 0.5, 4.4);
+    tint(jaw, boneShade(-0.3, 0.3, 0xcfc4a8));
+    put(ctx, "flat", jaw, sf, 0.3, -0.3, -2.4, 0.25, 0.1, 0.05, 0xffffff);
+    for (const side of [-1, 1]) {
+      put(ctx, "flat", new THREE.SphereGeometry(0.62, 8, 6), sf, side * 1.15, 1.75, -1.3, 0, 0, 0, 0x0c0b0a, false);
+      // horns, curling back
+      const horn = new THREE.ConeGeometry(0.45, 3.6, 7);
+      tint(horn, boneShade(-1.8, 1.8, 0xb8ac90));
+      put(ctx, "flat", horn, sf, side * 1.9, 2.8, 1.0, -0.9, 0, side * -0.6, 0xffffff);
+      for (let t = 0; t < 4; t++) {
+        const tooth = new THREE.ConeGeometry(0.12, 0.6, 4);
+        put(ctx, "flat", tooth, sf, side * (0.55 + t * 0.12), -0.15, -4.2 + t * 0.55, Math.PI, 0, 0, 0xe8e0cc, false);
+      }
+    }
+    col.circle(X + sx, sz, 3.2);
+  }
+
+  // ------------------------------------------------------------ the dead river: black water, still as glass
+  {
+    const x0 = B.minX - 30;
+    const x1 = B.maxX + 30;
+    const n = Math.ceil((x1 - x0) / 3);
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    // the surface sits a little above the deepest point of each cross-section; under the raised
+    // causeway that point is the road, so those columns take the level of the water either side
+    const ys: (number | null)[] = [];
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (i / n) * (x1 - x0);
+      const zc = riverZ(x);
+      if (Math.abs(x - roadX(zc)) < 10) { ys.push(null); continue; }
+      let lo = Infinity;
+      for (let dz = -6; dz <= 6; dz += 1.5) lo = Math.min(lo, H(x, zc + dz));
+      ys.push(lo + 0.5);
+    }
+    for (let i = 0; i <= n; i++) {
+      if (ys[i] !== null) continue;
+      let a = i, b = i;
+      while (a > 0 && ys[a] === null) a--;
+      while (b < n && ys[b] === null) b++;
+      const ya = ys[a] ?? ys[b] ?? -1.5, yb = ys[b] ?? ys[a] ?? -1.5;
+      ys[i] = ya + ((yb - ya) * (i - a)) / (b - a || 1);
+    }
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (i / n) * (x1 - x0);
+      const zc = riverZ(x);
+      const y = ys[i] as number;
+      for (const dz of [-11, 11]) {
+        pos.push(X + x, y, zc + dz);
+        uv.push(x / 6, (zc + dz) / 6);
+      }
+      if (i < n) {
+        const a = i * 2;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const wt = waterNormalTex().clone();
+    wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
+    wt.needsUpdate = true;
+    const mat = watery(new THREE.MeshPhongMaterial({
+      color: 0x141a18,
+      specular: 0x000000,
+      shininess: 10,
+      normalMap: wt,
+      normalScale: new THREE.Vector2(0.001, 0.001),
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }), { flow: [0.01, 0.02], scale: 0.6, murk: 0.35 });
+    const water = tag(new THREE.Mesh(g, mat), "water");
+    water.renderOrder = 1;
+    water.name = "water";
+    root.add(water);
   }
 
   // ------------------------------------------------------------ the village of the unburied: roofless walls
@@ -225,6 +367,8 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   }
 
   // ------------------------------------------------------------ necromancer towers: green fire on top
+  /** everything lit by the towers' fel-fire, drawn unlit in one mesh */
+  const fel: THREE.BufferGeometry[] = [];
   for (const t of TOWERS) {
     const f = F(t.x, t.z, 0, H(t.x, t.z) - 0.5);
     put(ctx, "stoneDark", new THREE.CylinderGeometry(3.2, 4.2, 16, 9), f, 0, 8, 0, 0, 0, 0, 0x5a5862);
@@ -234,6 +378,69 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       put(ctx, "stoneDark", boxUV(0.8, 1.6, 0.8), f, Math.cos(a) * 4, 17.8, Math.sin(a) * 4, 0, a, 0, 0x4a4852);
     }
     put(ctx, "flat", boxUV(1.2, 2.2, 0.2), f, 0, 1.1, 4.0, 0, 0, 0, 0x0a0a0a, false);
+    // a stair-band spiralling up the drum, and buttresses at the foot
+    for (let k = 0; k < 22; k++) {
+      const a = k * 0.62;
+      const y = 1.2 + k * 0.68;
+      const rr = 4.15 - (y / 16) * 1.0;
+      put(ctx, "stoneDark", boxUV(1.3, 0.24, 0.7), f, Math.cos(a) * rr, y, Math.sin(a) * rr, 0, -a, 0, 0x3a3842);
+    }
+    for (let k = 0; k < 5; k++) {
+      // offset so none stands in front of the door (local +z, angle π/2)
+      const a = (k / 5) * Math.PI * 2 + 0.95;
+      put(ctx, "stoneDark", boxUV(1.0, 5.5, 2.2), f, Math.cos(a) * 4.4, 2.2, Math.sin(a) * 4.4, 0, -a, 0.12, 0x46444e);
+    }
+    // lit slits, the green fire showing through the stone all the way up
+    for (let lv = 0; lv < 4; lv++)
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + lv * 0.9;
+        const y = 4 + lv * 3.2;
+        const rr = 4.2 - (y / 16) * 1.0 + 0.03;
+        const p = f.at(Math.cos(a) * rr, y, Math.sin(a) * rr);
+        const slit = new THREE.PlaneGeometry(0.34, 1.3);
+        slit.rotateY(Math.PI / 2 - a);
+        slit.translate(p.x, p.y, p.z);
+        tint(slit, 0x7affb0);
+        fel.push(slit);
+        if (lv % 2 === 0) glows.push({ x: p.x, y: p.y, z: p.z, size: 1.6, color: 0x5aff90 });
+      }
+    // a ring of runes cut in the ground round the foot, and cracks running out of it
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const rr = 6.4;
+      const lx = t.x + Math.cos(a) * rr;
+      const lz = t.z + Math.sin(a) * rr;
+      const g = new THREE.PlaneGeometry(0.5, 0.9);
+      g.rotateX(-Math.PI / 2);
+      g.rotateY(-a);
+      g.translate(X + lx, H(lx, lz) + 0.04, lz);
+      tint(g, 0x1e9a50);
+      fel.push(g);
+    }
+    for (let c = 0; c < 9; c++) {
+      let a = (c / 9) * Math.PI * 2 + r() * 0.5;
+      let px = t.x + Math.cos(a) * 5;
+      let pz = t.z + Math.sin(a) * 5;
+      let wdt = 0.32;
+      const steps = 6 + Math.floor(r() * 6);
+      for (let k = 0; k < steps; k++) {
+        a += (r() - 0.5) * 0.9;
+        const len = 1.2 + r() * 1.6;
+        const nx = px + Math.cos(a) * len;
+        const nz = pz + Math.sin(a) * len;
+        const g = new THREE.PlaneGeometry(wdt, len + 0.1);
+        g.rotateX(-Math.PI / 2);
+        g.rotateY(Math.PI / 2 - a);
+        const mx = (px + nx) / 2;
+        const mz = (pz + nz) / 2;
+        g.translate(X + mx, H(mx, mz) + 0.05, mz);
+        tint(g, new THREE.Color(0x14a046).multiplyScalar(1 - (k / steps) * 0.7));
+        fel.push(g);
+        px = nx;
+        pz = nz;
+        wdt *= 0.84;
+      }
+    }
     const top = f.at(0, 17.6, 0);
     glows.push({ x: top.x, y: top.y, z: top.z, size: 9, color: 0x6aff9a });
     glows.push({ x: top.x, y: top.y - 9, z: top.z, size: 4, color: 0x3ac87a });
@@ -281,8 +488,25 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
     for (const side of [-1, 1]) {
       const x = roadX(z) + side * 6.5;
       const f = F(x, z, 0);
-      put(ctx, "planksDark", boxUV(0.14, 4.2, 0.14), f, 0, 2.1, 0, 0, 0, (r() - 0.5) * 0.15, 0x3a3028);
-      put(ctx, "flat", new THREE.PlaneGeometry(1.0, 1.8, 1, 3), f, side * 0.55, 3.0, 0, 0, Math.PI / 2, 0, 0x5a1e22, false);
+      const lean = (r() - 0.5) * 0.12;
+      put(ctx, "planksDark", boxUV(0.16, 4.4, 0.16), f, 0, 2.2, 0, lean, 0, 0, 0x7a6a58);
+      put(ctx, "planksDark", boxUV(1.3, 0.12, 0.12), f, 0, 4.0, 0.1, lean, 0, 0, 0x7a6a58);
+      // a skull on the post's head, the dead kingdom's last word on the matter
+      if (r() < 0.6) put(ctx, "flat", new THREE.SphereGeometry(0.17, 8, 6), f, 0, 4.5, 0, 0, 0, 0, 0xd6ccb4, false);
+      // the cloth: torn into tongues at the foot, a burned hole or two, faded from red to rust
+      const cloth = new THREE.PlaneGeometry(1.15, 2.1, 4, 6);
+      const cp = cloth.getAttribute("position");
+      const tongue = [0.0, 0.5, 0.15, 0.6, 0.05];
+      for (let i = 0; i < cp.count; i++) {
+        const u = Math.round((cp.getX(i) / 1.15 + 0.5) * 4);
+        const vy = cp.getY(i);
+        if (vy < -1.0) cp.setY(i, vy + tongue[u] * (0.6 + r() * 0.6));
+        cp.setZ(i, Math.sin(vy * 2.2 + u) * 0.06);
+      }
+      tint(cloth, (_x, y) => new THREE.Color(0x6a2226).lerp(new THREE.Color(0x4a3428), Math.min(1, Math.max(0, (1.05 - y) / 2.4))));
+      const back = cloth.clone();
+      put(ctx, "flat", cloth, f, 0, 2.92, 0.12, 0, 0, 0, 0xffffff, false);
+      put(ctx, "flat", back, f, 0, 2.92, 0.12, 0, Math.PI, 0, 0xffffff, false);
       col.circle(X + x, z, 0.2);
     }
   }
@@ -336,6 +560,12 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
   anchors.arrive = new V3(X, H(0, -146), -146);
 
   batch.build(root);
+  const felMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true });
+  {
+    const felMesh = tag(new THREE.Mesh(merge(fel), felMat), "fx");
+    felMesh.renderOrder = 2;
+    root.add(felMesh);
+  }
   const nodes = zoneNodes(M, root, col, "waste", groundAt);
 
   // ------------------------------------------------------------ ash fall around the player, and soul wisps
@@ -403,6 +633,7 @@ export function buildWaste(env: ZoneEnv): ZoneBuild {
       w.m.position.set(X + x, H(x, z) + 1.4 + Math.sin(t * 1.1 + w.ph) * 0.5, z);
     }
     wispMat.opacity = 0.6 + Math.sin(t * 1.7) * 0.25;
+    felMat.opacity = 0.7 + Math.sin(t * 0.9) * 0.15 + Math.sin(t * 3.7) * 0.05;
     if (t > nextChoir) {
       nextChoir = t + 18 + Math.random() * 20;
       if (me && me.zone === "waste" && !me.dead) env.audio.bell(0.035, 110 + Math.floor(Math.random() * 3) * 15);

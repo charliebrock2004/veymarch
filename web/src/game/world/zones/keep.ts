@@ -444,6 +444,43 @@ export function buildKeep(env: ZoneEnv): ZoneBuild {
     put(ctx, "stoneGrey", new THREE.SphereGeometry(0.4, 10, 8), sk, 0, 4.2, 0.1, 0, 0, 0, 0x8a8478);
     for (const e of [-1, 1]) put(ctx, "flat", new THREE.SphereGeometry(0.1, 6, 4), sk, e * 0.15, 4.25, 0.4, 0, 0, 0, 0x0a0a0a, false);
   }
+  // the keep is still garrisoned by something: lit windows high in the courtyard walls,
+  // and torches on the walls between the banners, so the black stone has light to stand against
+  {
+    const warm: THREE.BufferGeometry[] = [];
+    const win = (x: number, z: number, face: number, y: number, w = 0.7, h = 1.5) => {
+      const f = F(x, z, face);
+      // a deep stone reveal with a pointed head, then the glass, then two iron bars
+      put(ctx, "stoneDark", boxUV(w + 0.5, 0.3, 0.6), f, 0, y - h / 2 - 0.15, 0.2, 0, 0, 0, 0x2e2e34);
+      for (const j of [-1, 1]) put(ctx, "stoneDark", boxUV(0.25, h + 0.3, 0.6), f, j * (w / 2 + 0.12), y, 0.2, 0, 0, 0, 0x2e2e34);
+      for (const j of [-1, 1]) put(ctx, "stoneDark", boxUV(w * 0.62, 0.22, 0.6), f, j * w * 0.24, y + h / 2 + 0.18, 0.2, 0, 0, j * -0.6, 0x2e2e34);
+      put(ctx, "metal", boxUV(0.05, h, 0.05), f, -w * 0.18, y, 0.1, 0, 0, 0, 0x141414, false);
+      put(ctx, "metal", boxUV(0.05, h, 0.05), f, w * 0.18, y, 0.1, 0, 0, 0, 0x141414, false);
+      const g = new THREE.PlaneGeometry(w, h + 0.25);
+      g.translate(0, y + 0.1, 0.02);
+      g.applyMatrix4(f.m);
+      tint(g, new THREE.Color(0xffa24a).multiplyScalar(0.75 + r() * 0.25));
+      warm.push(g);
+      const p = f.at(0, y, 0.5);
+      glows.push({ x: p.x, y: p.y, z: p.z, size: 2.6, color: 0xff9440 });
+    };
+    for (const z of [40, 44.6, 52.8]) {
+      win(-20.0, z, Math.PI / 2, 8.4);
+      win(20.0, z, -Math.PI / 2, 8.4);
+    }
+    for (const x of [-14, -4.5, 4.5, 14]) win(x, 56.0, Math.PI, 8.8, 0.6, 1.3);
+    for (const x of [-10, 10]) win(x, 14.5, 0, 8.0, 0.6, 1.2);
+    win(-14.0, 20, Math.PI / 2, 8.2);
+    win(14.0, 26, -Math.PI / 2, 8.2);
+    const m = tag(new THREE.Mesh(merge(warm), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), "prop");
+    root.add(m);
+    sconce(-19.95, 42.2, Math.PI / 2);
+    sconce(19.95, 37.6, -Math.PI / 2);
+    sconce(-19.95, 54.0, Math.PI / 2);
+    sconce(19.95, 54.0, -Math.PI / 2);
+    sconce(-6.0, 55.95, Math.PI);
+    sconce(6.0, 55.95, Math.PI);
+  }
   // puddles: black and shining
   {
     const parts: THREE.BufferGeometry[] = [];
