@@ -29,3 +29,17 @@ All files were downloaded on 2026-12-07 at 1K resolution. Gobkit's embedded PNGs
 were removed from the GLBs and the existing vertex/material tint path is retained;
 the model geometry and source licence are unchanged. No purchases or subscriptions
 were used.
+
+## Other-items artwork — containers, furniture and light props
+
+| Asset/source | Source | Licence | Used in |
+| --- | --- | --- | --- |
+| KayKit Dungeon Remastered 1.0 (chest, barrel, crate, trunk, table, chair, bed, bottles, candles, torch) | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 | CC0 1.0 (Kay Lousberg; `LICENSE.txt` in the pack) | `web/src/game/world/item-models.ts`, `props.ts`, `homestead-view.ts` |
+| KayKit Medieval Hexagon Pack 1.0 (sack, bucket) | https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 | CC0 1.0 (Kay Lousberg; `LICENSE.txt` in the pack) | `props.ts` |
+| KayKit Halloween Bits 1.0 (bench, lantern post) | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | CC0 1.0 (Kay Lousberg; `LICENSE.txt` in the pack) | `props.ts`, `homestead-view.ts` |
+
+The three packs were cloned from GitHub on 2026-12-07 and each pack's licence file was read before use.
+`tools/item-models/build.mjs` rebuilds the models: it flattens each source, bakes its palette atlas into
+vertex colours, removes the texture, and scales or composes the parts to game metres. Geometry is unchanged
+apart from scale, composition and the table-stretch noted per row in the asset register. No Quaternius,
+Avramania, purchased or generated assets are used. No purchases or subscriptions.

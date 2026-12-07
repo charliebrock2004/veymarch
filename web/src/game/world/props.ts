@@ -3,6 +3,7 @@ import { Batch, boxUV, prep, tint } from "../engine/kit";
 import type { Mats } from "../engine/materials";
 import { rng } from "../engine/noise";
 import type { Colliders } from "./collide";
+import { itemGeometry } from "./item-models";
 
 /**
  * Building kit. The grammar is the art bible's: pale stone plinth, dark timber frame,
@@ -173,30 +174,45 @@ export function cottage(ctx: Ctx, x: number, z: number, w: number, d: number, ro
 
 export function crate(ctx: Ctx, x: number, z: number, s = 0.7, rot = 0) {
   const f = new Frame(x, ctx.h(x, z), z, rot);
-  put(ctx, "planks", boxUV(s, s, s, 0.8, 0.8), f, 0, s / 2, 0);
-  for (const e of [-1, 1]) put(ctx, "flat", new THREE.BoxGeometry(s + 0.02, 0.06, 0.06), f, 0, s / 2 + e * (s / 2 - 0.05), s / 2 + 0.01, 0, 0, 0, C.timber);
+  const model = itemGeometry("crate", s);
+  if (model) put(ctx, "flat", model, f, 0, 0, 0);
+  else {
+    put(ctx, "planks", boxUV(s, s, s, 0.8, 0.8), f, 0, s / 2, 0);
+    for (const e of [-1, 1]) put(ctx, "flat", new THREE.BoxGeometry(s + 0.02, 0.06, 0.06), f, 0, s / 2 + e * (s / 2 - 0.05), s / 2 + 0.01, 0, 0, 0, C.timber);
+  }
   ctx.col.circle(x, z, s * 0.6);
 }
 
 export function barrel(ctx: Ctx, x: number, z: number, s = 1, water = false) {
   const f = new Frame(x, ctx.h(x, z), z, 0);
-  const g = new THREE.CylinderGeometry(0.34 * s, 0.3 * s, 0.9 * s, 12, 3);
-  const p = g.getAttribute("position");
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) / (0.45 * s);
-    const k = 1 + (1 - y * y) * 0.12;
-    p.setX(i, p.getX(i) * k);
-    p.setZ(i, p.getZ(i) * k);
+  const model = itemGeometry("barrel", s);
+  if (model) {
+    put(ctx, "flat", model, f, 0, 0, 0, 0, (x * 7 + z * 3) % (Math.PI * 2));
+    if (water) put(ctx, "flat", new THREE.CircleGeometry(0.31 * s, 12), f, 0, 0.86 * s, 0, -Math.PI / 2, 0, 0, 0x2c3530, false);
+  } else {
+    const g = new THREE.CylinderGeometry(0.34 * s, 0.3 * s, 0.9 * s, 12, 3);
+    const p = g.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) / (0.45 * s);
+      const k = 1 + (1 - y * y) * 0.12;
+      p.setX(i, p.getX(i) * k);
+      p.setZ(i, p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    put(ctx, "planks", g, f, 0, 0.45 * s, 0, 0, 0, 0, 0xd0c0a8);
+    for (const y of [0.15, 0.75]) put(ctx, "metal", new THREE.TorusGeometry(0.35 * s, 0.025, 4, 14), f, 0, y * s, 0, Math.PI / 2, 0, 0, C.iron, false);
+    if (water) put(ctx, "flat", new THREE.CircleGeometry(0.31 * s, 12), f, 0, 0.85 * s, 0, -Math.PI / 2, 0, 0, 0x2c3530, false);
   }
-  g.computeVertexNormals();
-  put(ctx, "planks", g, f, 0, 0.45 * s, 0, 0, 0, 0, 0xd0c0a8);
-  for (const y of [0.15, 0.75]) put(ctx, "metal", new THREE.TorusGeometry(0.35 * s, 0.025, 4, 14), f, 0, y * s, 0, Math.PI / 2, 0, 0, C.iron, false);
-  if (water) put(ctx, "flat", new THREE.CircleGeometry(0.31 * s, 12), f, 0, 0.85 * s, 0, -Math.PI / 2, 0, 0, 0x2c3530, false);
   ctx.col.circle(x, z, 0.38 * s);
 }
 
 export function sack(ctx: Ctx, x: number, z: number) {
   const f = new Frame(x, ctx.h(x, z), z, x * 3);
+  const model = itemGeometry("sack");
+  if (model) {
+    put(ctx, "flat", model, f, 0, 0, 0);
+    return;
+  }
   const g = new THREE.SphereGeometry(0.3, 8, 6);
   g.scale(1, 1.2, 0.85);
   put(ctx, "flat", g, f, 0, 0.3, 0, 0, 0, 0, 0xa8977a);
@@ -220,6 +236,11 @@ export function woodpile(ctx: Ctx, x: number, z: number, rot = 0) {
 
 export function bench(ctx: Ctx, x: number, z: number, rot = 0) {
   const f = new Frame(x, ctx.h(x, z), z, rot);
+  const model = itemGeometry("bench");
+  if (model) {
+    put(ctx, "flat", model, f, 0, 0, 0);
+    return;
+  }
   put(ctx, "planks", boxUV(1.6, 0.08, 0.4, 1, 1), f, 0, 0.45, 0);
   for (const s of [-1, 1]) put(ctx, "flat", new THREE.BoxGeometry(0.08, 0.45, 0.35), f, s * 0.65, 0.22, 0, 0, 0, 0, C.timber);
 }
@@ -281,7 +302,9 @@ export function well(ctx: Ctx, x: number, z: number) {
   for (const s of [-1, 1]) put(ctx, "flat", new THREE.BoxGeometry(0.14, 2.2, 0.14), f, s * 0.9, 1.1, 0, 0, 0, 0, C.timber);
   put(ctx, "flat", new THREE.CylinderGeometry(0.08, 0.08, 2.0, 6), f, 0, 1.75, 0, 0, 0, Math.PI / 2, C.wood);
   for (const s of [-1, 1]) put(ctx, "shingle", boxUV(2.3, 0.08, 1.0, 2, 2), f, 0, 2.35, s * 0.42, s * 0.6, 0, 0);
-  put(ctx, "planks", new THREE.CylinderGeometry(0.16, 0.13, 0.25, 8), f, 0.3, 1.2, 0, 0, 0, 0, 0xc0a080);
+  const bucket = itemGeometry("bucket");
+  if (bucket) put(ctx, "flat", bucket, f, 0.3, 1.02, 0);
+  else put(ctx, "planks", new THREE.CylinderGeometry(0.16, 0.13, 0.25, 8), f, 0.3, 1.2, 0, 0, 0, 0, 0xc0a080);
   ctx.col.circle(x, z, 1.15);
 }
 
@@ -441,9 +464,13 @@ export function smithy(ctx: Ctx, x: number, z: number, rot: number) {
 
 export function workbench(ctx: Ctx, x: number, z: number, rot: number) {
   const f = new Frame(x, ctx.h(x, z), z, rot);
-  put(ctx, "planks", boxUV(2.6, 0.14, 1.0, 1, 1), f, 0, 0.92, 0);
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(ctx, "flat", new THREE.BoxGeometry(0.14, 0.9, 0.14), f, sx * 1.15, 0.45, sz * 0.38, 0, 0, 0, C.timber);
-  put(ctx, "flat", new THREE.BoxGeometry(2.3, 0.08, 0.08), f, 0, 0.3, 0.38, 0, 0, 0, C.timber);
+  const table = itemGeometry("workbench");
+  if (table) put(ctx, "flat", table, f, 0, 0, 0);
+  else {
+    put(ctx, "planks", boxUV(2.6, 0.14, 1.0, 1, 1), f, 0, 0.92, 0);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(ctx, "flat", new THREE.BoxGeometry(0.14, 0.9, 0.14), f, sx * 1.15, 0.45, sz * 0.38, 0, 0, 0, C.timber);
+    put(ctx, "flat", new THREE.BoxGeometry(2.3, 0.08, 0.08), f, 0, 0.3, 0.38, 0, 0, 0, C.timber);
+  }
   put(ctx, "metal", boxUV(0.25, 0.22, 0.2, 1, 1), f, 1.0, 1.1, 0.35, 0, 0, 0, C.iron);
   put(ctx, "metal", boxUV(0.6, 0.02, 0.15, 1, 1), f, -0.5, 1.0, 0.1, 0, 0.5, 0, 0xb0b4b8);
   put(ctx, "flat", new THREE.BoxGeometry(0.06, 0.06, 0.3), f, -0.2, 1.03, -0.2, 0, -0.4, 0, C.wood);

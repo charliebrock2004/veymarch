@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tag } from "../engine/tag";
 import { BUILD, BUILD_LIMIT, isWall, PLOT, pieceKinds, piecePoint, pointInPlot, type Homestead, type Piece, type PieceKind } from "../systems/homestead";
 import type { Colliders } from "./collide";
+import { itemGeometry, type ItemKey } from "./item-models";
 
 const timber = 0x805033;
 const oak = 0xc89152;
@@ -30,6 +31,16 @@ function model(draw: (box: (x: number, y: number, z: number, w: number, h: numbe
   const merged = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
   return merged;
+}
+
+/** Pieces drawn from item models: the model and the scale that fits the piece's footprint. A piece without a loaded model keeps its procedural shape. */
+const MODEL_PIECES: Record<string, [ItemKey, number]> = {
+  chest: ["chest", 1.1], bed: ["bed", 1], bench: ["homeBench", 1], barrel: ["barrel", 1.05], strongbox: ["trunk", 1.2], table: ["table", 1], chair: ["chair", 1],
+  torch: ["torch", 1], lantern: ["lanternPost", 1], base_alchemy: ["alchemy", 1],
+};
+function modelled(kind: PieceKind) {
+  const m = MODEL_PIECES[kind];
+  return m ? itemGeometry(m[0], m[1]) : null;
 }
 
 function builtin(kind: PieceKind): THREE.BufferGeometry {
@@ -126,7 +137,7 @@ export function createHomesteadView(col: Colliders) {
   function geometry(kind: PieceKind) {
     let geo = geos.get(kind);
     if (!geo) {
-      geo = BUILD[kind].geometry?.() ?? builtin(kind);
+      geo = modelled(kind) ?? BUILD[kind].geometry?.() ?? builtin(kind);
       geos.set(kind, geo);
     }
     return geo;
