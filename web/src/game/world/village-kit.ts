@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { boxUV } from "../engine/kit";
+import { loadModel } from "../engine/models";
 import type { Ctx } from "./props";
-import { Frame, groundMin, put } from "./props";
+import { Frame, groundMin, put, stall } from "./props";
 
 /** K1's small, reusable vocabulary. All pieces are code-built and batched by material. */
 export type VillageHouseSpec = {
@@ -17,6 +18,27 @@ export type VillageHouse = { frame: Frame; door: THREE.Vector3; base: number };
 
 const WOOD = 0x4a3f34;
 const bevelCache = new Map<string, THREE.BufferGeometry>();
+
+const COVERED_MARKET_STALL_URL = "https://cdn.3dassets.dev/assets/32750/v1/model.glb";
+
+/** Add the verified CC0 stall; retain the synchronous stall as an offline fallback. */
+export function coveredMarketStall(ctx: Ctx, x: number, z: number, rot: number) {
+  stall(ctx, x, z, rot);
+  if (!ctx.assetRoot) return;
+  const y = ctx.h(x, z);
+  loadModel(COVERED_MARKET_STALL_URL).then((template) => {
+    const model = template.scene.clone(true);
+    model.position.set(x, y, z);
+    model.rotation.y = rot;
+    model.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; }
+    });
+    ctx.assetRoot?.add(model);
+  }).catch(() => {
+    // The code-built stall is the intentional fallback for offline/blocked delivery.
+  });
+}
 
 /** A deliberately shallow bevel: it catches the physical-sky light without making a costly hero mesh. */
 export function bevelledBox(w: number, h: number, d: number, bevel = 0.08) {

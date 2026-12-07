@@ -14,9 +14,9 @@ import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
 import {
-  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
+  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
-import { buildVillageHouse } from "./village-kit";
+import { buildVillageHouse, coveredMarketStall } from "./village-kit";
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
@@ -59,7 +59,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   root.add(terrain.mesh);
   const col = new Colliders();
   const batch = new Batch();
-  const ctx: Ctx = { batch, M, col, h: terrain.heightAt, glows: [], smoke: [], fires: [], lamps: [] };
+  const ctx: Ctx = { batch, M, col, h: terrain.heightAt, assetRoot: root, glows: [], smoke: [], fires: [], lamps: [] };
   const anchors: Record<string, THREE.Vector3> = {};
   const r = rng(1234);
   const h = terrain.heightAt;
@@ -86,7 +86,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   anchors.bell = new THREE.Vector3(BELL.x - 6.5, 0, BELL.z);
   well(ctx, -3.6, -6);
   anchors.well = new THREE.Vector3(-3.6, 0, -6);
-  stall(ctx, 6.4, -4.5, -Math.PI / 2 + 0.2);
+  coveredMarketStall(ctx, 6.4, -4.5, -Math.PI / 2 + 0.2);
   anchors.stall = new THREE.Vector3(4.6, 0, -4.2);
   palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0], 2.8);
   // yards and clutter
