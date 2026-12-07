@@ -43,3 +43,11 @@ The three packs were cloned from GitHub on 2026-12-07 and each pack's licence fi
 vertex colours, removes the texture, and scales or composes the parts to game metres. Geometry is unchanged
 apart from scale, composition and the table-stretch noted per row in the asset register. No Quaternius,
 Avramania, purchased or generated assets are used. No purchases or subscriptions.
+
+### Other-items artwork, 3dassets.dev pieces
+
+| Asset/source | Source | Licence | Used in |
+| --- | --- | --- | --- |
+| 3dassets.dev "Swords, Shields and Melee Arms": Weapon Chest, Wall Sword Rack | https://3dassets.dev/packs/swords-shields-and-melee-arms (via branch `assets/free-packs`, `vendor-assets/3dassets/`) | CC0 1.0 | `props.ts` smithy, `homestead-view.ts` strongbox |
+
+These two models are **AI-generated** (the pack manifest marks all 57 pieces `aiGenerated=true`); the pack is free and CC0 1.0, and no generation was paid for or run by this project. The racks carry no weapons. Only these two files from the pack are shipped.

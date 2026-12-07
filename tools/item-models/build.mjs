@@ -3,7 +3,8 @@
 //   node tools/item-models/build.mjs <sources-dir> <out-dir>
 //
 // <sources-dir> holds shallow clones of github.com/KayKit-Game-Assets/ KayKit-Dungeon-Remastered-1.0,
-// KayKit-Medieval-Hexagon-Pack-1.0 and KayKit-Halloween-Bits-1.0 (each ships a CC0 LICENSE.txt).
+// KayKit-Medieval-Hexagon-Pack-1.0 and KayKit-Halloween-Bits-1.0 (each ships a CC0 LICENSE.txt), plus
+// <sources-dir>/3dassets-weapons/ holding vendor-assets/3dassets/weapons/*.glb from the assets/free-packs branch.
 // Needs @gltf-transform/core and pngjs (installed beside this folder, not a project dependency).
 //
 // Each output is one mesh, one material, COLOR_0 baked from the pack's palette atlas, no textures,
@@ -17,6 +18,8 @@ if (!src || !out) throw new Error("usage: build.mjs <sources-dir> <out-dir>");
 const D = (n) => path.join(src, "KayKit-Dungeon-Remastered-1.0/addons/kaykit_dungeon_remastered/Assets/gltf", n + ".gltf.glb");
 const DG = (n) => path.join(src, "KayKit-Dungeon-Remastered-1.0/addons/kaykit_dungeon_remastered/Assets/gltf", n + ".glb");
 const H = (n) => path.join(src, "KayKit-Medieval-Hexagon-Pack-1.0/addons/kaykit_medieval_hexagon_pack/Assets/gltf/decoration/props", n + ".gltf");
+/** 3dassets.dev "Swords, Shields and Melee Arms" pack, from the assets/free-packs branch (vendor-assets/3dassets/weapons/) */
+const V = (n) => path.join(src, "3dassets-weapons", "swords-shields-and-melee-arms-" + n + ".glb");
 const W = (n) => path.join(src, "KayKit-Halloween-Bits-1.0/addons/kaykit_halloween_bits/Assets/gltf", n + ".gltf");
 
 /** name -> parts. A part is a source file with its own scale (number or [x, y, z]), yaw and position, all in output metres. */
@@ -26,6 +29,8 @@ const MODELS = {
   shared_container_crate_a: [{ f: D("box_large"), scale: 1 / 1.5 }],
   shared_container_trunk_a: [{ f: D("trunk_large_A"), scale: 0.75 }],
   shared_container_sack_a: [{ f: H("sack"), scale: 5 }],
+  shared_container_weaponchest_a: [{ f: V("weapon-chest-72d816d5"), scale: 1.5 }],
+  shared_prop_swordrack_a: [{ f: V("wall-sword-rack-15d9635d"), scale: 1 }],
   shared_misc_bucket_a: [{ f: H("bucket_empty"), scale: 2.2 }],
   shared_furniture_table_a: [{ f: D("table_medium"), scale: [0.75, 0.85, 0.45] }],
   shared_furniture_chair_a: [{ f: D("chair"), scale: 0.75 }],

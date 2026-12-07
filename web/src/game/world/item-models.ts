@@ -14,6 +14,8 @@ const FILES = {
   crate: "shared_container_crate_a",
   trunk: "shared_container_trunk_a",
   sack: "shared_container_sack_a",
+  weaponChest: "shared_container_weaponchest_a",
+  swordRack: "shared_prop_swordrack_a",
   bucket: "shared_misc_bucket_a",
   table: "shared_furniture_table_a",
   chair: "shared_furniture_chair_a",

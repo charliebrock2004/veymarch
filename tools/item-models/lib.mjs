@@ -1,9 +1,10 @@
 // Shared helpers for build.mjs: read a KayKit glTF/GLB, bake its palette atlas into vertex colours,
 // flatten the node tree, and write one untextured, vertex-coloured GLB.
 import { NodeIO, Document } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { PNG } from "pngjs";
 
-const io = new NodeIO();
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 const pngCache = new Map();

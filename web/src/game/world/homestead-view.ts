@@ -35,7 +35,7 @@ function model(draw: (box: (x: number, y: number, z: number, w: number, h: numbe
 
 /** Pieces drawn from item models: the model and the scale that fits the piece's footprint. A piece without a loaded model keeps its procedural shape. */
 const MODEL_PIECES: Record<string, [ItemKey, number]> = {
-  chest: ["chest", 1.1], bed: ["bed", 1], bench: ["homeBench", 1], barrel: ["barrel", 1.05], strongbox: ["trunk", 1.2], table: ["table", 1], chair: ["chair", 1],
+  chest: ["chest", 1.1], bed: ["bed", 1], bench: ["homeBench", 1], barrel: ["barrel", 1.05], strongbox: ["weaponChest", 1], table: ["table", 1], chair: ["chair", 1],
   torch: ["torch", 1], lantern: ["lanternPost", 1], base_alchemy: ["alchemy", 1],
 };
 function modelled(kind: PieceKind) {
