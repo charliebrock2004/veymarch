@@ -449,3 +449,25 @@
 - Equipped picks crack respawning seams across five zones; deeper ores need stronger picks. Ore and stone land on the breaking blow, and Holt's existing recipe smelts iron and coal into steel. Procedural rocks, rails and props use the existing kit; rock seams are instanced.
 - `vm_mine` keeps per-character progress and applies each accepted strike once. `web/server/migrations/GP-mining.sql` is additive and has not been applied to production. Realms without it keep legacy gathering; the new mine remains available in Single Player.
 - Checks: mining unit and realm tests, save fixtures and `node scripts/mining.mjs --quality low --w 960 --h 540` (screenshots under `web/scripts/mp/.build/GP-mining/`; HEADLESS SwiftShader, not a device measurement).
+## 2026-12-06 — Crafting depth: deep ores, furnace, recipe book
+
+- **New ores:** tin, silver, gold, amethyst, sapphire and ruby, as seams in the Lanternvein Mine. Tin also appears by the Hearthfen quarry and silver on the Kingsroad.
+  - The mining migration is regenerated and now also inserts the ore item definitions, so a realm seeded earlier can pay them out.
+- **New homestead stations:** a Stone Furnace, a Sawmill and a Jeweller's Bench.
+  - The furnace smelts bronze, silver and gold bars. It also makes stone bricks, glass, charcoal, steel and Miner's Pie.
+  - The sawmill cuts oak planks.
+  - The jeweller sets gems into rings, amulets, a circlet and the Rubyheart Blade.
+  - All stations now draw with vertex colours.
+- **New gear:** about 40 recipes for single-player-only homestead items:
+  - bronze, silver and gilded armour sets;
+  - bronze, steel and black iron picks;
+  - bronze, silver and gold weapons and shields;
+  - gem trinkets, which count towards defence;
+  - two potions.
+- **New building pieces:** flagstone floor, stone wall, window wall, palisade, barrel (12 slots), strongbox (32 slots), table, chair, torch, lantern post, planter and banner. Each kind is one instanced batch. Walls are now marked by a `wall` flag, and storage pieces declare their slot count.
+- **Recipe book:** a recipe or building piece stays hidden until every ingredient has been in the bag or a homestead chest. It then stays listed. The list is kept in the codex as `rc`, an optional field, so old saves load with an empty book. Nothing about crafting rules changed: the realm and the homestead still check materials, stations and level.
+- **Fix:** steeds were refused in single player because single player now also runs through the session object.
+- **Checks:**
+  - `npx tsc --noEmit`, `npm test`, `node --test server/rpc.test.mjs`, `npm run build`, `npm run check:assets`.
+  - `npm run sim` is unchanged. The main quest needs no homestead item, and a test now enforces this.
+  - `node scripts/crafting-depth.mjs` and `node scripts/homestead-forge.mjs` on Vite dev (HEADLESS SwiftShader).
