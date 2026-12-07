@@ -4,6 +4,8 @@ import { selectDisposable, type Disposable, type DisposeLater, type DisposeResou
 import { rng, seedRng } from "./engine/rng";
 import { hitWindow } from "./engine/anim/markers";
 import { createPost, DEFAULT_GRADE, ZONE_GRADES } from "./engine/post";
+import { ATMOSPHERE, WeatherScaffold, type WeatherBiome, type WeatherKind } from "./engine/atmosphere";
+import { solarForDate } from "./engine/seasons";
 import * as THREE from "three";
 import { CACHE_DEFS, CACHES, DESCRIPTIONS, ITEMS, MOB_SPAWNS, MORE_LINES, RECIPES, SET_BONUS, SPEEDS, TRADES, type ItemDef } from "./content";
 import { BASE_RECIPES, MODIFIERS, moddedName } from "./data/items.ts";
@@ -429,7 +431,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const glowI = { value: 0 };
   const dust = new Particles(900, false, pxScale);
   const sparks = new Particles(700, true, pxScale);
+  const weather = new WeatherScaffold(quality, (amount) => post.flash(0xfff4cf, amount));
   scene.add(dust.points, sparks.points);
+  scene.add(weather.root);
   const decals = new DecalPool(scene, shared.time);
   const flashes = new Flashes(scene);
   const beam = new Beam(scene);
@@ -437,6 +441,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   // ------------------------------------------------------------ state
   const subs = new Set<(h: Hud) => void>();
   let mode: Mode = "loading";
+  let requestedWeather: WeatherKind | "zone" = "zone";
+  let seasonDate = new Date();
   let ending: "finlay" | "graveking" = "finlay";
   let loading = 0;
   let loadingZone: ZoneId | null = null;
@@ -4100,8 +4106,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const b = TIME_KEYS[i + 1];
     const t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h)));
     const el = THREE.MathUtils.lerp(a.el, b.el, t);
-    const dayK = THREE.MathUtils.clamp((el + 4) / 14, 0, 1);
-    const azi = ((h - 6) / 14) * Math.PI;
+    const solar = solarForDate(seasonDate, h);
+    const dayK = THREE.MathUtils.clamp((solar.elevation + 6) / 48, 0, 1);
+    const sunrise = 12 - solar.daylight * 0.5;
+    const azi = ((h - sunrise) / Math.max(1, solar.daylight)) * Math.PI;
     const elR = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.cos(azi) * Math.cos(elR), Math.sin(elR), -Math.sin(azi) * Math.cos(elR) - 0.25);
     sunDir.normalize();
@@ -4114,7 +4122,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     lerpHex(a.hor, b.hor, t, hor);
     lerpHex(a.fog, b.fog, t, fogC);
     let exposure = THREE.MathUtils.lerp(a.ex, b.ex, t);
-    let density = 0.0065;
+    const profile = ATMOSPHERE[P.zone] ?? ATMOSPHERE.over;
+    let density = profile.fog;
     const reg = region ?? "hearthfen";
     // the Keep's courtyards and broken ring are open to a grey rain sky (a high ceiling there)
     const openSky = ZONES[P.zone].indoor && P.zone !== "castle" && (zones.get(P.zone)?.ceiling?.(P.x, P.z) ?? 0) >= 10;
@@ -4147,13 +4156,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (reg === "forest" || reg === "castle") {
         density = 0.0105;
         fogC.lerp(cA.setHex(0x8a9068), 0.18 * dayK);
-      } else if (reg === "kingdom" || reg === "gate" || reg === "bridge") density = 0.0042;
+      } else if (reg === "kingdom" || reg === "gate" || reg === "bridge") density = profile.fog;
     }
     // a zone may bring its own air: Blackwood mist, the Mire's green murk, rain over the Keep
     const zf = mode !== "title" && mode !== "create" && !openSky ? zones.get(P.zone)?.fog : undefined;
     if (zf) {
-      fogC.lerp(cA.setHex(zf.color), ZONES[P.zone].indoor ? 1 : 0.35 + 0.5 * dayK);
-      density = zf.density;
+      fogC.lerp(cA.setHex(zf.color), ZONES[P.zone].indoor ? 1 : Math.min(1, profile.fogMix + 0.18 * dayK));
+      density = THREE.MathUtils.lerp(zf.density, profile.fog, profile.haze * 0.35);
     }
     const zs = mode !== "title" && mode !== "create" && !ZONES[P.zone].indoor ? zones.get(P.zone)?.sky : undefined;
     if (zs) {
@@ -4176,7 +4185,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     sunNdc.copy(camera.position).addScaledVector(sunDir, 800).project(camera);
     const sunSeen = sunNdc.z < 1 && Math.abs(sunNdc.x) < 1.5 && Math.abs(sunNdc.y) < 1.5;
     const openAir = !ZONES[P.zone].indoor || openSky || mode === "title";
-    post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
+    post.setSun(sunNdc.x * 0.5 + 0.5, sunNdc.y * 0.5 + 0.5, sunSeen && openAir ? profile.shafts * (0.25 + 0.45 * (1 - Math.min(1, sunDir.y * 1.4))) * dayK : 0, sun.color);
     const night = 1 - dayK;
     const baseGrade = mode === "title" || mode === "create" ? DEFAULT_GRADE : (ZONE_GRADES[P.zone] ?? DEFAULT_GRADE);
     const nightGrade = {
@@ -4189,6 +4198,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lift: -0.018,
     };
     post.setGrade(night > 0.35 ? nightGrade : baseGrade);
+    const biome: WeatherBiome = requestedWeather === "snow" || (requestedWeather === "zone" && solar.season === "winter" && P.zone === "hunt") ? "frost" : P.zone === "mire" ? "mire" : P.zone === "waste" ? "waste" : "temperate";
+    const weatherKind: WeatherKind = requestedWeather === "zone"
+      ? (P.zone === "mire" || P.zone === "keep" ? "rain" : P.zone === "waste" ? "ash" : solar.season === "winter" && P.zone === "hunt" ? "snow" : "clear")
+      : requestedWeather;
+    weather.setWeather(weatherKind, biome);
+    const weatherGrade = weather.grade();
+    post.setWeatherGrade({ tint: weatherGrade.tint, haze: weatherGrade.haze, lift: weatherGrade.lift });
+    density += weatherGrade.haze * (openAir ? 0.012 : 0.004);
     const fx = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.x : camera.position.x;
     const fz = mode === "play" || mode === "bag" || mode === "talk" || mode === "dead" || mode === "reward" || mode === "end" ? P.z : camera.position.z;
     const snap = quality === "high" ? 110 / 4096 : 68 / 1024;
@@ -4913,6 +4930,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       updateTrail(rdt);
       flashes.update(dt);
       updateCamera(dt, rdt);
+      weather.update(rdt, camera.position, wallT());
       updateBuild();
       nanCheck("camera");
       updateLighting(rdt);
@@ -6565,6 +6583,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   window.__veyr = {
     /** test hooks: fix the gameplay random stream, and read back every player strike since load */
     seed: (n: number | null) => seedRng(n),
+    /** Live weather control used by QA and by the in-game environment bus. */
+    setWeather: (kind: WeatherKind | "zone") => { requestedWeather = kind; },
+    weather: () => weather.state(),
+    setDate: (iso: string) => { const d = new Date(iso); if (!Number.isNaN(d.getTime())) seasonDate = d; },
     combatLog: () => combatLog.slice(),
     fixed: () => ({ fixed: FIXED, hold: HOLD, simMs }),
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
