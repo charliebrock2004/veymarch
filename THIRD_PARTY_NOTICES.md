@@ -28,6 +28,22 @@ Every file shipped under `web/public` is listed in `Docs/art/ASSET_REGISTER.csv`
 | react, react-dom | MIT |
 | @supabase/supabase-js | MIT |
 | lucide-react | ISC |
+| three.js `Sky` addon (`web/src/game/engine/sky.ts`) | MIT | Included in the existing `three` dependency; source: https://github.com/mrdoob/three.js/blob/r186/examples/jsm/objects/Sky.js |
+
+## Graphics Batch 1 additions
+
+| Asset/source | Source | Licence | Web delivery |
+| --- | --- | --- | --- |
+| `web/src/game/assets/toposcope_sunset_1k.hdr` | Poly Haven Toposcope Sunset HDRI, https://polyhaven.com/a/toposcope_sunset | CC0 1.0 | Yes |
+
+The HDRI is used only as a filtered image-based light source (PMREM); the visible
+backdrop is the three.js physical `Sky` addon. The asset was downloaded from the
+Poly Haven 1K HDR endpoint on 2026-12-07; SHA-256:
+`9cd21b7c45380368a87fe6a0251461faae5dd94a81b9d570762a74972d553f12`.
+
+## Graphics Batch 4 — companion animals
+
+`threejs-procedural-animals` — https://github.com/majidmanzarpour/threejs-procedural-animals — MIT, commit `c95ae49` (LICENSE verified). The adapter boundary is `web/src/game/play/procedural-animals.ts`; it is used by the tamed dog companion and is the replacement point for wolf/deer/horse wildlife. The GitHub install was blocked by sandbox DNS, so no external package is shipped; the fallback uses existing procedural in-repo quads.
 
 ## Development-only tools
 

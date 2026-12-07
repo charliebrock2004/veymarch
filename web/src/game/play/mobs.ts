@@ -11,6 +11,7 @@ import type { ZoneId } from "../data/zones";
 import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
+import { shadeTint, wildlifeVariant } from "./wildlife";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -315,11 +316,15 @@ export const MOBS: Record<MobKind, Cfg> = {
   },
 };
 
-function makeRig(kind: MobKind): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group } {
+function makeRig(kind: MobKind, seed: number): { rig: Rig; mat: THREE.MeshLambertMaterial; mouse?: THREE.Group } {
   const mat = characterMaterial.clone() as THREE.MeshLambertMaterial;
   let rig: Rig;
-  if (kind === "wolf") rig = buildQuad({ kind: "wolf", fur: 0x55504a, belly: 0x9a9080, size: 1.25 });
-  else if (kind === "deer") rig = buildQuad({ kind: "deer", fur: 0x8a6a48, belly: 0xd8c8b0, antlers: rng() < 0.5 });
+  // Asset Upgrade 4: wildlife are seeded individuals — the wolf/deer coat shade and the deer's
+  // antlers come from the mob id, so the same world always shows the same animals. Visuals
+  // only: no stat, spawn or collision change.
+  const variant = wildlifeVariant(kind, seed);
+  if (kind === "wolf") rig = buildQuad({ kind: "wolf", fur: 0x55504a, belly: 0x9a9080, size: 1.25 * variant.size });
+  else if (kind === "deer") rig = buildQuad({ kind: "deer", fur: 0x8a6a48, belly: 0xd8c8b0, antlers: variant.antlers, size: variant.size });
   else if (kind === "horse") rig = buildRockingHorse();
   else if (kind === "goblin")
     rig = buildHuman({ skin: 0x7a8456, hair: 0x2a2018, hairStyle: "bald", shirt: 0x5a4a3a, coat: 0x7a6650, trousers: 0x3e3428, boots: 0x2a2420, ears: "goblin", headScale: 1.4, height: 1.3, frame: 0.85 });
@@ -797,7 +802,7 @@ export class Mob {
   constructor(public kind: MobKind, public homeX: number, public homeZ: number, public zone: ZoneId, private env: Env, public respawns = true) {
     PACK.add(this);
     this.cfg = MOBS[kind];
-    const made = makeRig(kind);
+    const made = makeRig(kind, this.id);
     this.rig = made.rig;
     this.mat = made.mat;
     this.mouse = made.mouse;
@@ -826,7 +831,10 @@ export class Mob {
     const g = this.rig.group;
     const held = this.rig.sockets.gripR?.children[0];
     for (const c of g.children) c.visible = false;
-    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), worn.tint ?? 0xb8b0a0, clips);
+    // Asset Upgrade 4: the loaded GLB takes the same seeded coat shade as the rig fallback,
+    // so a wolf/deer/horse keeps its individual colour once its model loads. Tint only —
+    // the model's scale (and the mob's collision radius) never changes.
+    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
     if (worn.quad) actor.fit(this.cfg.height);
     this.beast = !!worn.quad;
     if (worn.adv) actor.emptyHands();
