@@ -44,21 +44,9 @@ export async function open({ url, width = 1280, height = 720, quality = "low", g
     await page.goto(url + query);
     await page.waitForSelector(".vm-title");
     await click("^Single Player");
-    // One character per enter: after Create the list reloads, and for a moment it shows "New Character" but not yet
-    // the new card, so "New Character" is only pressed while none has been made. "Continue" takes the last-played card.
-    let made = false;
-    const resume = () => page.evaluate(() => {
-      const cards = [...document.querySelectorAll(".vm-card")];
-      const card = cards.find((c) => c.classList.contains("last")) ?? cards[0];
-      const b = card && [...card.querySelectorAll("button")].find((x) => /^(Continue|Play)$/.test(x.textContent.trim()));
-      if (b) b.click();
-      return !!b;
-    });
     for (let i = 0; i < 300 && !(await inPlay()); i++) {
-      if (await page.$(".vm-creator")) {
-        if (made) await click("^Back$");
-        else { await page.fill(".vm-creator input", name).catch(() => {}); made = await click("^(Create|Wake in Hearthfen)$"); }
-      } else (await resume()) || (await click(made ? "^(New World|Create)" : "^(New Character|New World|Create)"));
+      if (await page.$(".vm-creator")) { await page.fill(".vm-creator input", name).catch(() => {}); await click("^(Create|Wake in Hearthfen)$"); }
+      else (await click("^(Continue|Play)$")) || (await click("^(New Character|New World|Create)"));
       await page.waitForTimeout(1500);
     }
     if (!(await inPlay())) throw new Error("never reached play");
