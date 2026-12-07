@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { flatten } from "../engine/kit";
 import { PLAY_ITEMS as ITEMS } from "../data/items.ts";
 
@@ -30,14 +31,147 @@ function blade(len: number, w: number, color: number, shininess = 70) {
   return mesh(g, phong(color, shininess));
 }
 
+/**
+ * Held models. Each family/item maps to an authored CC0 glTF (public/models/shared_held_*.glb, built by
+ * scripts/build-held-glbs.py); the code-built model below shows until the file arrives and stays for the few items
+ * that have no authored counterpart (Cookie's and Smacko's own looks, the lantern, the musket).
+ */
 export function weaponModel(id: string): THREE.Group {
-  const raw = buildWeapon(id);
   const out = new THREE.Group();
-  if (!raw.children.length) return out;
-  const m = flatten(raw, heldMat);
-  m.castShadow = true;
-  out.add(m);
+  const raw = buildWeapon(id);
+  let fallback: THREE.Object3D | null = null;
+  if (raw.children.length) {
+    fallback = flatten(raw, heldMat);
+    fallback.castShadow = true;
+    out.add(fallback);
+  }
+  const held = heldAsset(id);
+  if (held) {
+    heldTemplate(held.url).then((tpl) => {
+      if (!tpl) return;
+      if (fallback) out.remove(fallback);
+      const model = wrapHeld(tpl, held);
+      out.add(model);
+      if (id === "wpn_ember_sword") out.add(mesh(new THREE.BoxGeometry(0.02, 0.6, 0.012), new THREE.MeshBasicMaterial({ color: 0xff8a30 }), 0, 0.5, 0.012));
+    });
+  }
   return out;
+}
+
+type Held = {
+  url: string;
+  /** metres from the butt of the model to the palm */
+  hand: number;
+  /** metres from the palm to the far end (blade tip, spear point, head); a shield's full height instead */
+  tip: number;
+  /** colour of the model's "metal" material; the rest keeps the colours it was authored with */
+  metal: number;
+  /** extra scale on top of tip/hand (the big club is the club, larger) */
+  scale?: number;
+};
+
+const M = "/models/shared_held_";
+const COPPER = 0xc07a42, BRONZE = 0xb8803a, SILVER = 0xdde0ea, BLACK = 0x2a2c30, RUBY = 0xc23a52;
+/** Sword models by item; every other sword takes the arming sword. */
+const SWORD_BY_ID: Record<string, [string, number | null]> = {
+  wpn_copper_sword: ["sword_b", COPPER],
+  wpn_home_bronze_sword: ["sword_b", BRONZE],
+  wpn_iron_sword: ["sword_a", null],
+  wpn_steel_sword: ["sword_c", null],
+  wpn_home_forged_blade: ["sword_i", null],
+  wpn_home_silver_sword: ["sword_d", SILVER],
+  wpn_blackiron_sword: ["sword_e", BLACK],
+  wpn_graveiron_sword: ["sword_f", null],
+  wpn_ember_sword: ["sword_g", 0xd8a070],
+  wpn_home_ruby_blade: ["sword_h", RUBY],
+};
+
+function heldAsset(id: string): Held | null {
+  if (id === "wpn_cookie_blade" || id === "wpn_cookie_pick" || id === "wpn_smacko" || id === "lantern" || id === "musket") return null;
+  const d = ITEMS[id];
+  const metal = d ? metalOf(id, d.tier) : 0xc8ccd2;
+  const f = (name: string, hand: number, tip: number, tint = metal): Held => ({ url: `${M}${name}.glb`, hand, tip, metal: tint });
+  if (id === "club") return f("club_a", 0.12, 0.7);
+  if (id === "bigclub") return f("club_a", 0.15, 1.15);
+  if (id === "hammer") return f("hammer_a", 0.12, 0.46, 0xc8ccd2);
+  if (id === "spear") return f("spear_a", 0.5, 1.6, 0x9aa0a6);
+  if (id === "shield") return f("ironbound_a", 0.32, 0.64, 0x8a8f96);
+  if (d?.moveset === "shield") {
+    switch (id) {
+      case "arm_home_buckler": return f("buckler_a", 0.2, 0.4, 0x8a8f96);
+      case "arm_home_band_shield": return f("ironbound_a", 0.32, 0.64, 0x9aa0a6);
+      case "arm_home_bronze_shield": return f("roundshield_a", 0.32, 0.64, BRONZE);
+      case "arm_iron_shield": return f("heater_a", 0.4, 0.8, 0x9aa0a6);
+      case "arm_home_silver_shield": return f("kite_a", 0.42, 0.85, SILVER);
+      case "arm_gi_shield": return f("kite_a", 0.42, 0.85, 0x34363a);
+      default: return f("kite_a", 0.42, 0.85, 0xc8ccd2);
+    }
+  }
+  if (!d) return null;
+  switch (d.family) {
+    case "sword": {
+      const [name, tint] = SWORD_BY_ID[id] ?? ["sword_a", null];
+      return f(name, 0.12, 0.92, tint ?? metal);
+    }
+    case "greatsword": return f(id === "wpn_grave_blade" || id === "wpn_finlay_longsword" ? "greatsword_b" : "greatsword_a", 0.2, 1.25);
+    case "dagger": return f(id === "wpn_stone_knife" ? "dagger_c" : id === "wpn_graveiron_dagger" ? "dagger_b" : "dagger_a", 0.07, id === "wpn_stone_knife" ? 0.3 : 0.38, id === "wpn_stone_knife" ? 0x3a3835 : metal);
+    case "axe": return id === "wpn_iron_axe" ? f("axe_a", 0.16, 0.66) : f(id === "wpn_home_forged_axe" ? "waraxe_b" : "waraxe_a", 0.2, 0.85);
+    case "mace": return f(id === "wpn_home_bronze_mace" ? "mace_b" : "mace_a", 0.15, 0.6, id === "wpn_home_bronze_mace" ? BRONZE : metal);
+    case "spear": {
+      const name = id === "wpn_steel_spear" ? "spear_b" : id === "wpn_home_silver_spear" ? "spear_c" : id === "wpn_home_tongspear" ? "spear_d" : "spear_a";
+      return f(name, 0.5, 1.6, id === "wpn_home_silver_spear" ? SILVER : metal);
+    }
+    case "pick": return f("pick_a", 0.12, 0.68, id === "wpn_stone_pick" ? 0x6a6660 : metal);
+    default: return null;
+  }
+}
+
+const loader = new GLTFLoader();
+const templates = new Map<string, Promise<THREE.Object3D | null>>();
+/** Held files are tiny and never evicted: geometry is shared by every clone, so it is tagged shared and never disposed with a holder. */
+function heldTemplate(url: string) {
+  let p = templates.get(url);
+  if (!p) {
+    p = loader.loadAsync(url).then((g) => {
+      g.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) { m.geometry.userData.owner = "shared"; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; }
+      });
+      return g.scene;
+    }, () => null);
+    templates.set(url, p);
+  }
+  return p;
+}
+
+const metalMats = new Map<string, THREE.Material>();
+function metalMaterial(base: THREE.Material, url: string, color: number) {
+  const key = `${url}:${color}`;
+  let m = metalMats.get(key);
+  if (!m) {
+    m = base.clone();
+    (m as THREE.MeshStandardMaterial).color.set(color).multiplyScalar(1.35);
+    m.userData.owner = "shared";
+    metalMats.set(key, m);
+  }
+  return m;
+}
+
+function wrapHeld(tpl: THREE.Object3D, h: Held) {
+  const model = tpl.clone(true);
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && (m.material as THREE.Material).name === "metal") m.material = metalMaterial(m.material as THREE.Material, h.url, h.metal);
+  });
+  const box = new THREE.Box3().setFromObject(model);
+  const height = box.max.y - box.min.y || 1;
+  const shield = h.url.includes("shield");
+  const k = (shield ? h.tip : h.tip + h.hand) / height * (h.scale ?? 1);
+  model.scale.setScalar(k);
+  model.position.y = shield ? -height * k / 2 : -h.hand * (h.scale ?? 1);
+  const wrap = new THREE.Group();
+  wrap.add(model);
+  return wrap;
 }
 
 function buildWeapon(id: string): THREE.Group {
