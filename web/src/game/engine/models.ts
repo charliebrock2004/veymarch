@@ -248,6 +248,19 @@ export class ModelActor {
     return this;
   }
 
+  /** Apply a small shared-surface polish pass without replacing the model's materials. */
+  finish(options: { roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number }) {
+    if (this.disposed) return this;
+    for (const material of this.allMats) {
+      if (options.roughness !== undefined) material.roughness = Math.max(material.roughness, options.roughness);
+      if (options.metalness !== undefined) material.metalness = options.metalness;
+      if (options.emissive !== undefined) material.emissive.set(options.emissive);
+      if (options.emissiveIntensity !== undefined) material.emissiveIntensity = options.emissiveIntensity;
+      material.needsUpdate = true;
+    }
+    return this;
+  }
+
   /** Hide the stock weapons and shields parented to the hands, so the game's own can go there. */
   /**
    * Wear parts of another adventurer: this body's meshes matching `part` are hidden and the donor's take their place,
