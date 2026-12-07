@@ -54,6 +54,8 @@ function swPrecacheManifest(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest()],
+  // the procedural-animals library builds its animals in module workers (ES format; the app has no other workers)
+  worker: { format: "es" },
   // single player runs the realm's SQL in the browser (PGlite ships its own wasm and data files)
   optimizeDeps: { exclude: ["@electric-sql/pglite"] },
   build: {

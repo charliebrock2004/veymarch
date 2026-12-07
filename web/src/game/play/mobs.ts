@@ -5,6 +5,7 @@ import {
   Poser, buildHuman, buildQuad, buildRockingHorse, characterMaterial, poseHorse, poseHuman, poseQuad, type HumanAction, type QuadAction, type Rig,
 } from "../engine/rig";
 import { ADV, ADV_ANIMS, ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
+import { BeastActor, createBeast } from "../engine/beast";
 import { MOB_LOOT } from "../content";
 import { SILENT, type Env, type PlayerState } from "./env";
 import type { ZoneId } from "../data/zones";
@@ -699,15 +700,9 @@ export const MOB_KINDS: MobKind[] = [
 export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number, az?: number];
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
-type Worn = { urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean };
+type Worn = { urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number };
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
-  wolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0xffffff },
-  blackwolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0x6a6878, eyes: 0xff4030 },
-  hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0xb89878 },
-  kennel_hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0x5a5058, eyes: 0xff7030 },
-  deer: { urls: ["/models/animal_stag.glb", "/models/animal_deer.glb"], quad: true, tint: 0xffffff },
-  horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xffffff },
   skeleton: { urls: [SK.minion, SK.warrior, SK.rogue] },
   necromancer: { urls: [SK.mage] },
   undead_knight: { urls: [SK.warrior] },
@@ -729,9 +724,21 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
 };
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
+/**
+ * The beasts: generated animals (procedural-animals, MIT), one species each. A mob takes a variant from its list by its
+ * id, and a seed from 1-4, so a few dozen foes need only a few builds. Coats and builds come from the library.
+ */
+const BEASTS: Partial<Record<MobKind, { species: string; variants: string[] }>> = {
+  wolf: { species: "wolf", variants: ["grey", "grey", "pale", "tawny"] },
+  blackwolf: { species: "wolf", variants: ["black"] },
+  hound: { species: "dog", variants: ["shepherd", "retriever", "terrier"] },
+  kennel_hound: { species: "dog", variants: ["shepherd"] },
+  deer: { species: "deer", variants: ["summer", "winter"] },
+  horse: { species: "horse", variants: ["bay", "darkbay", "chestnut", "grey"] },
+};
 
 export class Mob {
-  actor: ModelActor | null = null;
+  actor: ModelActor | BeastActor | null = null;
   private beast = false;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
@@ -809,6 +816,11 @@ export class Mob {
     env.parent(zone).add(this.rig.group);
     this.y = env.groundAt(this.x, this.z);
     this.rig.group.position.set(this.x, this.y, this.z);
+    const beast = BEASTS[kind];
+    if (beast) {
+      const variant = beast.variants[this.id % beast.variants.length];
+      createBeast(beast.species, { seed: 1 + (this.id % 4), variant }).then((a) => this.wearBeast(a), () => {});
+    }
     const worn = MODELS[kind];
     if (worn) {
       const url = worn.urls[this.id % worn.urls.length];
@@ -820,15 +832,24 @@ export class Mob {
     }
   }
 
+  /** Swap the procedural body for a generated animal (see BEASTS). */
+  private wearBeast(a: BeastActor) {
+    if (this.disposed) return a.dispose();
+    const g = this.rig.group;
+    for (const c of g.children) c.visible = false;
+    a.fit(this.cfg.height);
+    this.beast = true;
+    g.add(a.root);
+    this.actor = a;
+  }
+
   /** Swap the procedural body for the loaded model; the foe's weapon moves to the model's hand. */
   private wear(worn: Worn, tpl: ModelTemplate, clips: ModelTemplate) {
     if (this.disposed) return;
     const g = this.rig.group;
     const held = this.rig.sockets.gripR?.children[0];
     for (const c of g.children) c.visible = false;
-    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), worn.tint ?? 0xb8b0a0, clips);
-    if (worn.quad) actor.fit(this.cfg.height);
-    this.beast = !!worn.quad;
+    const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.head ?? 0.58, worn.tint ?? 0xb8b0a0, clips);
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
@@ -841,9 +862,10 @@ export class Mob {
     this.actor = actor;
   }
 
-  private animateModel(a: ModelActor, dt: number, k: number) {
+  private animateModel(a: ModelActor | BeastActor, dt: number, k: number) {
     a.flash(this.flash > 0);
     if (this.beast) {
+      if (a instanceof BeastActor) a.drive(this.state === "dead" || this.state === "stagger" ? 0 : this.speed);
       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
       if (this.state === "dead") a.pose("Death", dt, Math.min(1, this.deadT / a.duration("Death")), 1, 20);
       else if (this.state === "stagger") a.pose("Idle_HitReact_Left", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);

@@ -1,16 +1,14 @@
 /**
- * The hero's steed in the scene: the Quaternius horse (models/animal_horse.glb, already used by the
- * toy gallery) with a code-built saddle and blanket, one merged mesh. It is only built and drawn
- * while ridden, so it costs nothing on foot.
+ * The hero's steed in the scene: a generated horse (procedural-animals, see engine/beast.ts) with a code-built saddle
+ * and blanket, one merged mesh. It is only built and drawn while ridden, so it costs nothing on foot.
  */
 import * as THREE from "three";
-import { ModelActor, loadModel, modelReady, type ModelTemplate } from "../engine/models";
+import { BeastActor, createBeast } from "../engine/beast";
 import type { DisposeLater } from "../engine/dispose";
-import { STEED_HEIGHT, SADDLE_Y, STEED_SPEED } from "../data/steed";
+import { STEED_HEIGHT, SADDLE_Y } from "../data/steed";
 
-const URL = "/models/animal_horse.glb";
-/** A chestnut horse: the toy gallery's horse is painted, this one is not. */
-const COAT = 0xb08a6a;
+/** The steed's build: a bay, one fixed seed, so the hero's horse is the same animal every time. */
+const STEED = { species: "horse", variant: "bay", seed: 2 };
 
 function saddleGeometry(blanket: number) {
   const parts: THREE.BufferGeometry[] = [];
@@ -53,7 +51,7 @@ function saddleGeometry(blanket: number) {
 
 export class SteedBody {
   readonly group = new THREE.Group();
-  private actor: ModelActor | null = null;
+  private actor: BeastActor | null = null;
   private saddle: THREE.Mesh;
   private back: THREE.Object3D | undefined;
   private disposed = false;
@@ -66,31 +64,27 @@ export class SteedBody {
     this.saddle = new THREE.Mesh(saddleGeometry(blanket), new THREE.MeshLambertMaterial({ vertexColors: true }));
     this.saddle.position.y = SADDLE_Y;
     this.group.add(this.saddle);
-    const tpl = modelReady(URL);
-    if (tpl) this.wear(tpl);
-    else loadModel(URL).then((t) => this.wear(t), () => {});
+    createBeast(STEED.species, { seed: STEED.seed, variant: STEED.variant }).then((a) => this.wear(a), () => {});
   }
 
   get ready() {
     return !!this.actor;
   }
 
-  private wear(tpl: ModelTemplate) {
-    if (this.disposed) return;
-    const a = new ModelActor(tpl, 1, 1, COAT);
+  private wear(a: BeastActor) {
+    if (this.disposed) return a.dispose();
     a.fit(STEED_HEIGHT);
     this.group.add(a.root);
     this.actor = a;
-    this.back = a.node("Back") ?? a.node("Torso");
+    this.back = a.node("seat");
   }
 
   /** Pose the horse for a ground speed (m/s) and keep the saddle on its back. */
   update(dt: number, speed: number) {
     const a = this.actor;
     if (!a) return;
-    if (speed > STEED_SPEED.trot * 0.9) a.pose("Gallop", dt, undefined, Math.max(0.7, speed / 8.5));
-    else if (speed > 0.3) a.pose("Walk", dt, undefined, Math.max(0.6, speed / 2.4));
-    else a.pose("Idle", dt, undefined, 1, 5);
+    a.drive(speed);
+    a.pose("Idle", dt);
     if (this.back) {
       this.group.updateMatrixWorld(true);
       this.back.getWorldPosition(this.tmp);
