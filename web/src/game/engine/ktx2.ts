@@ -17,18 +17,27 @@ let size = "1k";
 const stats = { enabled: false, size, loaded: [] as string[], failed: [] as string[] };
 
 export function initKtx2(renderer: THREE.WebGLRenderer, quality: string) {
-  if (!ff("ktx2")) return;
   size = quality === "low" ? "512" : "1k";
-  stats.enabled = true;
+  stats.enabled = ff("ktx2");
   stats.size = size;
   // the transcoder is part of the build (vite.config.ts writes it to /basis/), never fetched from another host
-  ktx2Ready = import("three/examples/jsm/loaders/KTX2Loader.js")
-    .then(({ KTX2Loader }) => {
-      ktx2 = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer);
-      return ktx2;
-    })
-    .catch(() => null);
+  // Basis support is always initialised: any model with embedded KTX2 textures (KHR_texture_basisu)
+  // needs the decoder whether or not the atlas feature flag is on. The flag gates only the
+  // atlas replacement in ktx2Plugin below. Without this, a KTX2-embedded model loads its
+  // textures as regular images and the browser reports "Couldn't load texture blob:..." —
+  // which is what the market stall did in the #96 browser smoke test (flag off, stall embedded KTX2).
+  if (!ktx2Ready) {
+    ktx2Ready = import("three/examples/jsm/loaders/KTX2Loader.js")
+      .then(({ KTX2Loader }) => {
+        ktx2 = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer);
+        return ktx2;
+      })
+      .catch(() => null);
+  }
 }
+
+/** The Basis decoder for embedded KTX2 textures, or null when never initialised (no renderer yet). */
+export const basisLoader = () => (ktx2 ? Promise.resolve(ktx2) : ktx2Ready ?? Promise.resolve(null));
 
 export const ktx2Stats = () => ({ ...stats, loaded: [...stats.loaded], failed: [...stats.failed] });
 
@@ -43,6 +52,9 @@ type SamplerDef = { magFilter?: number; minFilter?: number; wrapS?: number; wrap
 
 /** The GLTFLoader plugin for one model, or undefined when KTX2 is off or the model has no KTX2 textures. */
 export function ktx2Plugin(modelUrl: string): ((parser: GLTFParser) => GLTFLoaderPlugin) | undefined {
+  // Atlas replacement is opt-in (flag off until accepted); embedded KTX2 still decodes
+  // via basisLoader() in models.ts, so this gate no longer strands KTX2-embedded models.
+  if (!ff("ktx2")) return undefined;
   const entry = KTX2_MANIFEST[modelUrl.replace(/^\//, "")];
   if ((!ktx2 && !ktx2Ready) || !entry) return undefined;
   return (parser) => ({
