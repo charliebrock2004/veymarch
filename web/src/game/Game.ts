@@ -329,7 +329,10 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
   // ------------------------------------------------------------ renderer and scene
   const isTouch = matchMedia("(pointer: coarse)").matches;
-  let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || (isTouch ? "medium" : "high");
+  // First run starts on Low: the title screen renders the full Hearthfen
+  // scene, and High by default saturates weak GPUs before the player can
+  // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
+  let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || "low";
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
@@ -4783,8 +4786,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       frames = 0;
       fpsT = 0;
     }
-    // keep phones smooth: step graphics down once or twice if play stays under ~24 fps
-    if (mode === "play" && !document.hidden && fade === 0 && !BENCH) {
+    // keep weak hardware smooth: step graphics down once or twice if the
+    // frame rate stays under ~24 fps. This used to run in play only, so the
+    // title screen — which renders the full Hearthfen scene — could saturate
+    // a weak GPU with no way down (playtest blocker #11 / M2).
+    if ((mode === "play" || mode === "title" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -5047,6 +5053,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "BracketRight") { build("next"); return; }
       if (e.code === "BracketLeft") { build("previous"); return; }
       if (e.code === "Escape") { build("toggle"); return; }
+    }
+    // Menu screens (title / character create / boot): let the browser handle
+    // Tab, Enter and Space natively so menu buttons can be focused and
+    // activated with the keyboard. The game bindings below (Tab = bag,
+    // Space = dodge, Enter = wake-on-death) only make sense in play, and
+    // swallowing Tab here is what made every menu button unreachable by
+    // keyboard (playtest blocker #11). Native activation needs a focused
+    // button; the menu's first button is auto-focused in App.tsx.
+    if (mode === "title" || mode === "create" || mode === "loading") {
+      if (e.code === "Tab" || e.code === "Enter" || e.code === "Space") return;
     }
     keys.add(e.code);
     if (e.code === "KeyJ") press("attackDown");
