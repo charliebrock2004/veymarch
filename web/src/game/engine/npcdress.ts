@@ -111,7 +111,10 @@ const HIDDEN_STOCK = /_(Hat|BearHat|BearPelt|Backpack|Goggles|Quiver|Helmet|Cape
 export function dressNpc(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
   // flag `gobkit`: a Gobkit body where the renderer can decode its atlas; any failure falls through to the KayKit bodies
   if (detail > 0 && renderer && ff("gobkit")) {
-    return body2(URL_G[plan.gob]).then((body) => dressG(plan, body)).catch(() => dressNpcKayKit(plan, look, detail));
+    return body2(URL_G[plan.gob]).then((body) => dressG(plan, body)).catch((e) => {
+      console.error("gobkit body failed, wearing the KayKit body:", plan.gob, e);
+      return dressNpcKayKit(plan, look, detail);
+    });
   }
   return dressNpcKayKit(plan, look, detail);
 }
