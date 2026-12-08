@@ -407,6 +407,44 @@ export class ModelActor {
     return this;
   }
 
+  /** Body build: widens (or narrows) the actor across the shoulders, leaving height alone. Hand-held items scale by `heldScale`. */
+  width(w: number) {
+    const s = this.root.scale.y;
+    this.root.scale.set(s * w, s, s * (1 + (w - 1) * 0.6));
+    return this;
+  }
+
+  private build = new Map<THREE.Object3D, number>();
+  private handNet = 1;
+
+  /**
+   * Retunes the stock chibi frame toward adult proportions: longer legs and arms, smaller hands. Bone scales are
+   * re-applied after every mixer step because the clips key some of them. `legs` > 1 raises the hips, so call
+   * before `fit`-style sizing is decided (the actor's height grows by about `(legs - 1) * 0.45`).
+   */
+  proportions(p: { legs?: number; arms?: number; hands?: number }) {
+    const set = (re: RegExp, k: number) => {
+      if (k === 1) return;
+      this.root.traverse((o) => {
+        if ((o as THREE.Bone).isBone && re.test(o.name)) this.build.set(o, k);
+      });
+    };
+    // a bone's scale carries to everything below it, so the chain is scaled once at its root and the end is set back
+    const legs = p.legs ?? 1, arms = p.arms ?? 1, hands = p.hands ?? 1;
+    this.handNet = hands;
+    set(/^upperleg\.[lr]$/, legs);
+    set(/^foot\.[lr]$/, 1 / legs);
+    set(/^upperarm\.[lr]$/, arms);
+    set(/^hand\.[lr]$/, hands / arms);
+    return this;
+  }
+
+  /** The scale to give an item parented in a hand so it keeps its authored size. */
+  get heldScale() {
+    // the hand slot is a child of the hand bone, so smaller hands would shrink what they hold
+    return 1 / (this.root.scale.y * this.handNet);
+  }
+
   /** Fit the model's bind-pose height to `h` metres. */
   fit(h: number) {
     this.root.scale.setScalar(1);
@@ -469,6 +507,7 @@ export class ModelActor {
     }
     this.mixer.update(dt);
     if (this.head && this.headScale !== 1) this.head.scale.setScalar(this.headScale);
+    for (const [bone, k] of this.build) bone.scale.setScalar(k);
   }
 
   flash(on: boolean) {
@@ -532,6 +571,10 @@ export function loadAdventurer(url: string): Promise<[ModelTemplate, ModelTempla
   return Promise.all([loadModel(url), loadModel(ADV_ANIMS)]);
 }
 
+/** The player's adult retune of the stock KayKit frame: smaller head and hands, longer legs and arms (height kept at 1.78 m). */
+const PLAYER_BUILD = { head: 0.48, legs: 1.18, arms: 1.1, hands: 0.82, height: 1.08 };
+/** Shoulder width by body type (slim, average, broad): grounded adult proportions rather than one stock frame. */
+const BUILD = [0.95, 1, 1.08];
 const HEADS: Record<string, string> = { tied: ADV.rogue, short: ADV.knight, long: ADV.barbarian, bald: ADV.mage };
 type Worn = Partial<Record<"head" | "chest" | "hands" | "legs" | "feet", string>>;
 
@@ -550,7 +593,7 @@ export function dressAdventurer(body: number, col: { skin: number; hair: number;
   const head = (!hooded && col.hairStyle && HEADS[col.hairStyle]) || "";
   limbs.push([head, /_Head(_Hooded)?$/, undefined]);
   return Promise.all([loadAdventurer(url), ...limbs.map(([u]) => (u && u !== url ? loadModel(u) : Promise.resolve<ModelTemplate | null>(null)))] as const).then(([[tpl, anim], ...donors]) => {
-    const a = new ModelActor(tpl, 1.78 / ADV_HEIGHT, ADV_HEAD, chest === "bk" ? 0x6a6470 : 0xd8d0c4, anim).emptyHands();
+    const a = new ModelActor(tpl, 1.78 / ADV_HEIGHT / PLAYER_BUILD.height, PLAYER_BUILD.head, chest === "bk" ? 0x6a6470 : 0xd8d0c4, anim).emptyHands();
     a.root.traverse((o) => {
       if (/_(Helmet|Hat)$/.test(o.name)) o.visible = !!worn.head && kit(worn.head) === url;
     });
@@ -559,6 +602,7 @@ export function dressAdventurer(body: number, col: { skin: number; hair: number;
       // a hood replaces the whole head; a hat or helmet sits on it
       if (d) a.graft(d, u === ADV.hooded && i === 0 ? /_Head(_Hooded)?$/ : part, st === "bk" ? 0x6a6470 : 0xd8d0c4);
     });
+    a.proportions(PLAYER_BUILD).width(BUILD[body] ?? 1);
     return a.recolour({ skin: col.skin, hair: col.hairStyle === "bald" && !hooded ? col.skin : col.hair, coat: chest ? undefined : col.coat });
   });
 }

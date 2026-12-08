@@ -1036,7 +1036,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       heldMain = weaponModel(w.id);
       measureBlade(heldMain);
       if (playerActor?.handR) {
-        const k = 1 / playerActor.root.scale.x;
+        const k = playerActor.heldScale;
         heldMain.scale.multiplyScalar(k);
         bladeBase.multiplyScalar(k);
         bladeTip.multiplyScalar(k);
@@ -1053,7 +1053,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       heldOff.rotation.set(0, Math.PI / 2, 0);
       heldOff.position.set(0.06, 0.05, -0.1);
       if (playerActor?.handL) {
-        heldOff.scale.multiplyScalar(1 / playerActor.root.scale.x);
+        heldOff.scale.multiplyScalar(playerActor.heldScale);
         heldOff.position.set(0, 0, 0);
         playerActor.handL.add(heldOff);
       } else playerRig.bones.foreL.add(heldOff);
@@ -1170,7 +1170,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     belt?.parent?.remove(belt);
     belt = new THREE.Group();
     belt.name = "mark_belt";
-    belt.scale.setScalar(1 / playerActor.root.scale.x);
+    belt.scale.setScalar(playerActor.heldScale);
     cs.forEach((c, i) => {
       // strung round the shoulders, outside the cloak, so they show from behind as well
       const a = (i / Math.max(cs.length, 6)) * Math.PI * 2 + Math.PI;

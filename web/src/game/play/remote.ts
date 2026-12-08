@@ -96,7 +96,7 @@ export class RemotePlayer {
   }
 
   private gear(n: NetPlayer) {
-    const k = this.actor ? 1 / this.actor.root.scale.x : 1;
+    const k = this.actor ? this.actor.heldScale : 1;
     if (n.w !== this.weapon) {
       this.weapon = n.w;
       if (this.held) this.held.parent?.remove(this.held);
