@@ -28,3 +28,9 @@ SHA-256: `9cd21b7c45380368a87fe6a0251461faae5dd94a81b9d570762a74972d553f12`.
 | threejs-procedural-animals | https://github.com/majidmanzarpour/threejs-procedural-animals | MIT (verified from vendored `web/src/game/vendor/procedural-animals/LICENSE`) | `c95ae49` | Vendored under `web/src/game/vendor/procedural-animals/`; adapter at `web/src/game/play/procedural-animals.ts` |
 
 The library is shipped from the vendored source at commit `c95ae49`. The game uses medium quality for the dog companion and crowd quality for wildlife; the high tier is not used.
+
+## Artwork handover — mobs (Gobkit)
+
+| Source | Source URL | Licence | Where used |
+| --- | --- | --- | --- |
+| Gobkit free character / creature packs (BoarHelmSpearman, OrcShieldBearer, WerewolfCaptain, WolfQueen, Bloodiron Knight, Sheet Ghost, Stitched Brute, Tomb Mummy, Minion) | https://gobkit.com/freebies | CC0-1.0 (public-domain dedication; no attribution required, credited here anyway) | `web/public/models/shared_mob_*_a.glb`, drawn by `web/src/game/play/gobkit.ts` / `play/mobs.ts`. Exact per-model pack not recorded; originals under `Docs/art/handover/mobs/`. Rebuilt by `web/scripts/build-mob-models.mjs` (renamed, colour atlas PNG → KTX2) |
