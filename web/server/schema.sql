@@ -1792,6 +1792,26 @@ begin
   return jsonb_build_object('zone', v_m.zone, 'x', v_m.x, 'z', v_m.z);
 end $$;
 
+-- Resting at a shrine mends the character, every visit. Standing by it is enough (found now or earlier),
+-- so the heal is saved before the first-visit flag lands and the next heartbeat cannot clamp it.
+create or replace function vm_shrine_rest(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_shrine text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_t vm_shrines;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  select * into v_t from vm_shrines where id = p_shrine;
+  if not found then raise exception 'Unknown shrine'; end if;
+  select * into v_m from vm_members
+    where world_id = p_world and character_id = p_char and left_at is null
+      and last_seen > now() - interval '40 seconds' for update;
+  if not found then raise exception 'Not active in this world'; end if;
+  if v_m.zone <> v_t.zone or v_m.x is null or vm_dist(v_m.x, v_m.z, v_t.x, v_t.z) > 6 + 8 then raise exception 'Too far away'; end if;
+  perform vm_lock_char(p_char);
+  update vm_characters set hp = max_hp, last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now()
+    where id = p_char;
+  return jsonb_build_object('hp', (select hp from vm_characters where id = p_char));
+end $$;
+
 -- ------------------------------------------------------------------ data fixes (idempotent)
 -- Health and breath follow the level (once the level table is seeded; entering a world also does this).
 update vm_characters set max_hp = 100 + 9 * (vm_level_of(xp) - 1),
@@ -1804,7 +1824,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_mine','vm_claim_runner','vm_peer_sessions'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

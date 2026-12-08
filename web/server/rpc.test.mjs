@@ -1148,6 +1148,44 @@ test("B8 quests: reach with a radius, level steps, skip-ahead, start flags, doub
   assert.equal(count(c1.items, "mat_bone"), count(c0.items, "mat_bone") + 2);
 });
 
+test("shrine rest heals on every visit, for known and newly found shrines, and needs standing by it", async () => {
+  const s = await setup("Pilgrim2");
+  const rest = (id) => call("vm_shrine_rest", { ...s.args, p_shrine: id });
+  const max = s.c.max_hp;
+  const hv = SHRINES.find((x) => x.id === "harrenvale");
+  const beatAt = (zone, x, z, hp) => call("vm_heartbeat", { ...s.args, p_x: ZONES[zone].ox + x, p_z: z, p_yaw: 0, p_hp: hp, p_play: 1, p_zone: zone });
+  await assert.rejects(rest("nowhere"), /Unknown shrine/);
+  await assert.rejects(rest("harrenvale"), /Too far/, "no saved position");
+  await place(s.c.id, s.w.id, "over", hv.x, hv.z);
+  await assert.rejects(rest("harrenvale"), /Too far/, "right spot, wrong zone");
+  await place(s.c.id, s.w.id, "kingdom", hv.x + 20, hv.z);
+  await assert.rejects(rest("harrenvale"), /Too far/);
+  // newly found: not yet flagged, still heals, and the discovery flag still lands
+  await place(s.c.id, s.w.id, "kingdom", hv.x + 3, hv.z);
+  await db.exec(`update vm_characters set hp = 20, last_hp_at = clock_timestamp() where id = '${s.c.id}'`);
+  assert.equal((await rest("harrenvale")).hp, max);
+  assert.equal((await me(s)).hp, max);
+  assert.equal((await call("vm_member_flag", { ...s.args, p_flag: "sh_harrenvale" })).flags.sh_harrenvale, true);
+  assert.equal((await beatAt("kingdom", hv.x + 3, hv.z, max)).ok, true);
+  assert.equal((await me(s)).hp, max, "the next heartbeat keeps the heal");
+  // known shrine, repeat visits heal again
+  for (const hp of [35, 12]) {
+    await db.exec(`update vm_characters set hp = ${hp}, last_hp_at = clock_timestamp() where id = '${s.c.id}'`);
+    await rest("harrenvale");
+    assert.equal((await me(s)).hp, max);
+  }
+  // the Hearthfen shrine is known to everyone
+  const hf = SHRINES.find((x) => x.id === "hearthfen");
+  await place(s.c.id, s.w.id, "over", hf.x, hf.z);
+  await db.exec(`update vm_characters set hp = 50, last_hp_at = clock_timestamp() where id = '${s.c.id}'`);
+  await rest("hearthfen");
+  assert.equal((await me(s)).hp, max);
+  // a stale member cannot rest
+  await place(s.c.id, s.w.id, "over", hf.x, hf.z, {});
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${s.c.id}'`);
+  await assert.rejects(rest("hearthfen"), /not active/i);
+});
+
 test("B9 shrines are found by standing at them; travel runs between found shrines", async () => {
   const s = await setup("Pilgrim");
   const shrine = (id) => SHRINES.find((x) => x.id === id);
