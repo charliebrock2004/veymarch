@@ -1050,6 +1050,7 @@ test("B7 quests: start rules, steps checked by the server, rewards paid exactly 
   r = await quest("q_wolves", "step");
   assert.equal(r.step, 1);
   const leather = count(r.items, "mat_leather");
+  await place(s.c.id, s.w.id, "over", -1.8, 27.5);
   r = await quest("q_wolves", "step");
   assert.equal(r.done, true);
   assert.equal(count(r.items, "mat_leather"), leather + 2);
@@ -1131,6 +1132,7 @@ test("B8 quests: reach with a radius, level steps, skip-ahead, start flags, doub
   // the kill baseline is taken when a kill step begins, not when the quest starts
   await place(s.c.id, s.w.id, "mire", 0, 140);
   await quest("q_causeway", "step");
+  await place(s.c.id, s.w.id, "mire", -46.6, 64);
   await quest("q_causeway", "step");
   await give(s.c.id, "herb_rotcap", 3);
   await loot(s, "md1");
@@ -1146,6 +1148,40 @@ test("B8 quests: reach with a radius, level steps, skip-ahead, start flags, doub
   const c1 = await me(s);
   assert.equal(c1.crowns, c0.crowns + 50);
   assert.equal(count(c1.items, "mat_bone"), count(c0.items, "mat_bone") + 2);
+});
+
+test("B8b quests: a talk step needs standing by the NPC", async () => {
+  const s = await setup("Listener");
+  const quest = (op) => call("vm_quest", { ...s.args, p_quest: "t_talk", p_op: op });
+  const define = (npc) => db.pg.query("insert into vm_quests (id, def) values ('t_talk', $1::jsonb) on conflict (id) do update set def = excluded.def",
+    [JSON.stringify({ id: "t_talk", name: "t_talk", requires: [], level: 1, steps: [{ k: "talk", npc }], rewards: { xp: 0, crowns: 0, items: [] } })]);
+  await define("sera");
+  await quest("start");
+  await place(s.c.id, s.w.id, "over", 40, 60);
+  await assert.rejects(quest("step"), /not yet/, "far away");
+  await place(s.c.id, s.w.id, "kingdom", -1.8, 27.5);
+  await assert.rejects(quest("step"), /not yet/, "the right spot in the wrong zone");
+  await place(s.c.id, s.w.id, "over", -1.8, 27.5);
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${s.c.id}'`);
+  await assert.rejects(quest("step"), /not yet/, "a stale position");
+  // mid-leg between Edda's stops (10.8,17.2) and (-1.4,-3.2): 11.9 from both, on the path
+  await define("v2");
+  await db.exec(`update vm_characters set quests = quests - 't_talk' where id = '${s.c.id}'`);
+  await quest("start");
+  await place(s.c.id, s.w.id, "over", 4.7, 7);
+  assert.equal((await quest("step")).done, true);
+  await define("sera");
+  await db.exec(`update vm_characters set quests = quests - 't_talk' where id = '${s.c.id}'`);
+  for (const [x, z] of [[-1.8, 27.5], [-8.5, 20.5]]) {
+    await quest("start");
+    await place(s.c.id, s.w.id, "over", x, z);
+    assert.equal((await quest("step")).done, true);
+    await db.exec(`update vm_characters set quests = quests - 't_talk' where id = '${s.c.id}'`);
+  }
+  await define("x");
+  await quest("start");
+  await place(s.c.id, s.w.id, "over", 40, 60);
+  assert.equal((await quest("step")).done, true, "an NPC with no patrol is not checked");
 });
 
 test("shrine rest heals on every visit, for known and newly found shrines, and needs standing by it", async () => {
@@ -1623,6 +1659,7 @@ test("Act I: Edda's mission starts for both players and pays both once after the
   assert.equal((await questOf(a, id)).s, 2);
   const before = await Promise.all([me(a), me(b)]);
   await db.pg.query("update vm_characters set quests = jsonb_set(quests, array[$1, 'at'], '0') where id = $2", [id, a.c.id]);
+  await place(a.c.id, a.w.id, "over", 15.5, 14.6);
   assert.equal((await q(a, id, "step")).done, true);
   await assert.rejects(q(b, id, "step"), /done/i);
   for (const [i, s] of [a, b].entries()) {
@@ -1691,6 +1728,7 @@ test("GP-quests: both players' kills count for both, the step passes for both, a
   assert.equal((await questOf(a, "q_wolves")).done, false);
   await db.exec(`update vm_characters set quests = jsonb_set(quests, '{q_wolves,at}', '0') where id = '${b.c.id}'`);
   // both report the talk at once: one passes it for the party, the other finds it done
+  for (const s of [a, b]) await place(s.c.id, a.w.id, "over", -1.8, 27.5);
   const both = await Promise.allSettled([q(a, "q_wolves", "step"), q(b, "q_wolves", "step")]);
   assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
   assert.match(both.find((x) => x.status === "rejected").reason.message, /done/);
@@ -1752,6 +1790,7 @@ test("GP-quests: a late joiner receives the mission at the party's step", async 
   assert.deepEqual(s.got, ["q_wolves"]);
   assert.equal(s.character.quests.q_wolves.s, 1);
   const pre = await me(b);
+  await place(a.c.id, a.w.id, "over", -1.8, 27.5);
   const r = await q(a, "q_wolves", "step");
   assert.equal(r.done, true);
   assert.equal(r.party, 1);
@@ -1771,6 +1810,7 @@ test("Harrenvale: a party clears A Fair Toll and earns one reward per member", a
   }
   assert.equal((await q(a, id, "start")).party, 1);
   assert.deepEqual(await questOf(b, id), { s: 0, b: 0, done: false });
+  await place(a.c.id, a.w.id, "kingdom", -38.4, 4.4);
   assert.equal((await q(a, id, "step")).step, 1);
   assert.equal((await questOf(b, id)).s, 1);
   await assert.rejects(q(a, id, "step"), /not yet/i);
@@ -1779,6 +1819,7 @@ test("Harrenvale: a party clears A Fair Toll and earns one reward per member", a
   assert.equal((await loot(b, "kb7")).shared, 1);
   assert.equal((await q(a, id, "step")).step, 2);
   const before = await Promise.all([me(a), me(b)]);
+  await place(a.c.id, a.w.id, "kingdom", -8.6, 8.6);
   const result = await q(a, id, "step");
   assert.equal(result.done, true);
   assert.equal(result.party, 1);
