@@ -875,14 +875,14 @@ test("B5 bosses: the arena, damage by level, health by fighters, rewards once to
   await at(d, 0, 8);
   await db.exec(`update vm_boss_hits set at = at - interval '20 seconds' where world_id = '${a.w.id}'`);
   boss = await call("vm_boss_reset", { ...a.args, p_boss: "boe" });
-  assert.deepEqual(boss.boe, { hp: bossHp(boe, 4), max: bossHp(boe, 4), dead: false, fight: 2 });
+  assert.deepEqual(noRoster(boss.boe), { hp: bossHp(boe, 4), max: bossHp(boe, 4), dead: false, fight: 2 });
   // ...then two (c and d walk off); and an empty arena counts as one
   await at(c, 0, -80);
   await at(d, 0, -60);
   boss = await call("vm_boss_reset", { ...a.args, p_boss: "boe" });
-  assert.deepEqual(boss.boe, { hp: bossHp(boe, 2), max: bossHp(boe, 2), dead: false, fight: 3 });
+  assert.deepEqual(noRoster(boss.boe), { hp: bossHp(boe, 2), max: bossHp(boe, 2), dead: false, fight: 3 });
   boss = await call("vm_boss_reset", { ...a.args });
-  assert.deepEqual(boss.cookie, { hp: bossHp(BOSSES.cookie, 1), max: bossHp(BOSSES.cookie, 1), dead: false, fight: 2 }, "p_boss defaults to Cookie");
+  assert.deepEqual(noRoster(boss.cookie), { hp: bossHp(BOSSES.cookie, 1), max: bossHp(BOSSES.cookie, 1), dead: false, fight: 2 }, "p_boss defaults to Cookie");
   // fight 3: c lands a blow and walks away; d never swings and stands far off; b watches from the arena
   await at(c, -2, 0);
   r = await hit(c);
@@ -1413,6 +1413,11 @@ test("modifiers: the enchanter sets one for its price; uniques and the wrong kin
 });
 
 // ------------------------------------------------------------------ MP-T3: every party size, against today's SQL
+/** A boss as the client sees it, without the diagnostic roster captured at reset (#59). */
+function noRoster({ roster, ...boss }) {
+  return boss;
+}
+
 /** A fresh world with `n` characters standing in Boe's arena, saved a moment ago. */
 async function party(n) {
   const boe = BOSSES.boe;
@@ -1427,16 +1432,26 @@ async function party(n) {
 for (const n of [1, 2, 3, 4]) {
   test(`MP-T3 vm_boss_reset sizes the pool for ${n} fighter${n > 1 ? "s" : ""}`, async () => {
     const boe = BOSSES.boe;
-    const { lead } = await party(n);
+    const { lead, all } = await party(n);
     const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
     // each fighter past the first adds `scale` of the base (not times n)
     const want = Math.round(boe.hp * (1 + boe.scale * (n - 1)));
     assert.equal(want, [720, 1152, 1584, 2016][n - 1], "the multiplier itself: 1, 1.6, 2.2, 2.8");
     assert.equal(bossHp(boe, n), want, "the client's bossHp agrees with the table");
-    assert.deepEqual(boss.boe, { hp: want, max: want, dead: false, fight: 2 });
+    assert.deepEqual(noRoster(boss.boe), { hp: want, max: want, dead: false, fight: 2 });
+    // the roster records exactly who was counted for the pool
+    const spots = [[3, 0], [5, 5], [-2, 0], [0, 8]];
+    const roster = boss.boe.roster;
+    assert.equal(roster.length, n, "one roster entry per counted fighter");
+    assert.deepEqual(roster.map((r) => r.character), all.map((w) => w.c.id).sort(), "the party's characters");
+    for (const [i, who] of all.entries()) {
+      const r = roster.find((e) => e.character === who.c.id);
+      assert.deepEqual([r.zone, r.x, r.z], ["kennel", ZONES.kennel.ox + boe.x + spots[i][0], boe.z + spots[i][1]], "fighter " + (i + 1));
+      assert.ok(r.last_seen, "last_seen is captured");
+    }
     if (n === 1) assert.equal(boss.boe.max, boe.hp, "the solo pool is the base health exactly");
     // the other bosses are untouched by Boe's reset
-    assert.deepEqual(boss.cookie, { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 });
+    assert.deepEqual(noRoster(boss.cookie), { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 });
   });
 
   test(`MP-T3 vm_boss_hit prices each blow the same with ${n} fighter${n > 1 ? "s" : ""}`, async () => {
@@ -1489,10 +1504,15 @@ test("MP-T3 a fifth body in the arena does not grow the pool past four, and one 
   await place(fifth.c.id, lead.w.id, "kennel", boe.x - 4, boe.z + 4);
   let boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
   assert.equal(boss.boe.max, bossHp(boe, 4));
+  assert.equal(boss.boe.roster.length, 4);
   // 21 s without a heartbeat: no longer a fighter
   await db.exec(`update vm_members set last_seen = now() - interval '21 seconds' where character_id = '${all[1].c.id}'`);
   boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
-  assert.deepEqual(boss.boe, { hp: bossHp(boe, 3), max: bossHp(boe, 3), dead: false, fight: 3 });
+  assert.deepEqual(noRoster(boss.boe), { hp: bossHp(boe, 3), max: bossHp(boe, 3), dead: false, fight: 3 });
+  assert.equal(boss.boe.max, 1584);
+  assert.equal(boss.boe.roster.length, 3, "the roster matches the counted pool");
+  assert.ok(!boss.boe.roster.some((r) => r.character === all[1].c.id), "the stale member is not on the roster");
+  assert.ok(!boss.boe.roster.some((r) => r.character === all[3].c.id), "the member who left is not on the roster");
 });
 
 test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could make is not", async () => {

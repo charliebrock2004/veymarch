@@ -1464,7 +1464,7 @@ end $$;
 -- grows with the fighters standing in the arena: each one past the first adds `scale` of the base.
 create or replace function vm_boss_reset(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_boss text default 'cookie') returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_n int; v_max int;
+declare v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_n int; v_max int; v_roster jsonb;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_def from vm_bosses where id = coalesce(p_boss, 'cookie');
@@ -1475,12 +1475,16 @@ begin
   if coalesce((v_b->>'dead')::boolean, false) then return v_w.boss; end if;
   -- a fight that is still being fought is not reset (a client with stale state may ask)
   if exists (select 1 from vm_boss_hits where world_id = p_world and boss = v_def.id and at > now() - interval '15 seconds') then return v_w.boss; end if;
-  select count(*)::int into v_n from vm_members m
+  -- the roster is the members counted for the pool, kept on the boss so a flaky pool size can be diagnosed (#59)
+  select count(*)::int,
+         coalesce(jsonb_agg(jsonb_build_object('character', m.character_id, 'zone', m.zone, 'x', m.x, 'z', m.z, 'last_seen', m.last_seen)
+                            order by m.character_id), '[]'::jsonb)
+    into v_n, v_roster from vm_members m
     where m.world_id = p_world and m.left_at is null and m.zone = v_def.zone and m.x is not null
       and m.last_seen > now() - interval '20 seconds' and vm_dist(m.x, m.z, v_def.x, v_def.z) <= v_def.reach;
   v_n := least(4, greatest(1, v_n));
   v_max := round((v_def.hp * (1 + v_def.scale * (v_n - 1)))::numeric)::int;
-  v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1);
+  v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1, 'roster', v_roster);
   update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world returning * into v_w;
   return v_w.boss;
 end $$;
