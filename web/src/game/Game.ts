@@ -3042,7 +3042,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
-  const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && questContent() < p.chapter;
+  const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
   const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
