@@ -1,5 +1,5 @@
 // Fixed-view screenshots of named NPCs at normal gameplay distance, for before/after comparison.
-//   node scripts/npc-shots.mjs --url http://127.0.0.1:4173/ --out ./npc-shots --tag after [--quality medium]
+//   node scripts/npc-shots.mjs --url http://127.0.0.1:4173/ --out ./npc-shots --tag after [--quality medium] [--gobkit] [--only name,name]
 // NPCs start at the first stop of their route, so each view stands the player a few metres from that stop and faces it.
 // Software WebGL: colours are close to, not identical to, a real GPU. Counts only; never a frame rate.
 import { mkdirSync } from "node:fs";
@@ -25,10 +25,13 @@ const VIEWS = [
   ["street-harrenvale", "kingdom", 0, 14, 0.2, 9, 12],
 ];
 
-const h = await open({ url, width: 1280, height: 720, quality, seed: 7, query: "?bench=1&tier=" + quality });
+const only = arg("only", "").split(",").filter(Boolean);
+const storage = process.argv.includes("--gobkit") ? { "veyrmarch.ff.gobkit": "1" } : {};
+const h = await open({ url, width: 1280, height: 720, quality, seed: 7, storage, query: "?bench=1&tier=" + quality });
 try {
   await h.enter("Shots");
   for (const [name, zone, nx, nz, bearing, dist, hour] of VIEWS) {
+    if (only.length && !only.includes(name)) continue;
     const d = dist * 0.85, px = nx + Math.sin(bearing) * d, pz = nz + Math.cos(bearing) * d;
     const yaw = Math.atan2(nx - px, nz - pz) + 0.5; // the person off to one side, not behind the player's own back
     await h.view(zone, px, pz, yaw, hour);
