@@ -2879,6 +2879,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       respawnShrine = true;
     }
     if (first) void heartbeat().then(() => memberFlag("sh_" + id));
+    if (online) {
+      const o = online;
+      void heartbeat()
+        .then(() => rpc<{ hp: number }>("vm_shrine_rest", { p_shrine: id }))
+        .then((r) => {
+          if (online === o) P.hp = Math.min(P.maxHp, r.hp);
+        })
+        .catch(netError);
+    }
     P.hp = P.maxHp;
     P.mana = P.maxMana;
     P.stam = P.maxStam;
