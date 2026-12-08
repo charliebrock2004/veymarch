@@ -101,3 +101,21 @@ test("every 2.0 body has a 1.0 stand-in for Low, and the stock extras fit the ro
   assert.deepEqual(planNpc(npc("holt", "Blacksmith", { apron: 0x333333, frame: 1.2 })).stock.extras, ["Goggles"]);
   assert.ok(!planNpc(npc("w", "Market trader", { apron: 0x333333 })).props.some((x) => x.kind === "pack"), "a stock backpack replaces the prop one");
 });
+
+test("each role gets a Gobkit body that suits it, and the choice is stable", () => {
+  assert.equal(planNpc(guard).gob, "captain", "a helmeted guard wears the captain");
+  assert.equal(planNpc(npc("g2", "Watch", { armour: {} })).gob, "footman");
+  assert.equal(planNpc(trader).gob, "vendor");
+  assert.equal(planNpc(laundress).gob, "vendor");
+  assert.equal(planNpc(beekeeper).gob, "shepherd");
+  assert.equal(planNpc(elder).gob, "shepherd");
+  assert.equal(planNpc(smith).gob, "militia");
+  assert.equal(planNpc(npc("hunt", "Hunter", { kit: true })).gob, "militia");
+  const keys = new Set(["footman", "captain", "vendor", "militia", "shepherd"]);
+  for (let i = 0; i < 40; i++) {
+    const p = planNpc(npc("villager" + i, "Villager", {}));
+    assert.ok(keys.has(p.gob));
+    assert.ok(p.gob !== "footman" && p.gob !== "captain", "an ordinary villager is not a soldier");
+    assert.equal(planNpc(npc("villager" + i, "Villager", {})).gob, p.gob);
+  }
+});

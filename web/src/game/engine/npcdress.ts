@@ -4,7 +4,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { ADV, ADV_HEIGHT, ModelActor, loadAdventurer, loadModel, poseAdventurer, type ModelTemplate } from "./models";
 import type { DisposeLater } from "./dispose";
-import { shade, type ClassicBody, type NpcPlan, type Prop } from "../play/npcplan";
+import { shade, type ClassicBody, type GobKey, type NpcPlan, type Prop } from "../play/npcplan";
+import { ff } from "../../ui/flags";
 import type { HumanLook } from "./rig";
 
 /**
@@ -18,6 +19,10 @@ import type { HumanLook } from "./rig";
 const URL_OF: Record<ClassicBody, string> = { knight: ADV.knight, rogue: ADV.rogue, hooded: ADV.hooded, barbarian: ADV.barbarian, mage: ADV.mage };
 /** Adventurers 2.0 bodies: KTX2 atlas inside the file, Rig_Medium clips in two files beside them */
 const URL_2: Record<"druid" | "ranger" | "engineer", string> = { druid: "/models/shared_npc_druid_a.glb", ranger: "/models/shared_npc_ranger_a.glb", engineer: "/models/shared_npc_engineer_a.glb" };
+/** Gobkit bodies (CC0), behind the `gobkit` flag: rescaled to metres, KTX2 atlas inside, their own Idle/Walk/Run/Attack/Hit/Death/Special clips */
+const URL_G: Record<GobKey, string> = Object.fromEntries((["footman", "captain", "vendor", "militia", "shepherd"] as const).map((k) => [k, `/models/shared_npc_${k}_a.glb`])) as Record<GobKey, string>;
+/** the Gobkit people are about 2.5 heads tall; standing them at a full adult height would make giants, so they stand a little under */
+export const GOB_HEIGHT = 0.85;
 const ANIM_2 = ["/models/shared_npc_anim_general.glb", "/models/shared_npc_anim_move.glb"];
 
 /** One shared material for every prop: colour comes from vertex colours. Never disposed; it is one small object. */
@@ -104,6 +109,14 @@ const HIDDEN_STOCK = /_(Hat|BearHat|BearPelt|Backpack|Goggles|Quiver|Helmet|Cape
  * canvas, no torso props. `detail` 1: the 2.0 body where the plan has one, and everything.
  */
 export function dressNpc(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
+  // flag `gobkit`: a Gobkit body where the renderer can decode its atlas; any failure falls through to the KayKit bodies
+  if (detail > 0 && renderer && ff("gobkit")) {
+    return body2(URL_G[plan.gob]).then((body) => dressG(plan, body)).catch(() => dressNpcKayKit(plan, look, detail));
+  }
+  return dressNpcKayKit(plan, look, detail);
+}
+
+function dressNpcKayKit(plan: NpcPlan, look: HumanLook, detail: 0 | 1): Promise<Dressed> {
   const two = detail > 0 && renderer && plan.body in URL_2 ? (plan.body as keyof typeof URL_2) : null;
   const dress = two
     ? Promise.all([body2(URL_2[two]), clips2(), colourway(two, plan.colourway)]).then(([body, anim, way]) => dress2(plan, look, two, body, anim, way))
@@ -118,6 +131,29 @@ function stockVisibility(a: ModelActor, plan: NpcPlan) {
     const part = /_([A-Za-z]+)$/.exec(o.name)![1];
     o.visible = part === "Helmet" ? plan.stock.helmet : part === "Cape" ? plan.stock.cape : (plan.stock.extras as string[]).includes(part);
   });
+}
+
+/** Rig_Medium clips are named differently from Gobkit's seven: Idle, Walk, Run, Attack, Hit, Death, Special */
+function poseGob(a: ModelActor, p: NpcPose, dt: number) {
+  switch (p.action) {
+    case "talk": return a.pose("Special", dt, undefined, 0.6, 6);
+    case "cheer": return a.pose("Special", dt, undefined, 1.4, 8);
+    case "hammer": return a.pose("Attack", dt, undefined, 1.1, 16);
+    case "gather":
+    case "sweep": return a.pose("Special", dt, undefined, 0.8, 10);
+  }
+  if (p.move > 1.15) return a.pose("Run", dt, undefined, p.move / 1.45);
+  if (p.move > 0.08) return a.pose("Walk", dt, undefined, Math.max(0.5, p.move * 1.25));
+  a.pose("Idle", dt, undefined, 1, 6);
+}
+
+/** A Gobkit body as it ships: its own face, outfit and held props are part of the mesh, so there is nothing to dress. */
+function dressG(plan: NpcPlan, body: ModelTemplate): Dressed {
+  const a = new ModelActor(body, 1);
+  a.fit(plan.height * GOB_HEIGHT);
+  a.root.scale.x *= plan.width;
+  a.root.scale.z *= plan.depth;
+  return { actor: a, pose: (p, dt) => poseGob(a, p, dt), dispose: () => {} };
 }
 
 function dress2(plan: NpcPlan, look: HumanLook, key: keyof typeof URL_2, body: ModelTemplate, anim: ModelTemplate, way: THREE.Texture): Dressed {

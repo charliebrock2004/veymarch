@@ -60,3 +60,13 @@ Not used, recorded so the decision is not repeated:
   KayKit capes are rigid meshes, and no NPC has a talking face in the 3D scene (portraits stay 2D).
 - Quaternius: no Quaternius asset was added. (Its licence is QAL v1.0, not CC0, and the shipped `animal_*.glb` rows are a
   separate matter for the owner.)
+
+## NPC artwork 02 — Gobkit villagers (flag `gobkit`, off by default)
+
+| Asset/source | Source | Licence | Used in |
+| --- | --- | --- | --- |
+| `web/public/models/shared_npc_{footman,captain,vendor,militia,shepherd}_a.glb` | Gobkit freebies, https://gobkit.com/freebies (footman, knight captain, market vendor, peasant militia, shepherd) | CC0 1.0 | `engine/npcdress.ts`, only with `localStorage veyrmarch.ff.gobkit = "1"` |
+
+Rescaled to metres, seven unused face blendshapes removed (default weights baked in) and the PNG atlas re-encoded to
+KTX2 by `web/scripts/build-npc-gobkit.mjs`. The source files came from branch `muse/artwork-handover-assets`
+(`Docs/art/handover/npc/`). No Quaternius (QAL) asset is used and no AI generation, purchase or subscription was involved.

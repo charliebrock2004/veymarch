@@ -11,6 +11,8 @@ import type { HumanLook } from "../engine/rig";
 
 /** The first five are the KayKit Adventurers 1.0 bodies already in the game; the last three are Adventurers 2.0 (Rig_Medium). */
 export type BodyKey = "knight" | "rogue" | "hooded" | "barbarian" | "mage" | "druid" | "ranger" | "engineer";
+/** Gobkit bodies (CC0), worn only behind the `gobkit` flag: see `gobFor` */
+export type GobKey = "footman" | "captain" | "vendor" | "militia" | "shepherd";
 export type ClassicBody = "knight" | "rogue" | "hooded" | "barbarian" | "mage";
 
 /** the 1.0 body that stands in for a 2.0 one on the Low tier, where the lighter bodies are kept */
@@ -36,6 +38,8 @@ export type PropKind =
 export type Prop = { kind: PropKind; color: number };
 
 export type NpcPlan = {
+  /** the Gobkit body for this person; worn instead of `body` when the `gobkit` flag is on (Medium and High) */
+  gob: GobKey;
   /** the body mesh and rig this NPC wears */
   body: BodyKey;
   /** the 1.0 body worn instead on the Low tier */
@@ -73,6 +77,21 @@ const sat = (c: number) => Math.max((c >> 16) & 255, (c >> 8) & 255, c & 255) - 
 export function shade(c: number, k: number) {
   const f = (v: number) => clamp(Math.round(v * k), 0, 255);
   return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
+}
+
+/**
+ * Which of the five Gobkit people suits a role: the guard's captain or footman, a trader's vendor, a field or water
+ * worker's militia peasant, and the old, healers and keepers of animals the shepherd. Everyone else varies by id.
+ */
+export function gobFor(def: PlanInput): GobKey {
+  const text = (def.role + " " + def.id).toLowerCase();
+  const L = def.look;
+  if (/captain|sergeant|reeve|marshal/.test(text) || (L.armour && L.armour.head)) return "captain";
+  if (L.armour || /guard|watch|soldier/.test(text)) return "footman";
+  if (/trader|peddl|merchant|vendor|market|stall|innkeep|shopkeep|baker|laund/.test(text)) return "vendor";
+  if (/shepherd|herd|bee|gammer|widow|elder|^old |old |mother|infirm|sister|brother|herb/.test(text) || (lum(L.hair) > 150 && sat(L.hair) < 40)) return "shepherd";
+  if (/farmer|hunter|carter|fisher|net|eel|boat|smith|wright|miner|mender|labour/.test(text) || L.kit) return "militia";
+  return (["militia", "vendor", "shepherd", "militia"] as const)[hash(def.id) % 4];
 }
 
 const HEAD_BY_STYLE: Record<HumanLook["hairStyle"], ClassicBody | null> = { short: "knight", tied: "rogue", long: "barbarian", bald: "mage", hood: null };
@@ -133,6 +152,7 @@ export function planNpc(def: PlanInput): NpcPlan {
   }
 
   return {
+    gob: gobFor(def),
     body,
     lowBody,
     head,
