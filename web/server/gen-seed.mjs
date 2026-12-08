@@ -59,12 +59,59 @@ for (const b of Object.values(BOSSES)) {
   zone(b.zone, b.id);
   for (const [id] of b.rewards) item(id, b.id);
 }
+// NPC patrols: the NPC tables sit beside rendering code that does not load outside a browser
+// (see src/game/play/npcs.test.ts), so read them as text. A stop is S(x, z, ...) in the zone
+// files (already world x: the file adds its zone origin) or { x, z } in play/npcs.ts (zone
+// 'over', origin 0); night is "stay", { x, z }, or H(x, z). A table or NPC I cannot read
+// fails the seed rather than seeding a patrol with a hole in it.
+const here = dirname(fileURLToPath(import.meta.url));
+const bracketed = (src, from) => {
+  let d = 0;
+  for (let i = from; i < src.length; i++) {
+    if (src[i] === "[") d++;
+    else if (src[i] === "]" && --d === 0) return src.slice(from, i + 1);
+  }
+  return null;
+};
+const npcDefs = [];
+for (const [file, tables] of [
+  ["../src/game/play/npcs.ts", ["NPCS", "VOSS_NPCS"]],
+  ["../src/game/world/zones/kingdom_npcs.ts", ["BASE"]],
+  ["../src/game/world/zones/mire_npcs.ts", ["MIRE_NPCS"]],
+  ["../src/game/world/zones/waste.ts", ["WASTE_NPCS"]],
+]) {
+  const src = readFileSync(join(here, file), "utf8");
+  for (const table of tables) {
+    const at = src.search(new RegExp(`\\b${table}\\b[^=]*= \\[`));
+    if (at < 0) { problems.push(`${file}: cannot find NPC table ${table}`); continue; }
+    const open = at + src.slice(at).search(/= \[/) + 2;
+    const body = bracketed(src, open);
+    if (!body) { problems.push(`${file}: cannot read NPC table ${table}`); continue; }
+    const ids = [...body.matchAll(/id: "([a-z0-9_]+)"/g)];
+    for (let k = 0; k < ids.length; k++) {
+      const chunk = body.slice(ids[k].index, ids[k + 1]?.index);
+      const zone = chunk.match(/zone: "([a-z_]+)"/)?.[1] ?? "over";
+      const ox = ZONES[zone]?.ox ?? 0;
+      const stopsAt = chunk.search(/stops: \[/);
+      const stopsText = stopsAt < 0 ? "" : bracketed(chunk, chunk.indexOf("[", stopsAt));
+      const stops = [...(stopsText ?? "").matchAll(/S\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)|x:\s*(-?[\d.]+)\s*,\s*z:\s*(-?[\d.]+)/g)]
+        .map((m) => (m[1] === undefined ? { x: +m[3], z: +m[4] } : { x: +m[1] + ox, z: +m[2] }));
+      const nightH = chunk.match(/night:\s*H\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/);
+      const nightLit = chunk.match(/night:\s*\{\s*x:\s*(-?[\d.]+)\s*,\s*z:\s*(-?[\d.]+)\s*\}/);
+      const night = nightH ? { x: +nightH[1] + ox, z: +nightH[2] } : nightLit ? { x: +nightLit[1], z: +nightLit[2] } : null;
+      if (!stops.length) problems.push(`${file}: NPC ${ids[k][1]} has no stops I can read`);
+      npcDefs.push({ id: ids[k][1], zone, stops, night });
+    }
+  }
+}
+const npcIds = new Set(npcDefs.map((n) => n.id));
 const questIds = new Set(QUESTS.map((q) => q.id));
 for (const q of QUESTS) {
   for (const r of q.requires) if (!questIds.has(r)) problems.push(`${q.id}: requires unknown quest ${r}`);
   for (const [id] of q.rewards.items) item(id, q.id);
   for (const s of q.steps) {
     if ((s.k === "have" || s.k === "give") && s.item) for (const id of s.item.split("|")) item(id, q.id);
+    if (s.k === "talk" && !npcIds.has(s.npc)) problems.push(`${q.id}: talk step with unknown NPC ${s.npc}`);
     if (s.k === "reach") zone(s.zone, q.id);
     if (s.k === "boss" && !BOSSES[s.boss]) problems.push(`${q.id}: unknown boss ${s.boss}`);
   }
@@ -155,6 +202,15 @@ const portalSql = (ps) => upsertSql("vm_portals", ["id", "from_zone", "x", "z", 
   ps.map((p) => [p.id, p.from, wx(p.from, p.x), p.z, p.r, p.to, wx(p.to, p.tx), p.tz, p.flag ?? null]));
 out.push(portalSql(PORTALS));
 upsert("vm_shrines", ["id", "zone", "x", "z"], ["id"], SHRINES.map((s) => [s.id, s.zone, wx(s.zone, s.x), s.z]));
+
+// NPC stop and night positions are already world positions (the zone files add the origin)
+const npcLegs = npcDefs.flatMap((n) => {
+  const z = n.zone ?? "over";
+  const legs = n.stops.map((a, i) => { const b = n.stops[(i + 1) % n.stops.length]; return [n.id, z, a.x, a.z, b.x, b.z]; });
+  if (n.night && n.night !== "stay") legs.push([n.id, z, n.night.x, n.night.z, n.night.x, n.night.z]);
+  return legs;
+});
+upsert("vm_npc_paths", ["npc", "zone", "x1", "z1", "x2", "z2"], ["npc", "zone", "x1", "z1", "x2", "z2"], npcLegs);
 
 upsert("vm_bosses", ["id", "name", "zone", "x", "z", "r", "reach", "hp", "scale", "xp", "crowns", "rewards", "flag"], ["id"],
   Object.values(BOSSES).map((b) => [b.id, b.name, b.zone, wx(b.zone, b.x), b.z, b.r, b.reach, b.hp, b.scale, b.xp, b.crowns, json(b.rewards), b.flag]));

@@ -181,6 +181,9 @@ create table if not exists vm_portals (
   to_zone text not null, tx real not null, tz real not null, flag text
 );
 create table if not exists vm_shrines (id text primary key, zone text not null, x real not null, z real not null);
+-- the ground each NPC walks (one row per leg of the patrol, plus the night spot as a degenerate leg), in world positions
+create table if not exists vm_npc_paths (npc text not null, zone text not null, x1 real not null, z1 real not null, x2 real not null, z2 real not null,
+  primary key (npc, zone, x1, z1, x2, z2));
 create table if not exists vm_mob_kinds (kind text primary key, xp int not null);
 create table if not exists vm_bosses (
   id text primary key, name text not null, zone text not null, x real not null, z real not null, r real not null, reach real not null,
@@ -205,7 +208,7 @@ declare t text;
 begin
   foreach t in array array['vm_item_defs','vm_recipes','vm_recipe_inputs','vm_trades','vm_trade_inputs','vm_loot','vm_mob_spawns','vm_nodes','vm_caches','vm_config',
                            'vm_players','vm_characters','vm_items','vm_worlds','vm_members','vm_boss_hits','vm_grants',
-                           'vm_zones','vm_stations','vm_portals','vm_shrines','vm_mob_kinds','vm_bosses','vm_shops','vm_shop_stock','vm_quests',
+                           'vm_zones','vm_stations','vm_portals','vm_shrines','vm_npc_paths','vm_mob_kinds','vm_bosses','vm_shops','vm_shop_stock','vm_quests',
                            'vm_cache_spots','vm_world_flag_rules','vm_mods','vm_mod_costs'] loop
     execute format('alter table %I enable row level security', t);
     if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on table %I from anon', t); end if;
@@ -282,6 +285,14 @@ create or replace function vm_count_any(p_char uuid, p_defs text) returns int la
   select coalesce(max(n), 0)::int from (
     select sum(count) as n from vm_items where character_id = p_char and def = any (string_to_array(coalesce(p_defs, ''), '|')) group by def
   ) t
+$$;
+
+-- distance from a point to the segment (x1,z1)-(x2,z2)
+create or replace function vm_seg_dist(p_x double precision, p_z double precision, p_x1 double precision, p_z1 double precision, p_x2 double precision, p_z2 double precision)
+returns double precision language sql immutable set search_path = pg_catalog as $$
+  select sqrt((p_x - (p_x1 + t * (p_x2 - p_x1))) ^ 2 + (p_z - (p_z1 + t * (p_z2 - p_z1))) ^ 2)
+  from (select case when (p_x2 - p_x1) ^ 2 + (p_z2 - p_z1) ^ 2 = 0 then 0
+                    else greatest(0, least(1, ((p_x - p_x1) * (p_x2 - p_x1) + (p_z - p_z1) * (p_z2 - p_z1)) / ((p_x2 - p_x1) ^ 2 + (p_z2 - p_z1) ^ 2))) end as t) q
 $$;
 
 -- distance on the ground between two world positions
@@ -575,7 +586,13 @@ declare v_k text := p_step->>'k'; v_c vm_characters; v_m vm_members; v_ox real; 
 begin
   select * into v_c from vm_characters where id = p_char;
   if v_k = 'talk' then
-    return true;  -- the client reports the conversation
+    -- the client reports the conversation, but the caller must be by the NPC's patrol (2.4m talk range + heartbeat slack);
+    -- an NPC with no patrol rows (a test fixture) stays unchecked
+    if not exists (select 1 from vm_npc_paths where npc = p_step->>'npc') then return true; end if;
+    select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null;
+    if not found or v_m.x is null or v_m.last_seen <= now() - interval '40 seconds' then return false; end if;
+    return exists (select 1 from vm_npc_paths n where n.npc = p_step->>'npc' and n.zone = v_m.zone
+                   and vm_seg_dist(v_m.x, v_m.z, n.x1, n.z1, n.x2, n.z2) <= 2.4 + 8);
   elsif v_k = 'cflag' then
     return coalesce((v_c.flags->>(p_step->>'flag'))::boolean, false);
   elsif v_k in ('have', 'give') then
