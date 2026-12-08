@@ -354,7 +354,7 @@ export function Online({ api, back, newCharacter, solo = false }: { api: GameApi
         </div>
         {err && <p className="vm-err">{err}</p>}
         <div className="vm-row">
-          <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter}>
+          <button className="vm-mbtn primary" disabled={(profile?.characters.length ?? 0) >= 6} onClick={newCharacter} autoFocus>
             New Character
           </button>
         </div>

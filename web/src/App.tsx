@@ -91,7 +91,7 @@ export default function App() {
       {error && <div className="vm-error">This device could not start WebGL: {error}</div>}
       <IconDefs />
       {api && hud && <Screens api={api} hud={hud} />}
-      {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading ?? 0 : undefined} />}
+      {loadingZone && <ZoneLoading zone={loadingZone} progress={booting ? hud?.loading : undefined} indeterminate={booting && !hud} />}
       <div className="vm-fade" style={{ opacity: hud?.fade ?? 0 }} />
       {!loadingZone && hud?.mode !== "dead" && hud?.mode !== "map" && !hud?.home?.building && <div className="vm-rotate">Turn your phone sideways for the best view.</div>}
     </div>
@@ -105,6 +105,24 @@ function Screens({ api, hud }: { api: GameApi; hud: Hud }) {
   const [screen, setScreen] = useState<"main" | "solo" | "settings" | "online">(() => (hasJoinLink() ? "online" : "main"));
   const [creating, setCreating] = useState<"solo" | "online">("online");
   const [createErr, setCreateErr] = useState("");
+  // M5: Escape backs out of menu screens. The game's window key handler
+  // treats Escape as "close", which is a no-op on the title / character
+  // screens, so the menu stack handles it here instead. Skipped while typing
+  // in a field, matching the game's own input guard.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Escape") return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) return;
+      if (hud.mode === "create") {
+        api.toTitle();
+        setScreen(creating);
+      } else if (hud.mode === "title" && screen !== "main") {
+        setScreen("main");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hud.mode, screen, creating, api]);
   if (hud.mode === "loading") return null;
   if (hud.mode === "title") {
     if (screen === "main")
@@ -174,7 +192,7 @@ function Main({ toOnline, toSingle, toSettings }: { toOnline: () => void; toSing
         <div className="vm-tagline">The Sealed Continent</div>
       </div>
       <div className="vm-menu">
-        <button className="vm-mbtn primary" onClick={toOnline}>
+        <button className="vm-mbtn primary" onClick={toOnline} autoFocus>
           Play
           <small>Your characters and worlds · play with friends</small>
         </button>
