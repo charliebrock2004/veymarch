@@ -68,11 +68,16 @@ jobs:
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
       # AUD: recorded music waits for a gesture, plays one piece, is not restarted; settings survive a reload
+      # music.mjs took 10 min and music-fight.mjs over 5 on a slow runner: one limit per script
       - name: music (HEADLESS)
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - name: music in a fight (HEADLESS)
+        timeout-minutes: 20
+        run: |
+          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: region loading screen (HEADLESS)
         timeout-minutes: 15
