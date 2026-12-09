@@ -8,6 +8,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 
 /** How a region's light is graded after tone mapping. */
 export type Grade = { tint: number; sat: number; contrast: number; vignette: number; bloom: number; lift: number };
+export type WeatherGrade = { tint?: number; haze?: number; lift?: number };
 
 export const DEFAULT_GRADE: Grade = { tint: 0xffffff, sat: 1.08, contrast: 1.06, vignette: 0.2, bloom: 0.3, lift: 0 };
 
@@ -111,6 +112,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let rays = 0;
   let bloomScale = 0.5;
   let overlay: ((color: THREE.Texture, depth: THREE.DepthTexture, camera: THREE.Camera, target: THREE.WebGLRenderTarget) => void) | null = null;
+  let weather: WeatherGrade = {};
   return {
     enabled: false,
     /** the composer's passes in order, named for the per-pass counter (engine/perfhud.ts) */
@@ -144,17 +146,21 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setGrade(g: Grade) {
       Object.assign(target, g);
     },
+    /** Batch 4 hook: grade-only weather response; precipitation rules belong to Batch 7. */
+    setWeatherGrade(g: WeatherGrade) {
+      weather = g;
+    },
     flash(color: number, amount: number) {
       u.uFlashColor.value.setHex(color);
       flash = Math.max(flash, amount);
     },
     render(dt: number) {
       const k = Math.min(1, dt * 1.5);
-      u.uTint.value.lerp(tint.setHex(target.tint), k);
+      u.uTint.value.lerp(tint.setHex(weather.tint ?? target.tint), k);
       u.uSat.value += (target.sat - u.uSat.value) * k;
       u.uContrast.value += (target.contrast - u.uContrast.value) * k;
       u.uVignette.value += (target.vignette - u.uVignette.value) * k;
-      u.uLift.value += (target.lift - u.uLift.value) * k;
+      u.uLift.value += ((weather.lift ?? target.lift) - u.uLift.value) * k;
       bloom.strength += (target.bloom - bloom.strength) * k;
       flash = Math.max(0, flash - dt * 2.5);
       u.uFlash.value = flash;
