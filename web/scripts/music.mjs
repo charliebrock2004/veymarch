@@ -13,7 +13,15 @@ const url = arg("url", "http://127.0.0.1:4173/");
 const h = await open({ url, width: 960, height: 540, quality: "low" });
 const { V, page } = h;
 const fails = [];
-const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) fails.push(what); };
+// Progress: this script and music-fight.mjs share one CI step budget, so say how long each takes and what
+// it was last doing. A heartbeat every 30 s and a kill signal both name the last check that passed.
+const t0 = Date.now();
+let lastCheck = "start", lastAt = t0;
+const secs = (since) => ((Date.now() - since) / 1000).toFixed(0);
+const check = (ok, what) => { lastCheck = what; lastAt = Date.now(); console.log(`${ok ? "ok  " : "FAIL"} ${what} (+${secs(t0)}s)`); if (!ok) fails.push(what); };
+const beat = setInterval(() => console.log(`... music.mjs: ${secs(lastAt)}s since last check "${lastCheck}" (${secs(t0)}s total)`), 30000);
+beat.unref();
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { console.log(`FAIL killed by ${sig}: ${secs(lastAt)}s after last check "${lastCheck}", ${secs(t0)}s total`); process.exit(1); });
 const shot = (name) => (out ? page.screenshot({ path: join(out, `music-${name}.png`) }) : null);
 const music = () => V("music");
 const sounding = (m) => (m?.decks ?? []).filter((d) => !d.paused);
@@ -42,7 +50,8 @@ try {
   await until(() => window.__veyr?.state?.().mode === "title");
   await page.waitForTimeout(5000);
   const requested = [];
-  page.on("request", (r) => /\/audio\//.test(r.url()) && requested.push(new URL(r.url()).pathname));
+  // recorded effects and ambience load after the first gesture by design (src/audio/samples.ts); these checks are about the music pieces
+  page.on("request", (r) => /\/audio\/music\//.test(r.url()) && requested.push(new URL(r.url()).pathname));
   const m0 = await music();
   check(!m0 || (sounding(m0).length === 0 && total(m0) === 0), `nothing plays before a gesture (${JSON.stringify(m0)})`);
   check(await page.evaluate(() => document.querySelectorAll("audio").length === 0 && !performance.getEntriesByType("resource").some((e) => /\/audio\//.test(e.name))), "no audio file is fetched before a gesture");
@@ -175,4 +184,5 @@ try {
 const errs = h.errors.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e));
 check(errs.length === 0, `no page errors${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
 await h.browser.close();
+console.log(`music.mjs finished in ${secs(t0)}s`);
 process.exit(fails.length ? 1 : 0);

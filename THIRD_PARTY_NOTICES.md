@@ -41,6 +41,10 @@ backdrop is the three.js physical `Sky` addon. The asset was downloaded from the
 Poly Haven 1K HDR endpoint on 2026-12-07; SHA-256:
 `9cd21b7c45380368a87fe6a0251461faae5dd94a81b9d570762a74972d553f12`.
 
+## Graphics Batch 4 — companion animals
+
+`threejs-procedural-animals` — https://github.com/majidmanzarpour/threejs-procedural-animals — MIT, commit `c95ae49` (LICENSE verified at `web/src/game/vendor/procedural-animals/LICENSE`). The library is vendored under `web/src/game/vendor/procedural-animals/` and used through `web/src/game/play/procedural-animals.ts`; dog uses medium quality and wildlife uses crowd quality. The high tier is not used.
+
 ## Development-only tools
 
 | Tool | Licence |

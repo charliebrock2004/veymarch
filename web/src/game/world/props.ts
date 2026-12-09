@@ -17,6 +17,8 @@ export type Ctx = {
   M: Mats;
   col: Colliders;
   h: (x: number, z: number) => number;
+  /** Optional root for static GLB props that arrive after the synchronous village batch. */
+  assetRoot?: THREE.Object3D;
   glows: Glow[];
   smoke: THREE.Vector3[];
   fires: THREE.Vector3[];

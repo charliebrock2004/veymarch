@@ -3,7 +3,7 @@ import { tag } from "./tag";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { ktx2Plugin } from "./ktx2";
+import { ktx2Plugin, basisLoader } from "./ktx2";
 import type { DisposeLater } from "./dispose";
 import { foldBind, usedBones } from "./skin.ts";
 import { acquireRef, releaseRef, zeroAfterUse } from "./refcount.ts";
@@ -28,7 +28,14 @@ export function loadModel(url: string): Promise<ModelTemplate> {
     // ahead of the loader's own WebP texture plugin: the first to answer wins (`pluginCallbacks` is not in three's types)
     (l as unknown as { pluginCallbacks: unknown[] }).pluginCallbacks.unshift(plugin);
   }
-  const p = l.loadAsync(url).then((g) => {
+  // Embedded KTX2 textures (KHR_texture_basisu) need the Basis decoder even when the atlas
+  // flag is off; without it GLTFLoader falls back to loading the KTX2 bytes as a regular
+  // image and the browser reports "Couldn't load texture blob:...". basisLoader() is null
+  // (no wait) when the game never initialised a renderer, so unit tests are unaffected.
+  const p = basisLoader().then((kl) => {
+    if (kl) l.setKTX2Loader(kl);
+    return l.loadAsync(url);
+  }).then((g) => {
     g.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;

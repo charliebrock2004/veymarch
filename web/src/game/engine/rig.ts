@@ -396,6 +396,44 @@ export function buildHuman(look: HumanLook): Rig {
   return rig;
 }
 
+/**
+ * Phase 1's grounded human base. It keeps the existing socket and bone names so
+ * mobs, weapons, remotes and combat poses remain compatible, while using a
+ * smaller head, longer lower body and a cheap distant proxy for crowd safety.
+ */
+export function buildRealisticHuman(look: HumanLook): Rig {
+  const rig = buildHuman({
+    ...look,
+    headScale: Math.min(look.headScale ?? 1, 0.92),
+    frame: look.frame ?? 1,
+    height: look.height ?? 1.8,
+    face: look.face === "toy" ? undefined : look.face,
+  });
+  const high = rig.mesh;
+  const lod = new THREE.LOD();
+  high.parent?.remove(high);
+  lod.addLevel(high, 0);
+  const low = new THREE.Group();
+  const lowMat = new THREE.MeshLambertMaterial({ color: 0x777064 });
+  const lowParts = [
+    [new THREE.CapsuleGeometry(0.22, 0.58, 2, 6), 0, 0.92, 0],
+    [new THREE.SphereGeometry(0.14, 6, 4), 0, 1.62, 0],
+    [new THREE.CapsuleGeometry(0.07, 0.62, 2, 5), 0.12, 0.48, 0],
+    [new THREE.CapsuleGeometry(0.07, 0.62, 2, 5), -0.12, 0.48, 0],
+  ] as const;
+  for (const [geo, x, y, z] of lowParts) {
+    const part = new THREE.Mesh(geo, lowMat);
+    part.position.set(x, y, z);
+    part.castShadow = true;
+    low.add(part);
+  }
+  lod.addLevel(low, 12);
+  lod.addLevel(new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.7, 0.25), lowMat), 28);
+  lod.name = "human-lod";
+  rig.group.add(lod);
+  return rig;
+}
+
 /** Armour as rigid parts of the body mesh: each piece sits just outside what it covers. */
 function armourParts(b: RigBuilder, a: ArmourLook, f: number, hs: number) {
   const H = 0.118 * hs;

@@ -14,8 +14,9 @@ import {
   BELL, BOUNDS, BRIDGE, CASTLE_DOOR, CLEARINGS, CREEK, GATE, HILL, IRON, PATH_EAST, PATH_MAIN, RIVER, RIVER_X, VILLAGE, VOSS,
 } from "./layout";
 import {
-  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, stall, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
+  Frame, barrel, bellFrame, bench, cabbages, cart, cottage, crate, fence, hay, lamp, palisade, put, sack, signpost, skep, smithy, toyBlock, trough, well, woodpile, workbench, type Ctx, type Glow,
 } from "./props";
+import { buildVillageHouse, coveredMarketStall } from "./village-kit";
 
 export type NodeKind = "flint" | "wood" | "fibre" | "stone" | "copper" | "iron";
 export type { NodeDef } from "./nodes";
@@ -58,23 +59,23 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   root.add(terrain.mesh);
   const col = new Colliders();
   const batch = new Batch();
-  const ctx: Ctx = { batch, M, col, h: terrain.heightAt, glows: [], smoke: [], fires: [], lamps: [] };
+  const ctx: Ctx = { batch, M, col, h: terrain.heightAt, assetRoot: root, glows: [], smoke: [], fires: [], lamps: [] };
   const anchors: Record<string, THREE.Vector3> = {};
   const r = rng(1234);
   const h = terrain.heightAt;
 
   // ------------------------------------------------------------ Hearthfen
-  const home = cottage(ctx, -12, -13, 6.2, 4.6, Math.PI / 2 + 0.25, { roof: "thatch", doorX: 1.2, seed: 1 });
+  const home = buildVillageHouse(ctx, -12, -13, 6.2, 4.6, Math.PI / 2 + 0.25, { roof: "thatch", doorX: 1.2, seed: 1 });
   anchors.home = home.door;
-  const tanic = cottage(ctx, -11.5, 10, 7, 5, Math.PI / 2 - 0.08, { roof: "shingle", stoneGround: true, seed: 2, doorX: 0 });
+  const tanic = buildVillageHouse(ctx, -11.5, 10, 7, 5, Math.PI / 2 - 0.08, { roof: "shingle", stoneGround: true, seed: 2, doorX: 0 });
   anchors.tanicDoor = tanic.door;
-  cottage(ctx, -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15, { roof: "thatch", seed: 3 });
-  cottage(ctx, -19, 16.5, 6, 4.6, Math.PI / 2 + 0.55, { roof: "thatch", seed: 4 });
-  const penn = cottage(ctx, 14.5, -7, 6, 4.8, -Math.PI / 2 - 0.12, { roof: "shingle", seed: 5 });
+  buildVillageHouse(ctx, -18.5, -1, 5.4, 4.4, Math.PI / 2 + 0.15, { roof: "thatch", seed: 3 });
+  buildVillageHouse(ctx, -19, 16.5, 6, 4.6, Math.PI / 2 + 0.55, { roof: "thatch", seed: 4 });
+  const penn = buildVillageHouse(ctx, 14.5, -7, 6, 4.8, -Math.PI / 2 - 0.12, { roof: "shingle", seed: 5 });
   anchors.pennDoor = penn.door;
-  cottage(ctx, 20.5, 7.5, 5.2, 4.4, -Math.PI / 2 + 0.3, { roof: "thatch", seed: 6 });
-  cottage(ctx, 12, 19.5, 5.6, 4.4, Math.PI + 0.2, { roof: "thatch", seed: 8 });
-  cottage(ctx, -8.5, 23, 4.2, 3.8, Math.PI - 0.4, { roof: "shingle", seed: 9, chimney: false });
+  buildVillageHouse(ctx, 20.5, 7.5, 5.2, 4.4, -Math.PI / 2 + 0.3, { roof: "thatch", seed: 6 });
+  buildVillageHouse(ctx, 12, 19.5, 5.6, 4.4, Math.PI + 0.2, { roof: "thatch", seed: 8 });
+  buildVillageHouse(ctx, -8.5, 23, 4.2, 3.8, Math.PI - 0.4, { roof: "shingle", seed: 9, chimney: false });
   const forge = smithy(ctx, 10.5, 7.5, -Math.PI / 2);
   anchors.anvil = forge.anvil;
   anchors.forge = new THREE.Vector3(10.0, 0, 5.9);
@@ -85,7 +86,7 @@ export function buildOverworld(M: Mats, state: { gate: () => boolean }): Overwor
   anchors.bell = new THREE.Vector3(BELL.x - 6.5, 0, BELL.z);
   well(ctx, -3.6, -6);
   anchors.well = new THREE.Vector3(-3.6, 0, -6);
-  stall(ctx, 6.4, -4.5, -Math.PI / 2 + 0.2);
+  coveredMarketStall(ctx, 6.4, -4.5, -Math.PI / 2 + 0.2);
   anchors.stall = new THREE.Vector3(4.6, 0, -4.2);
   palisade(ctx, VILLAGE.x, VILLAGE.z, VILLAGE.r, [Math.PI / 2, -Math.PI / 2, 0], 2.8);
   // yards and clutter

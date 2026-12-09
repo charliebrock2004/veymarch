@@ -50,20 +50,34 @@ jobs:
       - run: npm run build
       - run: npm run check:bundle
       - run: npx playwright install --with-deps chromium
+      # three scripts on a software renderer took 20 min on a fast runner and over 30 on a slow one: one limit per script
       - name: smoke (title, new character, a swing, save, reload)
-        timeout-minutes: 30
+        timeout-minutes: 40
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           for i in $(seq 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           node scripts/smoke.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - name: endings (finlay, graveking at two sizes)
+        timeout-minutes: 30
+        run: |
+          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/endings.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - name: character sheet UI
+        timeout-minutes: 20
+        run: |
+          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/ui-sheet.mjs --url http://127.0.0.1:4173/ --out smoke-out
       # AUD: recorded music waits for a gesture, plays one piece, is not restarted; settings survive a reload
+      # music.mjs took 10 min and music-fight.mjs over 5 on a slow runner: one limit per script
       - name: music (HEADLESS)
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/music.mjs --url http://127.0.0.1:4173/ --out smoke-out
+      - name: music in a fight (HEADLESS)
+        timeout-minutes: 20
+        run: |
+          curl -sf http://127.0.0.1:4173/ >/dev/null || (npx vite preview --host 127.0.0.1 --port 4173 --strictPort & sleep 5)
           node scripts/music-fight.mjs --url http://127.0.0.1:4173/ --out smoke-out
       - name: region loading screen (HEADLESS)
         timeout-minutes: 15

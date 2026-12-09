@@ -181,6 +181,9 @@ create table if not exists vm_portals (
   to_zone text not null, tx real not null, tz real not null, flag text
 );
 create table if not exists vm_shrines (id text primary key, zone text not null, x real not null, z real not null);
+-- the ground each NPC walks (one row per leg of the patrol, plus the night spot as a degenerate leg), in world positions
+create table if not exists vm_npc_paths (npc text not null, zone text not null, x1 real not null, z1 real not null, x2 real not null, z2 real not null,
+  primary key (npc, zone, x1, z1, x2, z2));
 create table if not exists vm_mob_kinds (kind text primary key, xp int not null);
 create table if not exists vm_bosses (
   id text primary key, name text not null, zone text not null, x real not null, z real not null, r real not null, reach real not null,
@@ -205,7 +208,7 @@ declare t text;
 begin
   foreach t in array array['vm_item_defs','vm_recipes','vm_recipe_inputs','vm_trades','vm_trade_inputs','vm_loot','vm_mob_spawns','vm_nodes','vm_caches','vm_config',
                            'vm_players','vm_characters','vm_items','vm_worlds','vm_members','vm_boss_hits','vm_grants',
-                           'vm_zones','vm_stations','vm_portals','vm_shrines','vm_mob_kinds','vm_bosses','vm_shops','vm_shop_stock','vm_quests',
+                           'vm_zones','vm_stations','vm_portals','vm_shrines','vm_npc_paths','vm_mob_kinds','vm_bosses','vm_shops','vm_shop_stock','vm_quests',
                            'vm_cache_spots','vm_world_flag_rules','vm_mods','vm_mod_costs'] loop
     execute format('alter table %I enable row level security', t);
     if exists (select 1 from pg_roles where rolname = 'anon') then execute format('revoke all on table %I from anon', t); end if;
@@ -282,6 +285,14 @@ create or replace function vm_count_any(p_char uuid, p_defs text) returns int la
   select coalesce(max(n), 0)::int from (
     select sum(count) as n from vm_items where character_id = p_char and def = any (string_to_array(coalesce(p_defs, ''), '|')) group by def
   ) t
+$$;
+
+-- distance from a point to the segment (x1,z1)-(x2,z2)
+create or replace function vm_seg_dist(p_x double precision, p_z double precision, p_x1 double precision, p_z1 double precision, p_x2 double precision, p_z2 double precision)
+returns double precision language sql immutable set search_path = pg_catalog as $$
+  select sqrt((p_x - (p_x1 + t * (p_x2 - p_x1))) ^ 2 + (p_z - (p_z1 + t * (p_z2 - p_z1))) ^ 2)
+  from (select case when (p_x2 - p_x1) ^ 2 + (p_z2 - p_z1) ^ 2 = 0 then 0
+                    else greatest(0, least(1, ((p_x - p_x1) * (p_x2 - p_x1) + (p_z - p_z1) * (p_z2 - p_z1)) / ((p_x2 - p_x1) ^ 2 + (p_z2 - p_z1) ^ 2))) end as t) q
 $$;
 
 -- distance on the ground between two world positions
@@ -575,7 +586,13 @@ declare v_k text := p_step->>'k'; v_c vm_characters; v_m vm_members; v_ox real; 
 begin
   select * into v_c from vm_characters where id = p_char;
   if v_k = 'talk' then
-    return true;  -- the client reports the conversation
+    -- the client reports the conversation, but the caller must be by the NPC's patrol (2.4m talk range + heartbeat slack);
+    -- an NPC with no patrol rows (a test fixture) stays unchecked
+    if not exists (select 1 from vm_npc_paths where npc = p_step->>'npc') then return true; end if;
+    select * into v_m from vm_members where world_id = p_world and character_id = p_char and left_at is null;
+    if not found or v_m.x is null or v_m.last_seen <= now() - interval '40 seconds' then return false; end if;
+    return exists (select 1 from vm_npc_paths n where n.npc = p_step->>'npc' and n.zone = v_m.zone
+                   and vm_seg_dist(v_m.x, v_m.z, n.x1, n.z1, n.x2, n.z2) <= 2.4 + 8);
   elsif v_k = 'cflag' then
     return coalesce((v_c.flags->>(p_step->>'flag'))::boolean, false);
   elsif v_k in ('have', 'give') then
@@ -1464,7 +1481,7 @@ end $$;
 -- grows with the fighters standing in the arena: each one past the first adds `scale` of the base.
 create or replace function vm_boss_reset(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_boss text default 'cookie') returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_n int; v_max int;
+declare v_def vm_bosses; v_w vm_worlds; v_b jsonb; v_n int; v_max int; v_roster jsonb;
 begin
   perform vm_own_char(p_player, p_secret, p_char);
   select * into v_def from vm_bosses where id = coalesce(p_boss, 'cookie');
@@ -1475,12 +1492,16 @@ begin
   if coalesce((v_b->>'dead')::boolean, false) then return v_w.boss; end if;
   -- a fight that is still being fought is not reset (a client with stale state may ask)
   if exists (select 1 from vm_boss_hits where world_id = p_world and boss = v_def.id and at > now() - interval '15 seconds') then return v_w.boss; end if;
-  select count(*)::int into v_n from vm_members m
+  -- the roster is the members counted for the pool, kept on the boss so a flaky pool size can be diagnosed (#59)
+  select count(*)::int,
+         coalesce(jsonb_agg(jsonb_build_object('character', m.character_id, 'zone', m.zone, 'x', m.x, 'z', m.z, 'last_seen', m.last_seen)
+                            order by m.character_id), '[]'::jsonb)
+    into v_n, v_roster from vm_members m
     where m.world_id = p_world and m.left_at is null and m.zone = v_def.zone and m.x is not null
       and m.last_seen > now() - interval '20 seconds' and vm_dist(m.x, m.z, v_def.x, v_def.z) <= v_def.reach;
   v_n := least(4, greatest(1, v_n));
   v_max := round((v_def.hp * (1 + v_def.scale * (v_n - 1)))::numeric)::int;
-  v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1);
+  v_b := v_b || jsonb_build_object('hp', v_max, 'max', v_max, 'dead', false, 'fight', coalesce((v_b->>'fight')::int, 0) + 1, 'roster', v_roster);
   update vm_worlds set boss = boss || jsonb_build_object(v_def.id, v_b), updated_at = now() where id = p_world returning * into v_w;
   return v_w.boss;
 end $$;
@@ -1788,6 +1809,26 @@ begin
   return jsonb_build_object('zone', v_m.zone, 'x', v_m.x, 'z', v_m.z);
 end $$;
 
+-- Resting at a shrine mends the character, every visit. Standing by it is enough (found now or earlier),
+-- so the heal is saved before the first-visit flag lands and the next heartbeat cannot clamp it.
+create or replace function vm_shrine_rest(p_player uuid, p_secret text, p_world uuid, p_char uuid, p_shrine text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_m vm_members; v_t vm_shrines;
+begin
+  perform vm_own_char(p_player, p_secret, p_char);
+  select * into v_t from vm_shrines where id = p_shrine;
+  if not found then raise exception 'Unknown shrine'; end if;
+  select * into v_m from vm_members
+    where world_id = p_world and character_id = p_char and left_at is null
+      and last_seen > now() - interval '40 seconds' for update;
+  if not found then raise exception 'Not active in this world'; end if;
+  if v_m.zone <> v_t.zone or v_m.x is null or vm_dist(v_m.x, v_m.z, v_t.x, v_t.z) > 6 + 8 then raise exception 'Too far away'; end if;
+  perform vm_lock_char(p_char);
+  update vm_characters set hp = max_hp, last_hp_at = clock_timestamp(), hp_heal_overflow = 0, updated_at = now()
+    where id = p_char;
+  return jsonb_build_object('hp', (select hp from vm_characters where id = p_char));
+end $$;
+
 -- ------------------------------------------------------------------ data fixes (idempotent)
 -- Health and breath follow the level (once the level table is seeded; entering a world also does this).
 update vm_characters set max_hp = 100 + 9 * (vm_level_of(xp) - 1),
@@ -1800,7 +1841,7 @@ do $$
 declare f record; api text[] := array['vm_register','vm_profile','vm_create_character','vm_import_character','vm_delete_character','vm_character',
   'vm_create_world','vm_join','vm_enter','vm_heartbeat','vm_leave','vm_gather','vm_craft','vm_equip','vm_use','vm_trade','vm_loot',
   'vm_world_flag','vm_char_flag','vm_member_flag','vm_boss_hit','vm_boss_reset','vm_died','vm_leave_world','vm_kick','vm_rest','vm_delete_world','vm_enchant',
-  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_mine','vm_claim_runner','vm_peer_sessions'];
+  'vm_quest','vm_quest_sync','vm_buy','vm_sell','vm_travel','vm_shrine_rest','vm_mine','vm_claim_runner','vm_peer_sessions'];
 begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'vm\_%' loop

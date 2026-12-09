@@ -50,11 +50,15 @@ function ZonePainting({ zone }: { zone: ZoneId }) {
   );
 }
 
-export function ZoneLoading({ zone, progress }: { zone: ZoneId; progress?: number }) {
+export function ZoneLoading({ zone, progress, indeterminate }: { zone: ZoneId; progress?: number; indeterminate?: boolean }) {
   // The name and lore are the existing in-game lines from ZONES in game/data/zones.ts.
   const { name, sub } = ZONES[zone];
+  // Boot shows the bottom-aligned layout; zone travel shows the top one.
+  // indeterminate is the boot state before the game has reported any
+  // progress — "Loading…" instead of a stuck, fabricated 0% (M3).
+  const travel = progress === undefined && !indeterminate;
   return (
-    <section className={progress === undefined ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={`Loading ${name}`}>
+    <section className={travel ? "vm-loading vm-loading-travel" : "vm-loading"} data-zone={zone} aria-label={`Loading ${name}`}>
       <ZonePainting zone={zone} />
       <div className="vm-loading-frame" aria-hidden="true" />
       <div className="vm-loading-copy">
@@ -62,8 +66,8 @@ export function ZoneLoading({ zone, progress }: { zone: ZoneId; progress?: numbe
         <h1>{name}</h1>
         <p className="vm-loading-lore">{sub}</p>
         <div className="vm-loading-meter">
-          <progress aria-label={`Loading ${name}`} max={1} value={progress} />
-          <span aria-hidden="true">{progress === undefined ? "Loading…" : `${Math.round(progress * 100)}%`}</span>
+          <progress aria-label={`Loading ${name}`} max={1} value={indeterminate ? undefined : progress} />
+          <span aria-hidden="true">{indeterminate || progress === undefined ? "Loading…" : `${Math.round(progress * 100)}%`}</span>
         </div>
       </div>
     </section>

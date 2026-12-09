@@ -875,14 +875,14 @@ test("B5 bosses: the arena, damage by level, health by fighters, rewards once to
   await at(d, 0, 8);
   await db.exec(`update vm_boss_hits set at = at - interval '20 seconds' where world_id = '${a.w.id}'`);
   boss = await call("vm_boss_reset", { ...a.args, p_boss: "boe" });
-  assert.deepEqual(boss.boe, { hp: bossHp(boe, 4), max: bossHp(boe, 4), dead: false, fight: 2 });
+  assert.deepEqual(noRoster(boss.boe), { hp: bossHp(boe, 4), max: bossHp(boe, 4), dead: false, fight: 2 });
   // ...then two (c and d walk off); and an empty arena counts as one
   await at(c, 0, -80);
   await at(d, 0, -60);
   boss = await call("vm_boss_reset", { ...a.args, p_boss: "boe" });
-  assert.deepEqual(boss.boe, { hp: bossHp(boe, 2), max: bossHp(boe, 2), dead: false, fight: 3 });
+  assert.deepEqual(noRoster(boss.boe), { hp: bossHp(boe, 2), max: bossHp(boe, 2), dead: false, fight: 3 });
   boss = await call("vm_boss_reset", { ...a.args });
-  assert.deepEqual(boss.cookie, { hp: bossHp(BOSSES.cookie, 1), max: bossHp(BOSSES.cookie, 1), dead: false, fight: 2 }, "p_boss defaults to Cookie");
+  assert.deepEqual(noRoster(boss.cookie), { hp: bossHp(BOSSES.cookie, 1), max: bossHp(BOSSES.cookie, 1), dead: false, fight: 2 }, "p_boss defaults to Cookie");
   // fight 3: c lands a blow and walks away; d never swings and stands far off; b watches from the arena
   await at(c, -2, 0);
   r = await hit(c);
@@ -1050,6 +1050,7 @@ test("B7 quests: start rules, steps checked by the server, rewards paid exactly 
   r = await quest("q_wolves", "step");
   assert.equal(r.step, 1);
   const leather = count(r.items, "mat_leather");
+  await place(s.c.id, s.w.id, "over", -1.8, 27.5);
   r = await quest("q_wolves", "step");
   assert.equal(r.done, true);
   assert.equal(count(r.items, "mat_leather"), leather + 2);
@@ -1131,6 +1132,7 @@ test("B8 quests: reach with a radius, level steps, skip-ahead, start flags, doub
   // the kill baseline is taken when a kill step begins, not when the quest starts
   await place(s.c.id, s.w.id, "mire", 0, 140);
   await quest("q_causeway", "step");
+  await place(s.c.id, s.w.id, "mire", -46.6, 64);
   await quest("q_causeway", "step");
   await give(s.c.id, "herb_rotcap", 3);
   await loot(s, "md1");
@@ -1146,6 +1148,78 @@ test("B8 quests: reach with a radius, level steps, skip-ahead, start flags, doub
   const c1 = await me(s);
   assert.equal(c1.crowns, c0.crowns + 50);
   assert.equal(count(c1.items, "mat_bone"), count(c0.items, "mat_bone") + 2);
+});
+
+test("B8b quests: a talk step needs standing by the NPC", async () => {
+  const s = await setup("Listener");
+  const quest = (op) => call("vm_quest", { ...s.args, p_quest: "t_talk", p_op: op });
+  const define = (npc) => db.pg.query("insert into vm_quests (id, def) values ('t_talk', $1::jsonb) on conflict (id) do update set def = excluded.def",
+    [JSON.stringify({ id: "t_talk", name: "t_talk", requires: [], level: 1, steps: [{ k: "talk", npc }], rewards: { xp: 0, crowns: 0, items: [] } })]);
+  await define("sera");
+  await quest("start");
+  await place(s.c.id, s.w.id, "over", 40, 60);
+  await assert.rejects(quest("step"), /not yet/, "far away");
+  await place(s.c.id, s.w.id, "kingdom", -1.8, 27.5);
+  await assert.rejects(quest("step"), /not yet/, "the right spot in the wrong zone");
+  await place(s.c.id, s.w.id, "over", -1.8, 27.5);
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${s.c.id}'`);
+  await assert.rejects(quest("step"), /not yet/, "a stale position");
+  // mid-leg between Edda's stops (10.8,17.2) and (-1.4,-3.2): 11.9 from both, on the path
+  await define("v2");
+  await db.exec(`update vm_characters set quests = quests - 't_talk' where id = '${s.c.id}'`);
+  await quest("start");
+  await place(s.c.id, s.w.id, "over", 4.7, 7);
+  assert.equal((await quest("step")).done, true);
+  await define("sera");
+  await db.exec(`update vm_characters set quests = quests - 't_talk' where id = '${s.c.id}'`);
+  for (const [x, z] of [[-1.8, 27.5], [-8.5, 20.5]]) {
+    await quest("start");
+    await place(s.c.id, s.w.id, "over", x, z);
+    assert.equal((await quest("step")).done, true);
+    await db.exec(`update vm_characters set quests = quests - 't_talk' where id = '${s.c.id}'`);
+  }
+  await define("x");
+  await quest("start");
+  await place(s.c.id, s.w.id, "over", 40, 60);
+  assert.equal((await quest("step")).done, true, "an NPC with no patrol is not checked");
+});
+
+test("shrine rest heals on every visit, for known and newly found shrines, and needs standing by it", async () => {
+  const s = await setup("Pilgrim2");
+  const rest = (id) => call("vm_shrine_rest", { ...s.args, p_shrine: id });
+  const max = s.c.max_hp;
+  const hv = SHRINES.find((x) => x.id === "harrenvale");
+  const beatAt = (zone, x, z, hp) => call("vm_heartbeat", { ...s.args, p_x: ZONES[zone].ox + x, p_z: z, p_yaw: 0, p_hp: hp, p_play: 1, p_zone: zone });
+  await assert.rejects(rest("nowhere"), /Unknown shrine/);
+  await assert.rejects(rest("harrenvale"), /Too far/, "no saved position");
+  await place(s.c.id, s.w.id, "over", hv.x, hv.z);
+  await assert.rejects(rest("harrenvale"), /Too far/, "right spot, wrong zone");
+  await place(s.c.id, s.w.id, "kingdom", hv.x + 20, hv.z);
+  await assert.rejects(rest("harrenvale"), /Too far/);
+  // newly found: not yet flagged, still heals, and the discovery flag still lands
+  await place(s.c.id, s.w.id, "kingdom", hv.x + 3, hv.z);
+  await db.exec(`update vm_characters set hp = 20, last_hp_at = clock_timestamp() where id = '${s.c.id}'`);
+  assert.equal((await rest("harrenvale")).hp, max);
+  assert.equal((await me(s)).hp, max);
+  assert.equal((await call("vm_member_flag", { ...s.args, p_flag: "sh_harrenvale" })).flags.sh_harrenvale, true);
+  assert.equal((await beatAt("kingdom", hv.x + 3, hv.z, max)).ok, true);
+  assert.equal((await me(s)).hp, max, "the next heartbeat keeps the heal");
+  // known shrine, repeat visits heal again
+  for (const hp of [35, 12]) {
+    await db.exec(`update vm_characters set hp = ${hp}, last_hp_at = clock_timestamp() where id = '${s.c.id}'`);
+    await rest("harrenvale");
+    assert.equal((await me(s)).hp, max);
+  }
+  // the Hearthfen shrine is known to everyone
+  const hf = SHRINES.find((x) => x.id === "hearthfen");
+  await place(s.c.id, s.w.id, "over", hf.x, hf.z);
+  await db.exec(`update vm_characters set hp = 50, last_hp_at = clock_timestamp() where id = '${s.c.id}'`);
+  await rest("hearthfen");
+  assert.equal((await me(s)).hp, max);
+  // a stale member cannot rest
+  await place(s.c.id, s.w.id, "over", hf.x, hf.z, {});
+  await db.exec(`update vm_members set last_seen = now() - interval '5 minutes' where character_id = '${s.c.id}'`);
+  await assert.rejects(rest("hearthfen"), /not active/i);
 });
 
 test("B9 shrines are found by standing at them; travel runs between found shrines", async () => {
@@ -1413,6 +1487,11 @@ test("modifiers: the enchanter sets one for its price; uniques and the wrong kin
 });
 
 // ------------------------------------------------------------------ MP-T3: every party size, against today's SQL
+/** A boss as the client sees it, without the diagnostic roster captured at reset (#59). */
+function noRoster({ roster, ...boss }) {
+  return boss;
+}
+
 /** A fresh world with `n` characters standing in Boe's arena, saved a moment ago. */
 async function party(n) {
   const boe = BOSSES.boe;
@@ -1427,16 +1506,26 @@ async function party(n) {
 for (const n of [1, 2, 3, 4]) {
   test(`MP-T3 vm_boss_reset sizes the pool for ${n} fighter${n > 1 ? "s" : ""}`, async () => {
     const boe = BOSSES.boe;
-    const { lead } = await party(n);
+    const { lead, all } = await party(n);
     const boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
     // each fighter past the first adds `scale` of the base (not times n)
     const want = Math.round(boe.hp * (1 + boe.scale * (n - 1)));
     assert.equal(want, [720, 1152, 1584, 2016][n - 1], "the multiplier itself: 1, 1.6, 2.2, 2.8");
     assert.equal(bossHp(boe, n), want, "the client's bossHp agrees with the table");
-    assert.deepEqual(boss.boe, { hp: want, max: want, dead: false, fight: 2 });
+    assert.deepEqual(noRoster(boss.boe), { hp: want, max: want, dead: false, fight: 2 });
+    // the roster records exactly who was counted for the pool
+    const spots = [[3, 0], [5, 5], [-2, 0], [0, 8]];
+    const roster = boss.boe.roster;
+    assert.equal(roster.length, n, "one roster entry per counted fighter");
+    assert.deepEqual(roster.map((r) => r.character), all.map((w) => w.c.id).sort(), "the party's characters");
+    for (const [i, who] of all.entries()) {
+      const r = roster.find((e) => e.character === who.c.id);
+      assert.deepEqual([r.zone, r.x, r.z], ["kennel", ZONES.kennel.ox + boe.x + spots[i][0], boe.z + spots[i][1]], "fighter " + (i + 1));
+      assert.ok(r.last_seen, "last_seen is captured");
+    }
     if (n === 1) assert.equal(boss.boe.max, boe.hp, "the solo pool is the base health exactly");
     // the other bosses are untouched by Boe's reset
-    assert.deepEqual(boss.cookie, { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 });
+    assert.deepEqual(noRoster(boss.cookie), { hp: BOSSES.cookie.hp, max: BOSSES.cookie.hp, dead: false, fight: 1 });
   });
 
   test(`MP-T3 vm_boss_hit prices each blow the same with ${n} fighter${n > 1 ? "s" : ""}`, async () => {
@@ -1489,10 +1578,15 @@ test("MP-T3 a fifth body in the arena does not grow the pool past four, and one 
   await place(fifth.c.id, lead.w.id, "kennel", boe.x - 4, boe.z + 4);
   let boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
   assert.equal(boss.boe.max, bossHp(boe, 4));
+  assert.equal(boss.boe.roster.length, 4);
   // 21 s without a heartbeat: no longer a fighter
   await db.exec(`update vm_members set last_seen = now() - interval '21 seconds' where character_id = '${all[1].c.id}'`);
   boss = await call("vm_boss_reset", { ...lead.args, p_boss: "boe" });
-  assert.deepEqual(boss.boe, { hp: bossHp(boe, 3), max: bossHp(boe, 3), dead: false, fight: 3 });
+  assert.deepEqual(noRoster(boss.boe), { hp: bossHp(boe, 3), max: bossHp(boe, 3), dead: false, fight: 3 });
+  assert.equal(boss.boe.max, 1584);
+  assert.equal(boss.boe.roster.length, 3, "the roster matches the counted pool");
+  assert.ok(!boss.boe.roster.some((r) => r.character === all[1].c.id), "the stale member is not on the roster");
+  assert.ok(!boss.boe.roster.some((r) => r.character === all[3].c.id), "the member who left is not on the roster");
 });
 
 test("MP-T3 movement: a 9 m/s roll for 0.46 s is accepted; a jump no legs could make is not", async () => {
@@ -1565,6 +1659,7 @@ test("Act I: Edda's mission starts for both players and pays both once after the
   assert.equal((await questOf(a, id)).s, 2);
   const before = await Promise.all([me(a), me(b)]);
   await db.pg.query("update vm_characters set quests = jsonb_set(quests, array[$1, 'at'], '0') where id = $2", [id, a.c.id]);
+  await place(a.c.id, a.w.id, "over", 15.5, 14.6);
   assert.equal((await q(a, id, "step")).done, true);
   await assert.rejects(q(b, id, "step"), /done/i);
   for (const [i, s] of [a, b].entries()) {
@@ -1633,6 +1728,7 @@ test("GP-quests: both players' kills count for both, the step passes for both, a
   assert.equal((await questOf(a, "q_wolves")).done, false);
   await db.exec(`update vm_characters set quests = jsonb_set(quests, '{q_wolves,at}', '0') where id = '${b.c.id}'`);
   // both report the talk at once: one passes it for the party, the other finds it done
+  for (const s of [a, b]) await place(s.c.id, a.w.id, "over", -1.8, 27.5);
   const both = await Promise.allSettled([q(a, "q_wolves", "step"), q(b, "q_wolves", "step")]);
   assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
   assert.match(both.find((x) => x.status === "rejected").reason.message, /done/);
@@ -1694,6 +1790,7 @@ test("GP-quests: a late joiner receives the mission at the party's step", async 
   assert.deepEqual(s.got, ["q_wolves"]);
   assert.equal(s.character.quests.q_wolves.s, 1);
   const pre = await me(b);
+  await place(a.c.id, a.w.id, "over", -1.8, 27.5);
   const r = await q(a, "q_wolves", "step");
   assert.equal(r.done, true);
   assert.equal(r.party, 1);
@@ -1713,6 +1810,7 @@ test("Harrenvale: a party clears A Fair Toll and earns one reward per member", a
   }
   assert.equal((await q(a, id, "start")).party, 1);
   assert.deepEqual(await questOf(b, id), { s: 0, b: 0, done: false });
+  await place(a.c.id, a.w.id, "kingdom", -38.4, 4.4);
   assert.equal((await q(a, id, "step")).step, 1);
   assert.equal((await questOf(b, id)).s, 1);
   await assert.rejects(q(a, id, "step"), /not yet/i);
@@ -1721,6 +1819,7 @@ test("Harrenvale: a party clears A Fair Toll and earns one reward per member", a
   assert.equal((await loot(b, "kb7")).shared, 1);
   assert.equal((await q(a, id, "step")).step, 2);
   const before = await Promise.all([me(a), me(b)]);
+  await place(a.c.id, a.w.id, "kingdom", -8.6, 8.6);
   const result = await q(a, id, "step");
   assert.equal(result.done, true);
   assert.equal(result.party, 1);

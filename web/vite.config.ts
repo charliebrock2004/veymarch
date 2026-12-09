@@ -54,9 +54,12 @@ function swPrecacheManifest(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), basisTranscoder(), swPrecacheManifest()],
+  // procedural-animals uses module workers when vendored; keep this compatible with its Vite entry.
+  worker: { format: "es" },
   // single player runs the realm's SQL in the browser (PGlite ships its own wasm and data files)
-  optimizeDeps: { exclude: ["@electric-sql/pglite"] },
+  optimizeDeps: { exclude: ["@electric-sql/pglite", "procedural-animals"] },
   build: {
+    target: "es2022",
     // P0-13: Game-*.js must stay < 900 kB minified; three.js is split into its own cached vendor chunk.
     chunkSizeWarningLimit: 900,
     rollupOptions: {

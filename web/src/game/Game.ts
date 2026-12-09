@@ -19,12 +19,15 @@ import type { ThemeId } from "./engine/music";
 import { TRACKS, type TrackId } from "../audio/manifest";
 import { armourCode, armourLook } from "./play/gear";
 import { Beam, DecalPool, Flashes, Trail } from "./engine/fx";
-import { evictUnusedModels, ModelActor, dressAdventurer, modelsLoading, poseAdventurer } from "./engine/models";
+import { evictUnusedModels, ModelActor, modelsLoading, poseAdventurer } from "./engine/models";
 import { initKtx2, ktx2Stats, sceneTextureStats } from "./engine/ktx2"; // GX-B02
 import { WATER, installHeightFog, rockGeo, shared } from "./engine/kit";
 import { makeMaterials } from "./engine/materials";
 import { Particles, buildGlows } from "./engine/particles";
-import { Poser, buildHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { ElementsVisuals } from "./engine/elements";
+import { FireLayer, type Fire } from "./vendor/patch-fire/index.js";
+import { Poser, buildRealisticHuman, poseHuman, type ArmourLook, type HumanAction, type HumanLook, type Rig } from "./engine/rig";
+import { advanceHumanGait } from "./engine/procedural-locomotion";
 import { buildSky } from "./engine/sky";
 import { installIbl } from "./engine/ibl";
 import { blockTex } from "./engine/textures";
@@ -35,6 +38,7 @@ import { HOME, mayRecall } from "./data/home";
 import { revealSurvey } from "./data/discovery";
 import { PORTALS, SHRINES, STATIONS, STATION_NAMES, ZONES, toWorld, zoneAt, type PortalDef, type Station, type ZoneId } from "./data/zones";
 import { buildOverworld, type NodeDef, type Overworld } from "./world/overworld";
+import { preloadCoveredMarketStall } from "./world/village-kit";
 import type { SeamNode } from "./world/nodes";
 import { ZONE_BUILDERS, type ZoneBuild, type ZoneEnv } from "./world/zone";
 import "./world/zones/index";
@@ -43,7 +47,9 @@ import { BOSS_FACTORIES, type Boss, type BossEnv, type Hazard } from "./play/bos
 import "./play/bosses/index";
 import type { Env, HurtOpts, PlayerState } from "./play/env";
 import { MOBS, Mob, type MobKind, type MobSnap } from "./play/mobs";
-import { NPCS, Npc, VOSS_NPCS, type NpcDef } from "./play/npcs";
+import { NPCS, Npc, VOSS_NPCS, npcQuality, type NpcDef } from "./play/npcs";
+import { Crowd, CROWD_BUDGET, crowdSpots } from "./play/crowd";
+import { setNpcRenderer } from "./engine/npcdress";
 import { KINGDOM_NPCS } from "./world/zones/kingdom_npcs";
 import { MIRE_NPCS } from "./world/zones/mire_npcs";
 import { RemotePlayer, type NetPlayer } from "./play/remote";
@@ -68,6 +74,7 @@ import { known as inBook, learn, learntLine, pieceKey as bookPiece, type Learnab
 import { createHomesteadView } from "./world/homestead-view";
 import { GALLOP_STAM, RIDER_HIP, STEED_CALL, STEED_LEVEL, STEED_TURN, mountRefusal, rideSpeed } from "./data/steed.ts";
 import { SteedBody } from "./play/steed";
+import { DogCompanion, readCompanion } from "./play/companion";
 
 // ------------------------------------------------------------------ public types
 
@@ -220,6 +227,7 @@ export type GameApi = {
   setKeys: (codes: string[]) => void;
   look: (dx: number, dy: number) => void;
   press: (p: Press) => void;
+  companion: (action?: "feed" | "follow" | "stay" | "greet" | "playbow" | "sniff" | "dig") => { state: string; mode: string; trust: number };
   equip: (uid: string) => void;
   use: (uid: string) => void;
   craft: (id: string) => void;
@@ -325,7 +333,10 @@ const REWARD_TEXT: Record<string, { title: string; sub: string; seal: string }> 
 export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): GameApi {
   // ------------------------------------------------------------ renderer and scene
   const isTouch = matchMedia("(pointer: coarse)").matches;
-  let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || (isTouch ? "medium" : "high");
+  // First run starts on Low: the title screen renders the full Hearthfen
+  // scene, and High by default saturates weak GPUs before the player can
+  // reach Settings (playtest blocker #11 / M2). A stored choice always wins.
+  let quality: Quality = (localStorage.getItem("veyrmarch.quality") as Quality) || "low";
   // ?bench=1 pins the tier (?tier=, else the stored one), stops the automatic step-down and turns the test hooks on;
   // ?freeze=1 holds game time, wall-clock shader time and ambient particles still once in play (Docs/perf/README.md §3)
   const QS = new URLSearchParams(location.search);
@@ -393,14 +404,41 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   const perfHud = createPerfHud(renderer, () => quality, passCounter.passes);
   passCounter.set(BENCH || perfHud.on);
   passCounter.arm(BENCH);
+  const fireLayer = new FireLayer(renderer, { resolution: quality === "low" ? 0.42 : 0.5, samples: 0, bloom: 0, exposure: 1 });
+  const elementsVisuals = new ElementsVisuals();
+  scene.add(elementsVisuals.points);
+  type FireEntry = { anchor: THREE.Vector3; fire: Fire; zone: ZoneId };
+  const fireEntries: FireEntry[] = [];
+  const addFireAnchors = (zone: ZoneId, root: THREE.Object3D, anchors: THREE.Vector3[]) => {
+    for (const anchor of anchors) {
+      const type = anchor.y >= 2.3 ? "torch" : anchor.y <= 0.7 ? "campfire" : "brazier";
+      const fire = fireLayer.add({ type, position: [anchor.x, anchor.y - (type === "torch" ? 0.08 : 0.18), anchor.z], shadow: false, lights: true });
+      fire.visible = false;
+      root.add(fire);
+      fireEntries.push({ anchor, fire, zone });
+    }
+  };
+  const updateFireFx = (dt: number) => {
+    const budget = quality === "low" ? 5 : quality === "medium" ? 9 : 14;
+    const candidates = fireEntries
+      .filter((e) => e.zone === P.zone)
+      .sort((a, b) => Math.hypot(a.anchor.x - P.x, a.anchor.z - P.z) - Math.hypot(b.anchor.x - P.x, b.anchor.z - P.z));
+    const active = new Set(candidates.slice(0, budget).map((e) => e.fire));
+    for (const e of fireEntries) e.fire.visible = active.has(e.fire);
+    fireLayer.update(dt);
+    elementsVisuals.update(dt);
+  };
+  post.setOverlay((color, depth, view, target) => fireLayer.drawOver(color, depth, view, target));
   /** one frame's drawing: every caller (the frame loop, the method-validation scene) goes through the same counters */
   const draw = (rdt: number) => {
     passCounter.begin();
     if (post.enabled) post.render(rdt);
+    else if (fireLayer.fires.some((fire) => fire.visible)) fireLayer.render(scene, camera);
     else renderer.render(scene, camera);
     passCounter.end();
   };
   initKtx2(renderer, quality); // GX-B02: does nothing unless veyrmarch.ff.ktx2 is on
+  setNpcRenderer(renderer); // the Adventurers 2.0 NPC bodies carry KTX2 textures whatever that flag says
   post.setLite(quality !== "high");
   const lightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
@@ -547,6 +585,13 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
   const mobs: Mob[] = [];
   const npcs: Npc[] = [];
+  /** background villagers per village zone (play/crowd.ts): scenery, outside the NPC list */
+  const crowds = new Map<ZoneId, Crowd>();
+  const addCrowd = (z: ZoneId, defs: NpcDef[], parent: THREE.Object3D) => {
+    if (crowds.has(z)) return;
+    const spots = crowdSpots(defs.flatMap((d) => d.stops), CROWD_BUDGET[quality].people);
+    crowds.set(z, new Crowd(parent, z, spots, quality, "crowd-" + z, groundAt));
+  };
   const fakePeers: RemotePlayer[] = [];
 
   // ------------------------------------------------------------ zones
@@ -865,6 +910,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     combat: () => (combatT = 3),
     parent: (zn) => zoneRoot(zn),
   };
+  const companion = new DogCompanion(readCompanion(null));
+  let companionAttached = false;
+  const saveCompanion = () => {
+    try { localStorage.setItem("veyrmarch.companion." + codexId, JSON.stringify(companion.snapshot())); } catch { /* storage is optional */ }
+  };
 
   // ------------------------------------------------------------ helpers
   function say(text: string) {
@@ -1030,7 +1080,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const pose = playerRig ? { p: playerRig.group.position.clone(), r: playerRig.group.rotation.y, v: playerRig.group.visible } : null;
     if (playerRig) playerRig.group.parent?.remove(playerRig.group);
     wornCode = armourCode(armourLook(equippedDefs()));
-    playerRig = buildHuman(lookToHuman(look, armourLook(equippedDefs())));
+    playerRig = buildRealisticHuman(lookToHuman(look, armourLook(equippedDefs())));
     if (pose) {
       playerRig.group.position.copy(pose.p);
       playerRig.group.rotation.y = pose.r;
@@ -1041,20 +1091,6 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     heldMain = heldOff = null;
     playerActor = null;
     syncGear();
-    // the modelled body replaces the code-built one once it has loaded
-    const rig = playerRig;
-    dressAdventurer(look.body, lookToHuman(look), armourLook(equippedDefs())).then((actor) => {
-      if (playerRig !== rig) return;
-      for (const c of rig.group.children) c.visible = false;
-      playerActor = actor;
-      rig.group.add(playerActor.root);
-      heldMain?.parent?.remove(heldMain);
-      heldOff?.parent?.remove(heldOff);
-      heldMain = heldOff = null;
-      syncGear();
-      beltKey = "";
-      syncBelt();
-    }, () => {});
   }
 
   const RACK = { x: -4.6, z: -15.2, yaw: -0.5 };
@@ -1499,10 +1535,12 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.15;
     push();
     await tick();
+    await preloadCoveredMarketStall();
     world = buildOverworld(M, { gate: () => flags.gate || (gateOpening && gateT > 0.8) });
     env.col = world.col;
     tagRest(world.root, "prop");
     scene.add(own(world.root, "over"));
+    addFireAnchors("over", world.root, world.fires);
     homeView = createHomesteadView(world.col);
     homeView.refresh(homestead, homeReady);
     world.root.add(homeView.root);
@@ -1516,8 +1554,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     loading = 0.75;
     push();
     await tick();
+    npcQuality.detail = quality === "low" ? 0 : 1;
     for (const d of NPCS) npcs.push(new Npc(d, world.root));
     for (const d of VOSS_NPCS) npcs.push(new Npc(d, world.root));
+    addCrowd("over", NPCS, world.root);
     spawnMobs();
     buildPlayer();
     loading = 0.9;
@@ -1599,6 +1639,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
           d.root.visible = P.zone === "castle";
           tagRest(d.root, "prop");
           scene.add(own(d.root, "castle"));
+          addFireAnchors("castle", d.root, d.fires);
           if (d.glows.length) {
             const gl = buildGlows(d.glows, pxScale, glowI);
             d.root.add(gl.points);
@@ -1639,6 +1680,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         b.root.visible = P.zone === z;
         tagRest(b.root, "prop");
         scene.add(own(b.root, z));
+        addFireAnchors(z, b.root, b.fires);
         if (b.glows.length) {
           const gl = buildGlows(b.glows, pxScale, glowI);
           b.root.add(gl.points);
@@ -1646,7 +1688,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         }
         zones.set(z, b);
         lastZonePresent.set(z, simNow());
+        npcQuality.detail = quality === "low" ? 0 : 1;
         for (const d of b.npcs ?? []) npcs.push(new Npc({ ...d, zone: z }, b.root));
+        if (z === "kingdom") addCrowd(z, b.npcs ?? [], b.root);
         for (const d of Object.values(BOSSES)) {
           const make = d.zone === z && !bosses.has(d.id) ? BOSS_FACTORIES[d.id] : undefined;
           if (!make) continue;
@@ -2064,6 +2108,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       npcs[i].dispose(deferDispose);
       npcs.splice(i, 1);
     }
+    crowds.get(z)?.dispose(deferDispose);
+    crowds.delete(z);
     for (const [id, boss] of bosses) {
       if (boss.def.zone !== z) continue;
       boss.dispose(deferDispose);
@@ -2851,6 +2897,15 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       respawnShrine = true;
     }
     if (first) void heartbeat().then(() => memberFlag("sh_" + id));
+    if (online) {
+      const o = online;
+      void heartbeat()
+        .then(() => rpc<{ hp: number }>("vm_shrine_rest", { p_shrine: id }))
+        .then((r) => {
+          if (online === o) P.hp = Math.min(P.maxHp, r.hp);
+        })
+        .catch(netError);
+    }
     P.hp = P.maxHp;
     P.mana = P.maxMana;
     P.stam = P.maxStam;
@@ -3014,7 +3069,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   }
 
   // a chapter's roads open in a shared world only once the realm carries that chapter (solo restores skip the check)
-  const chapterShut = (p: PortalDef, shared = !!online) => !!p.chapter && shared && questContent() < p.chapter;
+  const chapterShut = (p: PortalDef, shared = sharedNow()) => !!p.chapter && shared && questContent() < p.chapter;
   // the mine opens only once the realm is known to carry mining (a restore before the session exists trusts the save)
   const mineShut = (p: PortalDef, shared = !!online) => p.to === "mine" && shared && online?.mining !== true;
   const portalOpen = (p: PortalDef, shared?: boolean) => !mineShut(p, shared) && !chapterShut(p, shared) && (!p.flag || !!worldFlags[p.flag]);
@@ -3438,7 +3493,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
   function launchBolt() {
     const fx = Math.sin(P.yaw);
     const fz = Math.cos(P.yaw);
-    bolts.push({ x: P.x + fx * 0.8, y: P.y + 1.3, z: P.z + fz * 0.8, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone });
+    const from = new THREE.Vector3(P.x + fx * 0.8, P.y + 1.3, P.z + fz * 0.8);
+    elementsVisuals.cast("Fireball", from, from.clone().add(new THREE.Vector3(fx, 0, fz).multiplyScalar(3.5)));
+    bolts.push({ x: from.x, y: from.y, z: from.z, vx: fx * 19, vz: fz * 19, life: 0.9, zone: P.zone });
   }
 
   function updateBolts(dt: number) {
@@ -3936,6 +3993,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (online) rpc<{ items: StackJson[] }>("vm_use", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
       const heal = Math.round(d.heal * (1 + marks.draught));
       P.hp = Math.min(P.maxHp, P.hp + heal);
+      elementsVisuals.cast("Aegis", new THREE.Vector3(P.x, P.y + 1, P.z));
       floater("+" + heal, P.x, P.y + 2, P.z, "heal");
       audio.pickup();
       say("Bandaged. +" + d.heal);
@@ -4425,7 +4483,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (P.maxMana > 0) P.mana = Math.min(P.maxMana, P.mana + (inCombat ? 1.2 : 3) * dt);
     if (!inCombat && P.regenT <= 0 && P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + 2 * dt);
     // footsteps
-    P.phase += (sp / (P.sprint ? 1.6 : 1.15)) * dt * Math.PI;
+    P.phase = advanceHumanGait(P.phase, sp, P.sprint, dt);
     if (sp > 1 && Math.floor(P.phase / Math.PI) !== P.lastStep) {
       P.lastStep = Math.floor(P.phase / Math.PI);
       const surf = P.zone === "castle" ? (P.z > DUN.doorZ && P.z < DUN.galleryZ1 ? "wood" : "stone") : P.zone !== "over" ? (zones.get(P.zone)?.surfaceAt?.(P.x, P.z) ?? "stone") : world.decks.some((d) => P.x >= d.minX && P.x <= d.maxX && P.z >= d.minZ && P.z <= d.maxZ) ? "wood" : world.terrain.pathAt(P.x, P.z) > 0.3 ? "dirt" : "grass";
@@ -4688,6 +4746,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const vis = n.zone === P.zone && Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 70;
       n.update(dt, t, night, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, vis);
     }
+    for (const c of crowds.values()) c.update(dt, night, c.zone === P.zone, groundAt, (x, z) => world!.col.resolve(x, z, 0.38), P, camera.position);
     unloadIdleZones();
     void rdt;
   }
@@ -4742,8 +4801,11 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       frames = 0;
       fpsT = 0;
     }
-    // keep phones smooth: step graphics down once or twice if play stays under ~24 fps
-    if (mode === "play" && !document.hidden && fade === 0 && !BENCH) {
+    // keep weak hardware smooth: step graphics down once or twice if the
+    // frame rate stays under ~24 fps. This used to run in play only, so the
+    // title screen — which renders the full Hearthfen scene — could saturate
+    // a weak GPU with no way down (playtest blocker #11 / M2).
+    if ((mode === "play" || mode === "title" || mode === "create") && !document.hidden && fade === 0 && !BENCH) {
       autoT += real;
       if (autoT > 6) {
         autoFrames++;
@@ -4828,6 +4890,8 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       };
       nanCheck("pre");
       playerUpdate(sim ? dt : 0.0001 + (mode === "create" ? rdt : 0));
+      if (!companionAttached && zones.get("over")) { zones.get("over")!.root.add(companion.animal.object); companionAttached = true; }
+      if (sim && P.zone === "over") companion.update(dt, P);
       nanCheck("player");
       if (P.dead) P.deadT += rdt;
       if (sim) {
@@ -4954,7 +5018,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
         benchGate--;
         cull();
       }
-    } else if (!BATCH_STEPS || (!held && stepLeft === 0)) draw(rdt);
+    } else if (!BATCH_STEPS || (!held && stepLeft === 0)) {
+      updateFireFx(rdt);
+      draw(rdt);
+    }
     hudT += rdt;
     if (hudT > 0.1) {
       hudT = 0;
@@ -5001,6 +5068,16 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (e.code === "BracketRight") { build("next"); return; }
       if (e.code === "BracketLeft") { build("previous"); return; }
       if (e.code === "Escape") { build("toggle"); return; }
+    }
+    // Menu screens (title / character create / boot): let the browser handle
+    // Tab, Enter and Space natively so menu buttons can be focused and
+    // activated with the keyboard. The game bindings below (Tab = bag,
+    // Space = dodge, Enter = wake-on-death) only make sense in play, and
+    // swallowing Tab here is what made every menu button unreachable by
+    // keyboard (playtest blocker #11). Native activation needs a focused
+    // button; the menu's first button is auto-focused in App.tsx.
+    if (mode === "title" || mode === "create" || mode === "loading") {
+      if (e.code === "Tab" || e.code === "Enter" || e.code === "Space") return;
     }
     keys.add(e.code);
     if (e.code === "KeyJ") press("attackDown");
@@ -6253,6 +6330,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       cancelAnimationFrame(raf);
       perfHud.dispose();
       steed?.dispose();
+      companion.dispose();
       leaveOnline();
       homeView?.dispose();
       window.removeEventListener("keydown", onKeyDown);
@@ -6306,6 +6384,14 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       lookT = 0;
     },
     press,
+    companion: (action) => {
+      if (action === "feed") companion.feed();
+      else if (action === "follow" || action === "stay") companion.command(action);
+      else if (action) void companion.action(action);
+      saveCompanion();
+      push();
+      return { state: companion.state, mode: companion.save.mode, trust: companion.save.trust };
+    },
     equip(id) {
       items = equip(items, id);
       if (online) rpc<{ items: StackJson[] }>("vm_equip", { p_uid: id }, false).then((r) => setItems(r.items)).catch(netError);
@@ -6455,6 +6541,10 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       P.mana = P.maxMana;
       for (const k of Object.keys(killCounts)) delete killCounts[k];
       codexId = c.id;
+      try {
+        const saved = localStorage.getItem("veyrmarch.companion." + codexId);
+        if (saved) Object.assign(companion.save, readCompanion(JSON.parse(saved)));
+      } catch { /* storage is optional */ }
       codex = loadCodex(codexId);
       talents = cleanTalents(codex.tal, c.level);
       baseMaxHp = c.max_hp;
@@ -6570,7 +6660,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     /** with ?fixed=1&hold=1: run exactly n simulation frames, then stand still again */
     step: (n: number) => new Promise<void>((res) => (HOLD ? ((stepLeft = Math.max(1, Math.floor(n))), (stepDone = res)) : res())),
     sceneTextures: () => ({ ktx2: ktx2Stats(), ...sceneTextureStats(renderer, scene) }), // GX-B02
-    state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps }),
+    state: () => ({ x: P.x, z: P.z, y: P.y, hp: P.hp, action: P.action, hold: P.holding, holdT: P.holdT, time: env.time, frameN, mode, region, dungeon: P.zone === "castle", zone: P.zone, flags: { ...flags }, items: items.map((s) => s.def + ":" + s.count), seals: [...seals], cookie: cookie ? { hp: cookie.hp, st: cookie.st, phase: cookie.phaseN } : null, fps, notice: { name: placeName, boss: placeBoss, age: placeAt ? performance.now() - placeAt : null, shownAgo: Object.fromEntries([...placeShown].map(([r, t]) => [r, Math.round(performance.now() - t)])) } }),
     teleport: (x: number, z: number, where?: boolean | ZoneId) => {
       const zn: ZoneId = where === undefined ? zoneAt(x) : typeof where === "boolean" ? (where ? "castle" : "over") : where;
       if (zn !== P.zone) setZone(zn);
@@ -6876,6 +6966,9 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     Object.assign(window.__veyr!, {
       geometriesDrawn: () => passCounter.geometriesDrawn(),
       arrive: () => void (benchGate = BENCH && FREEZE ? 40 : 0),
+      /** capture hooks: the names of drawn instanced meshes, and a way to hide those matching a pattern */
+      instancedNames: () => { const n = new Map<string, number>(); scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.visible) n.set((o.name || m.geometry.name || o.parent?.name || "?") + "#" + m.count, (n.get(o.name) ?? 0) + 1); }); return [...n.keys()]; },
+      hideInstanced: (minCount: number) => { let k = 0; scene.traverse((o) => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh && m.count >= minCount && o.name !== "crowd") { m.layers.set(5); k++; } }); return k; },
       bench: () => ({ bench: BENCH, freeze: FREEZE, tier: quality, frame: frameN, mode, simNow: simNow(), testMobs: testMobs.length, peers: fakePeers.length, loading: modelsLoading() + (benchGate > 0 ? 1 : 0) }),
       unloadWhy: () => {
         const now = simNow();

@@ -48,6 +48,16 @@ export async function satisfy(pg, s, step) {
       "update vm_members set zone = $3, dungeon = ($3 = 'castle'), x = $4, z = $5, pos_at = now(), last_seen = now() where character_id = $1::uuid and world_id = $2::uuid",
       [s.char, s.world, step.zone, ZONES[step.zone].ox + (step.x ?? 0), step.z ?? 0],
     );
+  else if (step.k === "talk") {
+    // a conversation happens by the NPC: stand on the first leg of its patrol, as play would
+    // (an NPC with no patrol rows stays where it stood, as the server leaves it unchecked)
+    const spot = (await pg.query("select zone, x1 as x, z1 as z from vm_npc_paths where npc = $1 order by x1, z1 limit 1", [step.npc])).rows[0];
+    if (spot)
+      await pg.query(
+        "update vm_members set zone = $3, dungeon = ($3 = 'castle'), x = $4, z = $5, pos_at = now(), last_seen = now() where character_id = $1::uuid and world_id = $2::uuid",
+        [s.char, s.world, spot.zone, spot.x, spot.z],
+      );
+  }
   else if (step.k === "flag") await pg.query("update vm_worlds set flags = flags || jsonb_build_object($2::text, true) where id = $1::uuid", [s.world, step.flag]);
   else if (step.k === "boss") await pg.query("insert into vm_grants (world_id, boss, character_id) values ($1::uuid, $2, $3::uuid) on conflict do nothing", [s.world, step.boss, s.char]);
   else if (step.k === "level") await pg.query("update vm_characters set xp = greatest(xp, 999999) where id = $1::uuid", [s.char]);
