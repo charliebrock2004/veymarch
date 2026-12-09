@@ -70,6 +70,7 @@ Not used, recorded so the decision is not repeated:
 Rescaled to metres, seven unused face blendshapes removed (default weights baked in) and the PNG atlas re-encoded to
 KTX2 by `web/scripts/build-npc-gobkit.mjs`. The source files came from branch `muse/artwork-handover-assets`
 (`Docs/art/handover/npc/`). No Quaternius (QAL) asset is used and no AI generation, purchase or subscription was involved.
+
 ## Artwork handover — mobs (Gobkit)
 
 | Source | Source URL | Licence | Where used |
