@@ -29,12 +29,12 @@ try {
   entering.catch(() => {});
   await loading.filter({ hasText: "Hearthfen & the Giant Forest" }).waitFor({ timeout });
   assert.equal(await loading.locator(".vm-loading-lore").textContent(), "A clearing, not a town");
-  assert.equal(await loading.getByRole("progressbar").getAttribute("value"), "0");
+  assert.equal(await loading.getByRole("progressbar").getAttribute("value"), null);
   assert.equal(await loading.evaluate((screen) => getComputedStyle(screen).pointerEvents), "auto");
   releaseBoot();
   await page.locator(".vm-title").waitFor({ timeout });
   assert.equal(await loading.count(), 0, "startup loader must not cover the ready title");
-  console.log("ok   boot: Hearthfen lore and determinate progress, removed at title");
+  console.log("ok   boot: Hearthfen lore and indeterminate progress before the game reports any, removed at title");
   // The overlay is DOM-only. Keep the real simulation and loads, but avoid spending
   // most of the test time drawing the covered WebGL scene on SwiftShader.
   await V("renderMin", 40);
