@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { catOfKey, tag, type Cat } from "./tag";
+import { catOfKey, tag, type Cat } from "./tag.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { fbm, noise2, range, rng, type Rand } from "./noise";
+import { fbm, noise2, range, rng, type Rand } from "./noise.ts";
 
 /**
  * Geometry kit. Every generated geometry carries position, normal, uv and color so
@@ -219,7 +219,12 @@ export class ChunkBatch implements Cullable {
   /** budget category of every mesh this batch builds (engine/tag.ts) */
   cat: Cat = "foliage";
   private meshes: { mesh: THREE.Mesh; cx: number; cz: number }[] = [];
-  constructor(private chunk = 64, public maxDist = 180) {}
+  private chunk: number;
+  public maxDist: number;
+  constructor(chunk = 64, maxDist = 180) {
+    this.chunk = chunk;
+    this.maxDist = maxDist;
+  }
   add(key: string, mat: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, shadow = false, sway?: { from: number; scale: number }) {
     const cx = Math.floor(x / this.chunk);
     const cz = Math.floor(z / this.chunk);
@@ -632,10 +637,17 @@ export type Part = { geo: THREE.BufferGeometry; mat: THREE.Material; shadow?: bo
  */
 export class Scatter {
   private items = new Map<string, THREE.Matrix4[]>();
-  private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number }[] = [];
+  private meshes: { mesh: THREE.InstancedMesh; cx: number; cz: number; full: number }[] = [];
   /** budget category of every mesh this scatter builds (engine/tag.ts) */
   cat: Cat = "foliage";
-  constructor(private parts: Part[], private chunk = 48, public maxDist = 160) {}
+  private parts: Part[];
+  private chunk: number;
+  public maxDist: number;
+  constructor(parts: Part[], chunk = 48, maxDist = 160) {
+    this.parts = parts;
+    this.chunk = chunk;
+    this.maxDist = maxDist;
+  }
 
   add(x: number, y: number, z: number, ry = 0, sc = 1, sy = sc, tiltX = 0, tiltZ = 0) {
     const key = Math.floor(x / this.chunk) + "," + Math.floor(z / this.chunk);
@@ -668,16 +680,20 @@ export class Scatter {
         mesh.computeBoundingBox();
         tag(mesh, this.cat);
         parent.add(mesh);
-        this.meshes.push({ mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk });
+        this.meshes.push({ mesh, cx: (cx + 0.5) * this.chunk, cz: (cz + 0.5) * this.chunk, full: list.length });
       }
     }
     this.items.clear();
   }
 
-  /** Hide chunks beyond the draw distance. */
+  /** Hide chunks beyond the draw distance; thin instance counts with distance. */
   cull(px: number, pz: number, dist = this.maxDist) {
     const lim = dist + this.chunk * 0.75;
-    for (const m of this.meshes) m.mesh.visible = Math.hypot(m.cx - px, m.cz - pz) < lim;
+    for (const m of this.meshes) {
+      const d = Math.hypot(m.cx - px, m.cz - pz);
+      m.mesh.visible = d < lim;
+      m.mesh.count = d < dist * 0.5 ? m.full : Math.ceil(m.full / (d < dist * 0.8 ? 2 : 4));
+    }
   }
 }
 
