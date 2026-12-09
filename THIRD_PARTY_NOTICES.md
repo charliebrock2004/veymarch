@@ -9,6 +9,7 @@ Every file shipped under `web/public` is listed in `Docs/art/ASSET_REGISTER.csv`
 | `web/public/models/adv_*.glb`, `skeleton_*.glb` | KayKit Adventurers and Skeletons, Kay Lousberg | CC0 1.0 | Yes |
 | `web/public/models/animal_*.glb` | Quaternius | CC0 1.0 | Yes |
 | `web/public/textures/shared_atlas_*.ktx2` | The colour atlases of the KayKit models above, re-encoded as KTX2 by `web/scripts/build-textures.mjs` | CC0 1.0 | Yes |
+| `web/public/audio/sfx/*` takes listed in `AUDIO_ASSET_CREDITS.md` | OpenGameArt: Kenney, Fantozzi, TinyWorlds, rubberduck | CC0 1.0 | Yes |
 | `web/public/audio/music/*` | Project owner, generated with ElevenLabs | ElevenLabs Music Terms, Starter plan: commercial use except film, TV, radio and Studio Games | Confirmed on the owner's receipt and statement: `Docs/audio/RIGHTS_ELEVENLABS.md` |
 | `web/public/art/*.webp`, `web/public/icon*` | Not recorded in the repository | Provenance: ask owner | **Not confirmed.** Listed exception, waiting for owner decision D26 |
 

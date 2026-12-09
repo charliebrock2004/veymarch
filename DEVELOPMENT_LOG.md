@@ -471,3 +471,30 @@
   - `npx tsc --noEmit`, `npm test`, `node --test server/rpc.test.mjs`, `npm run build`, `npm run check:assets`.
   - `npm run sim` is unchanged. The main quest needs no homestead item, and a test now enforces this.
   - `node scripts/crafting-depth.mjs` and `node scripts/homestead-forge.mjs` on Vite dev (HEADLESS SwiftShader).
+
+## 2026-12-07 — AUDIO-01 First free SFX batch
+
+- Task: AUDIO-01.
+- What changed:
+  - 28 CC0 sound effects from OpenGameArt (Kenney, Fantozzi, TinyWorlds, rubberduck), added as extra takes beside the ElevenLabs takes from PR #75:
+    - footsteps on grass, dirt, stone and wood: 3 each, now 5 takes per surface;
+    - wood chopping and mining: 3 each, now 5 each;
+    - light hits: 2, now 5; heavy hits: 2, now 4;
+    - shield block: 2, now 3;
+    - UI click: 2, now 3;
+    - a new `deny` cue: 2 takes.
+  - Takes are picked by `pickTake` in `samples.ts`: random, never the same take twice running.
+  - The twelve refusals in `Game.ts` played the shield `block` sound. They now play `deny`: locked or under-levelled recipes, missing materials, trades, a pick or tool that is too weak, pack full, the realm refusing.
+  - The pause menu now clicks like the other menus.
+  - The ElevenLabs takes, the synth fallback and the loading order are unchanged.
+- Files: `AUDIO_ASSET_CREDITS.md` (new), `web/public/audio/sfx/*` (56 files), `web/src/audio/samples.ts`, `web/src/audio/samples.test.ts`, `web/src/game/engine/audio.ts`, `web/src/game/Game.ts`, `Docs/art/ASSET_REGISTER.csv`, `Docs/audio/SFX_MANIFEST.md`, `THIRD_PARTY_NOTICES.md`.
+- Licences: every file is CC0 1.0, checked on its own OpenGameArt page and in the pack's licence file where there is one. Nothing is CC-BY or NC. Sonniss and kenney.nl were not used; the reasons are in the credits file.
+- Tests run:
+  - `npm test`: 315/315.
+  - New tests: no immediate repeat and even spread of takes; at least 3 takes for frequent actions; every effect is played by a cue; every non-ElevenLabs take is credited and registered as CC0.
+  - `npm run check:assets`: 219 files, 0 failures.
+  - `npm run build` and `check:bundle`: pass.
+  - Local browser smoke on the production build, with a real click first:
+    - no effect is fetched before the gesture;
+    - all 85 files decode;
+    - walking, chopping, gathering stone, striking a wolf, an unbreakable vein, pause and the bag each play their takes, never the same one twice running.

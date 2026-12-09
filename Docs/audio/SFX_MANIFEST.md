@@ -34,6 +34,10 @@ Generated with ElevenLabs Sound Effects v2 on 2026-12-06 (rights: `RIGHTS_ELEVEN
 | crypt bed | `amb/amb_crypt` | Dark crypt ambience, low eerie drone with distant water drips (15 s loop) | the Waste, the Citadel, the Grave King and the Kennel |
 | water bed | `amb/amb_water` | Gentle stream flowing over rocks, close (10 s loop) | near water |
 
+## CC0 takes (AUDIO-01, 2026-12-07)
+
+These cues also have CC0 takes from OpenGameArt in the same pool: `step_<surface>_3..5`, `chop_3..5`, `mine_3..5`, `hit_l_4..5`, `hit_h_3..4`, `block_2..3` and `ui_2..3`. The new `deny` cue (`deny_1..2`) plays when the game refuses an action. Before this batch those refusals played `block`, the shield sound. Sources, licences and modifications for each file are in `AUDIO_ASSET_CREDITS.md` in the repository root. Takes are picked at random, never the same take twice running (`pickTake` in `samples.ts`).
+
 Cues not listed (bell, clack, squeak, yelp, shriek, charge, beam, burn, music box, the forge hammer, far-off owls and wolves) stay synthesised.
 
 ## Mix notes

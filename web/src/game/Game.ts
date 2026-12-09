@@ -1917,7 +1917,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (broken(codex.mg, v.id) || sharedNow()) return;
     const why = veinRefusal(v, toolTier());
     if (why) {
-      audio.block();
+      audio.deny();
       say(why);
       return;
     }
@@ -2626,7 +2626,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       if (P.action !== "none" || miningBusy || nodeLeft(n) <= 0) return;
       const pick = mainWeapon();
       if (!pick.moveset.includes("pick") || !seamDamage(n.kind, pick.tier)) {
-        audio.block();
+        audio.deny();
         say(`Equip a tier ${n.tier} pick or better to split ${item(n.item).name.toLowerCase()}.`);
         return;
       }
@@ -2642,7 +2642,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const tier = n.tier >= 2 ? toolTier() : 9;
     const why = canMine(n.tier, n.seal, tier, seals);
     if (why) {
-      audio.block();
+      audio.deny();
       if (why === "sealed") openTalkLines("", "", ["The vein rings too green. A seal still holds this iron. Something must answer for it first."]);
       else say(n.tier >= 4 ? "Iron. No pick you own will bite it." : "Copper wants a pick. Craft a Stone Pick at the workbench.");
       return;
@@ -3829,7 +3829,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       const lock = baseCraftLock(base, homestead, { x: P.x, z: P.z, zone: P.zone, level }, !!o?.realm.solo);
       if (lock || !o) {
         if (lock) say(lock);
-        audio.block();
+        audio.deny();
         return;
       }
       void heartbeat()
@@ -3850,19 +3850,19 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (!r) return;
     if (level < recipeLevel(r)) {
       say("You need to be level " + recipeLevel(r) + " to craft that.");
-      audio.block();
+      audio.deny();
       return;
     }
     if (online) {
       if (healFull(r.out, r.n ?? 1, r.inputs)) return;
       if (r.station !== "hand" && r.station !== stationNear) {
         say("That needs a " + STATION_NAMES[r.station].toLowerCase() + ".");
-        audio.block();
+        audio.deny();
         return;
       }
       if (!r.inputs.every((i) => countOf(items, i.id) >= i.n)) {
         say("Missing materials.");
-        audio.block();
+        audio.deny();
         return;
       }
       // the server checks the station from your last known position, so tell it where you are first
@@ -3886,7 +3886,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     const res = tryCraft(items, id, stationNear, uid, level);
     if (!res.ok) {
       say(res.reason === "full" ? HEAL_FULL + "." : res.reason === "station" ? (r.station === "forge" ? "That needs Mara's forge." : "That needs the workbench.") : "Missing materials.");
-      audio.block();
+      audio.deny();
       return;
     }
     items = res.items;
@@ -3946,7 +3946,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     if (online) {
       if (!t.give.every((g) => countOf(items, g.id) >= g.n)) {
         say("You don't have enough.");
-        audio.block();
+        audio.deny();
         return;
       }
       rpc<{ items: StackJson[] }>("vm_trade", { p_trade: id })
@@ -3966,7 +3966,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     }
     if (!next) {
       say("You don't have enough.");
-      audio.block();
+      audio.deny();
       return;
     }
     items = addItem(next, t.get.id, t.get.n, uid);
@@ -5240,6 +5240,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
       case "pause":
         if (mode === "play") {
           mode = "pause";
+          audio.ui();
           push();
         }
         return;
@@ -5301,7 +5302,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     else if (msg === "station") say("Stand at the bench or the forge for that.");
     else if (msg.length < 90) say(msg);
     else say("The realm refused that.");
-    audio.block();
+    audio.deny();
   }
 
   /** The server's inventory replaces ours. */
@@ -5327,7 +5328,7 @@ export function mountGame(canvas: HTMLCanvasElement, overlay: HTMLDivElement): G
     for (const g of spend) after = consume(after, g.id, g.n) ?? after;
     if (roomFor(after, def) >= n) return false;
     say(HEAL_FULL + ".");
-    audio.block();
+    audio.deny();
     return true;
   }
   function lootDrops(drops: { item: string; n: number }[]) {
