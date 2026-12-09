@@ -61,7 +61,7 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     const armWatch = async () => {
       const id = `${tag}-${++watchNo}`;
       await page.evaluate((key) => {
-        const state = { first: null, events: [], removed: false };
+        const state = { first: null, events: [], removed: false, maxOpacity: 0 };
         const visible = new WeakSet();
         const elements = new Set();
         const otherSelectors = [".vm-vitals", ".vm-topright", ".vm-minimap", ".vm-objective", ".vm-compass"];
@@ -73,12 +73,15 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
         const capture = () => {
           for (const el of document.querySelectorAll(".vm-place")) {
             elements.add(el);
+            // recorded on first sight, whatever its opacity: starved frames can run the whole 4.2s life between samples
             const opacity = +getComputedStyle(el).opacity;
-            if (opacity <= 0.5 || visible.has(el)) continue;
+            state.maxOpacity = Math.max(state.maxOpacity, opacity);
+            if (visible.has(el)) continue;
             visible.add(el);
             const snapshot = {
               ...box(el),
               at: performance.now(),
+              anim: el.getAnimations().map((a) => ({ name: a.animationName, ms: a.effect?.getTiming().duration })),
               others: otherSelectors.map((q) => {
                 const other = document.querySelector(q);
                 return other ? { q, ...box(other) } : null;
@@ -100,8 +103,8 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
         };
         window.__zoneNoticeWatches ??= {};
         window.__zoneNoticeWatches[key] = {
-          read: () => { capture(); return { first: state.first, events: state.events, removed: state.removed }; },
-          stop: () => { active = false; cancelAnimationFrame(raf); observer.disconnect(); capture(); return { first: state.first, events: state.events, removed: state.removed }; },
+          read: () => { capture(); return { first: state.first, events: state.events, removed: state.removed, maxOpacity: state.maxOpacity }; },
+          stop: () => { active = false; cancelAnimationFrame(raf); observer.disconnect(); capture(); return { first: state.first, events: state.events, removed: state.removed, maxOpacity: state.maxOpacity }; },
         };
         raf = requestAnimationFrame(frame);
       }, id);
@@ -144,25 +147,34 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     await h.view("kingdom", 0, 0);
     const warmupGap = await stopFrameGap(warmupGapId);
     console.log(`${tag}: market warm-up max rAF gap ${warmupGap.max.toFixed(1)}ms (${warmupGap.frames} frames)`);
+    // the market region change is handled by a game frame and rendered by React later, so "no .vm-place yet" does not
+    // mean the notice is over: wait for the game to report the region and a notice older than its 4.2s life
+    await page.waitForFunction(() => { const s = window.__veyr.state(); return s.region === "market" && s.notice.age !== null && s.notice.age > 4600; }, null, { timeout: 120000, polling: 100 }).catch(() => null);
     await gone();
     await h.settle(10);
+    const noticeState = async (label) => { const n = (await V("state")).notice; console.log(`${tag}: notice state ${label}: ${JSON.stringify(n)}`); return n; };
+    const beforeNotice = await noticeState("before Harrenvale entry");
     const firstWatch = await armWatch();
     const firstEntryGapId = await armFrameGap();
     await h.view("kingdom", 0, 20);
     const firstEntryGap = await stopFrameGap(firstEntryGapId);
     console.log(`${tag}: Harrenvale entry max rAF gap ${firstEntryGap.max.toFixed(1)}ms (${firstEntryGap.frames} frames)`);
+    await page.waitForFunction(() => window.__veyr.state().region === "harrenvale", null, { timeout: 120000, polling: 100 }).catch(() => null);
+    const afterNotice = await noticeState("after Harrenvale entry");
     const afterFirstView = await V("state");
     const viewState = { zone: afterFirstView.zone, region: afterFirstView.region, x: afterFirstView.x, z: afterFirstView.z, mode: afterFirstView.mode };
     const up = await awaitNotice(firstWatch);
     const firstSeen = (await watchData(firstWatch))?.first;
     const s = await read();
     if (out) await page.screenshot({ path: join(out, `zone-notice-${tag}.png`), timeout: 180000 }).catch(() => null);
-    const p = s.place ?? firstSeen;
-    const others = s.place ? s.others : firstSeen?.others ?? s.others;
-    const noticeOk = up && !!p && p.text.length > 2;
+    const p = firstSeen ?? s.place;
+    const others = firstSeen?.others ?? s.others;
+    // the game must agree: Harrenvale's own notice (not the market's) was produced and the watcher saw that one
+    const produced = afterNotice.name !== beforeNotice.name && afterNotice.shownAgo.harrenvale !== undefined && viewState.region === "harrenvale";
+    const noticeOk = up && produced && !!p && p.text.length > 2 && p.text.startsWith(afterNotice.name);
     check(noticeOk, noticeOk
       ? `${tag}: entering a region shows a location notice (${p.text})`
-      : `${tag}: entering a region shows a location notice (${p?.text}); state after h.view: ${JSON.stringify(viewState)}`);
+      : `${tag}: entering a region shows a location notice (${p?.text}); state after h.view: ${JSON.stringify(viewState)}; notice: ${JSON.stringify(afterNotice)}`);
     check(!s.big, `${tag}: the large centred title is not shown`);
     if (p) {
       check(p.font <= 13 && p.h <= 28, `${tag}: it is one small line (${p.font}px text, ${p.h.toFixed(0)}px high)`);
@@ -173,7 +185,8 @@ for (const [tag, width, height, touch] of [["desktop", 1280, 720, false], ["phon
     }
     const removed = await gone();
     const firstEnd = await stopWatch(firstWatch);
-    check(removed && firstEnd?.first && firstEnd.removed, `${tag}: it fades and is removed`);
+    const anim = firstEnd?.first?.anim?.find((a) => a.name === "vm-place");
+    check(removed && firstEnd?.first && firstEnd.removed && anim?.ms === 4200, `${tag}: it fades and is removed (animation ${JSON.stringify(firstEnd?.first?.anim)}, max sampled opacity ${firstEnd?.maxOpacity})`);
     // back over the boundary and in again: the same notice is not repeated
     const first = p?.text;
     const overWatch = await armWatch();
