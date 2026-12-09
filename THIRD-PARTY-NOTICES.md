@@ -70,3 +70,9 @@ Not used, recorded so the decision is not repeated:
 Rescaled to metres, seven unused face blendshapes removed (default weights baked in) and the PNG atlas re-encoded to
 KTX2 by `web/scripts/build-npc-gobkit.mjs`. The source files came from branch `muse/artwork-handover-assets`
 (`Docs/art/handover/npc/`). No Quaternius (QAL) asset is used and no AI generation, purchase or subscription was involved.
+
+## Artwork handover — mobs (Gobkit)
+
+| Source | Source URL | Licence | Where used |
+| --- | --- | --- | --- |
+| Gobkit free character / creature packs (BoarHelmSpearman, OrcShieldBearer, WerewolfCaptain, WolfQueen, Bloodiron Knight, Sheet Ghost, Stitched Brute, Tomb Mummy, Minion) | https://gobkit.com/freebies | CC0-1.0 (public-domain dedication; no attribution required, credited here anyway) | `web/public/models/shared_mob_*_a.glb`, drawn by `web/src/game/play/gobkit.ts` / `play/mobs.ts`. Exact per-model pack not recorded; originals under `Docs/art/handover/mobs/`. Rebuilt by `web/scripts/build-mob-models.mjs` (renamed, colour atlas PNG → KTX2) |

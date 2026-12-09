@@ -12,6 +12,7 @@ import { weaponModel } from "./weapons";
 import { flatten, tint } from "../engine/kit";
 import { selectDisposable, type DisposeLater } from "../engine/dispose";
 import { shadeTint, wildlifeVariant } from "./wildlife";
+import { GOB, groundActor, loadGobkit, gobkitReady } from "./gobkit";
 
 /**
  * Enemies. Every attack has a tell (a pose, a ground shape and a sound), an active window,
@@ -704,7 +705,7 @@ export const MOB_KINDS: MobKind[] = [
 export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number, az?: number];
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
-type Worn = { urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean };
+type Worn = { urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean; gob?: boolean; size?: number };
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
   wolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0xffffff },
@@ -718,19 +719,20 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   undead_knight: { urls: [SK.warrior] },
   standard_bearer: { urls: [SK.warrior], tint: 0xc8b890 },
   grave_confessor: { urls: [SK.mage], tint: 0xc0a0a0 },
-  crypt_dead: { urls: [SK.minion, SK.rogue], tint: 0x9aa090 },
-  ghost: { urls: [SK.mage, SK.rogue], tint: 0x9fd0e8, fade: 0.5 },
-  zombie: { urls: [ADV.rogue, ADV.barbarian], adv: true, tint: 0x6f8c6a, eyes: 0xd8ff70 },
+  // Artwork handover: the Gobkit bodies (CC0) with their own rig and clips. Their weapons are part of the model.
+  crypt_dead: { urls: [GOB.mummy], gob: true, tint: 0xffffff },
+  ghost: { urls: [GOB.ghost], gob: true, tint: 0xffffff, fade: 0.6 },
+  zombie: { urls: [GOB.brute], gob: true, tint: 0xd8e8d0 },
   drowned: { urls: [ADV.rogue, ADV.hooded], adv: true, tint: 0x5a9a9c, eyes: 0xa0fff0 },
-  goblin: { urls: [ADV.rogue], adv: true, tint: 0x6cc04a, ears: 0x4f8a34, eyes: 0xffe040, head: 0.8 },
-  redcap: { urls: [ADV.barbarian], adv: true, tint: 0x8fb050, ears: 0x5f7a34, eyes: 0xff5030, head: 0.8 },
+  goblin: { urls: [GOB.minion], gob: true, tint: 0xffffff, size: 0.8 },
+  redcap: { urls: [GOB.orc], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
-  bandit: { urls: [ADV.hooded, ADV.rogue], adv: true, tint: 0xa89888 },
+  bandit: { urls: [GOB.boar, GOB.queen], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
-  kennelmaster: { urls: [ADV.barbarian], adv: true, tint: 0xa08070 },
+  kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
   witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
-  keep_knight: { urls: [ADV.knight], adv: true, tint: 0x8a8a98 },
+  keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
 };
 // height of the stock model once its head is shrunk to the game's proportions
 const MODEL_HEIGHT = 1.72;
@@ -738,6 +740,7 @@ const MODEL_HEIGHT = 1.72;
 export class Mob {
   actor: ModelActor | null = null;
   private beast = false;
+  private gob = false;
   private swing = "1H_Melee_Attack_Chop";
   id = nextId++;
   cfg: Cfg;
@@ -817,11 +820,17 @@ export class Mob {
     const worn = MODELS[kind];
     if (worn) {
       const url = worn.urls[this.id % worn.urls.length];
-      const anim = worn.adv ? ADV_ANIMS : url;
-      const body = modelReady(url);
-      const clips = modelReady(anim);
-      if (body && clips) this.wear(worn, body, clips);
-      else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), () => {});
+      if (worn.gob) {
+        const body = gobkitReady(url);
+        if (body) this.wear(worn, body, body);
+        else loadGobkit(url).then((b) => this.wear(worn, b, b), () => {});
+      } else {
+        const anim = worn.adv ? ADV_ANIMS : url;
+        const body = modelReady(url);
+        const clips = modelReady(anim);
+        if (body && clips) this.wear(worn, body, clips);
+        else Promise.all([loadModel(url), loadModel(anim)]).then(([b, c]) => this.wear(worn, b, c), () => {});
+      }
     }
   }
 
@@ -836,7 +845,9 @@ export class Mob {
     // the model's scale (and the mob's collision radius) never changes.
     const actor = new ModelActor(tpl, this.cfg.height / MODEL_HEIGHT, worn.quad ? 1 : (worn.head ?? 0.58), shadeTint(worn.tint ?? 0xb8b0a0, wildlifeVariant(this.kind, this.id).shade), clips);
     if (worn.quad) actor.fit(this.cfg.height);
+    if (worn.gob) groundActor(actor, this.cfg.height * (worn.size ?? 1));
     this.beast = !!worn.quad;
+    this.gob = !!worn.gob;
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
@@ -851,6 +862,7 @@ export class Mob {
 
   private animateModel(a: ModelActor, dt: number, k: number) {
     a.flash(this.flash > 0);
+    if (this.gob) return this.animateGob(a, dt, k);
     if (this.beast) {
       const bite = a.has("Attack") ? "Attack" : "Attack_Headbutt";
       if (this.state === "dead") a.pose("Death", dt, Math.min(1, this.deadT / a.duration("Death")), 1, 20);
@@ -874,6 +886,21 @@ export class Mob {
       else if (this.speed > 0.25) a.pose(a.has("Walking_D_Skeletons") ? "Walking_D_Skeletons" : "Walking_A", dt, undefined, this.speed / 1.5);
       else a.pose(this.aggro && a.has("Idle_Combat") ? "Idle_Combat" : "Idle", dt, undefined, 1, 5);
     }
+  }
+
+  /** A Gobkit body: Idle, Walk, Run, Attack, Hit, Death and Special (the minion: idle, attack, dead only). */
+  private animateGob(a: ModelActor, dt: number, k: number) {
+    const clip = (...names: string[]) => names.find((n) => a.has(n)) ?? names[0];
+    const hit = clip("Attack", "attack");
+    if (this.state === "dead") {
+      const d = clip("Death", "dead");
+      a.pose(d, dt, Math.min(1, this.deadT / a.duration(d)), 1, 20);
+    } else if (this.state === "stagger" && a.has("Hit")) a.pose("Hit", dt, Math.min(1, 1 - this.t / 0.7), 1, 20);
+    else if (this.state === "tell") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, k * 0.35, 1, 14);
+    else if (this.state === "active") a.pose(this.atk?.tellPose === "cast" && a.has("Special") ? "Special" : hit, dt, 0.35 + k * 0.45, 1, 30);
+    else if (this.speed > this.cfg.run * 0.75) a.pose(clip("Run", "Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 4.2));
+    else if (this.speed > 0.25) a.pose(clip("Walk", "idle"), dt, undefined, Math.max(0.7, this.speed / 1.4));
+    else a.pose(clip("Idle", "idle"), dt, undefined, 1, 5);
   }
 
   get max() {
