@@ -705,15 +705,19 @@ export const MOB_KINDS: MobKind[] = [
 export type MobSnap = [key: string, x: number, z: number, yaw: number, st: number, hp: number, atk: number, t: number, kind: number, ax?: number, az?: number];
 
 /** Foes drawn from a modelled, clip-animated glTF instead of the procedural rig. `adv`: an adventurer body on the shared rig. */
-type Worn = { urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean; gob?: boolean; size?: number };
+type Worn = {
+  urls: string[]; tint?: number; adv?: boolean; fade?: number; ears?: number; eyes?: number; head?: number; quad?: boolean;
+  gob?: boolean; size?: number; roughness?: number; metalness?: number; emissive?: number; emissiveIntensity?: number;
+};
 const SK = { minion: "/models/skeleton_minion.glb", warrior: "/models/skeleton_warrior.glb", rogue: "/models/skeleton_rogue.glb", mage: "/models/skeleton_mage.glb" };
 const MODELS: Partial<Record<MobKind, Worn>> = {
-  wolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0xffffff },
-  blackwolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0x6a6878, eyes: 0xff4030 },
-  hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0xb89878 },
-  kennel_hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0x5a5058, eyes: 0xff7030 },
-  deer: { urls: ["/models/animal_stag.glb", "/models/animal_deer.glb"], quad: true, tint: 0xffffff },
-  horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xffffff },
+  // Existing animal GLBs: keep one shared surface treatment per family and use colour/eyes for reads at distance.
+  wolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0xc8b6a0, roughness: 0.92 },
+  blackwolf: { urls: ["/models/animal_wolf.glb"], quad: true, tint: 0x6a6878, eyes: 0xff4030, roughness: 0.94, emissive: 0x260408, emissiveIntensity: 0.22 },
+  hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0xb89878, roughness: 0.9 },
+  kennel_hound: { urls: ["/models/animal_husky.glb"], quad: true, tint: 0x5a5058, eyes: 0xff7030, roughness: 0.94, emissive: 0x1e0804, emissiveIntensity: 0.18 },
+  deer: { urls: ["/models/animal_stag.glb", "/models/animal_deer.glb"], quad: true, tint: 0xc8a878, roughness: 0.92 },
+  horse: { urls: ["/models/animal_horse.glb"], quad: true, tint: 0xb89470, roughness: 0.9 },
   skeleton: { urls: [SK.minion, SK.warrior, SK.rogue] },
   necromancer: { urls: [SK.mage] },
   undead_knight: { urls: [SK.warrior] },
@@ -723,14 +727,14 @@ const MODELS: Partial<Record<MobKind, Worn>> = {
   crypt_dead: { urls: [GOB.mummy], gob: true, tint: 0xffffff },
   ghost: { urls: [GOB.ghost], gob: true, tint: 0xffffff, fade: 0.6 },
   zombie: { urls: [GOB.brute], gob: true, tint: 0xd8e8d0 },
-  drowned: { urls: [ADV.rogue, ADV.hooded], adv: true, tint: 0x5a9a9c, eyes: 0xa0fff0 },
+  drowned: { urls: [ADV.rogue, ADV.hooded], adv: true, tint: 0x5a9a9c, eyes: 0xa0fff0, head: 0.72, roughness: 0.96, emissive: 0x173c38, emissiveIntensity: 0.16 },
   goblin: { urls: [GOB.minion], gob: true, tint: 0xffffff, size: 0.8 },
   redcap: { urls: [GOB.orc], gob: true, tint: 0xffffff },
   soldier: { urls: [ADV.knight], adv: true, tint: 0xc8c0b8 },
   bandit: { urls: [GOB.boar, GOB.queen], gob: true, tint: 0xffffff },
   deserter: { urls: [ADV.knight], adv: true, tint: 0xa88868 },
   kennelmaster: { urls: [GOB.werewolf], gob: true, tint: 0xffffff },
-  witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0 },
+  witch: { urls: [ADV.mage], adv: true, tint: 0x8a70a0, head: 0.7, roughness: 0.96, emissive: 0x261033, emissiveIntensity: 0.12 },
   black_guard: { urls: [ADV.knight], adv: true, tint: 0x5a5a66 },
   keep_knight: { urls: [GOB.knight], gob: true, tint: 0xffffff },
 };
@@ -851,6 +855,7 @@ export class Mob {
     if (worn.adv) actor.emptyHands();
     if (worn.ears !== undefined || worn.eyes !== undefined) actor.monster(worn.ears, worn.eyes);
     if (worn.fade) actor.fade(worn.fade);
+    actor.finish(worn);
     if (held && actor.handR) {
       held.scale.multiplyScalar(MODEL_HEIGHT / this.cfg.height);
       actor.handR.add(held);
